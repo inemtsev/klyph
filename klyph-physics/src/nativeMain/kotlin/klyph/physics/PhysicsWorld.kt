@@ -1,5 +1,10 @@
 package klyph.physics
 
+import klyph.collision.Collider
+import klyph.collision.Shape as ColliderShape
+import klyph.collision.CollisionLayers
+import klyph.entity.Transform
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
 import kotlin.time.Duration
@@ -360,6 +365,51 @@ public fun PhysicsWorld.rigidBody(
     material: Material = Material.DEFAULT,
     kind: BodyKind = BodyKind.DYNAMIC,
 ): RigidBody = rigidBodies.add(shapes, x, y, angle, density, material, kind)
+
+/**
+ * Adds a rigid body the shape and size of [collider] where [transform] puts it, and returns its handle
+ * in [PhysicsWorld.rigidBodies], so a crate that tumbles and that bullets hit through `app.collisions`
+ * is described once.
+ *
+ * A box collider becomes [Shape.box] and a circle [Shape.circle], centred on the collider's offset.
+ * When the collider scales with its transform, the size and the offset are scaled as
+ * `app.collisions` scales them: a box by the transform's `scaleX` and `scaleY`, a circle by `scaleX`
+ * alone, and a negative scale mirrors the offset. The scale is read once: changing it later leaves
+ * the body as it is. The shapes' origin goes at the transform's position, turned by its rotation,
+ * which is where a [PhysicsBody] link keeps the entity, so pass the [Transform] of a root entity.
+ *
+ * The body is put on the collider's layers and collides with [mask], which is not the collider's:
+ * a body needs both sides' masks to match (see [PhysicsLayers]), so a crate's `mask = BULLET` would
+ * let crates fall through each other. The level stops it whatever its layers, as
+ * [RigidBodies.setSolidCollision] says. The collider does not turn with the body: hits on a body
+ * that has turned are tested against an upright box, so ask [PhysicsWorld.queryBox] or
+ * [PhysicsWorld.raycast] where that matters.
+ *
+ * @throws IllegalArgumentException if the scaled size is not finite and more than 0, [density] is not
+ * finite and more than 0, or the transform's position or rotation is not finite.
+ *
+ * @sample samples.physics.ColliderBodySamples.rigidBody
+ */
+public fun PhysicsWorld.rigidBody(
+    collider: Collider,
+    transform: Transform,
+    density: Float = RigidBodies.DENSITY,
+    material: Material = Material.DEFAULT,
+    kind: BodyKind = BodyKind.DYNAMIC,
+    mask: CollisionLayers = CollisionLayers.ALL,
+): RigidBody {
+    val scaleX = if (collider.scalesWithTransform) transform.scaleX else 1f
+    val scaleY = if (collider.scalesWithTransform) transform.scaleY else 1f
+    val offsetX = collider.offsetX * scaleX
+    val offsetY = collider.offsetY * scaleY
+    val shape = when (val source = collider.shape) {
+        is ColliderShape.Box -> Shape.box(source.width * abs(scaleX), source.height * abs(scaleY), x = offsetX, y = offsetY)
+        is ColliderShape.Circle -> Shape.circle(source.radius * abs(scaleX), x = offsetX, y = offsetY)
+    }
+    val body = rigidBodies.add(listOf(shape), transform.x, transform.y, transform.rotation, density, material, kind)
+    rigidBodies.setLayers(body, collider.layers, mask)
+    return body
+}
 
 /**
  * Holds [particle] to [body] at the point where the particle is now, as softly as [compliance],

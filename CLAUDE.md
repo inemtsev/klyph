@@ -144,7 +144,11 @@ every angle is in radians, with `90f.degrees` and `toDegrees()` in `klyph.math` 
 `RigidBody`, `SoftBody`, `Link`, `Pin`, `Area`, `Bend`, `Joint`, `Attachment`) over plain arrays, so a
 step allocates nothing (`AllocationTest` checks that with the GC's statistics); the old `Int`-slot
 functions stay `internal` for the solver and its tests; `SolidGrid` is the level, `Events` what the
-last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world, and
+last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world (a linked
+entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
+`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass), `rigidBody(collider, transform)`
+building a body from a klyph `Collider` (its offset, its layers and, once, the transform's scale, as
+`Collisions` reads them; the body's mask is its own parameter), and
 `DebugDraw` draws it; collision filters are `klyph.collision.CollisionLayers`, read with a
 both-sides rule, and each thing's `SolidCollision` (`setSolidCollision`), not a layer, keeps it in the
 level; `docs/physics.md` is its guide page and `docs/physics/` the explainers, read on GitHub),

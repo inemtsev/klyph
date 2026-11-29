@@ -60,7 +60,9 @@ public class Physics(world: PhysicsWorld) {
  * the body is, and turned as the body is. Make one with [PhysicsBody.of], and add it as
  * `world.add(entity, PhysicsBody, PhysicsBody.of(box))`.
  *
- * A rigid body's place is its centre of mass, a soft body's the middle of its ring. A soft body has
+ * A rigid body's place is its shapes' origin, the point (0, 0) they were made around, turned with the
+ * body: the point given to [PhysicsWorld.rigidBody], which is its centre of mass unless its shapes are
+ * off centre, as a hammer's are. A soft body's place is the middle of its ring. A soft body has
  * no one angle, so it turns as its first ring point goes round the middle, from where that was when
  * the link was first followed. A particle does not turn. A body that has been removed leaves its
  * entity where it was.
@@ -78,8 +80,8 @@ public class PhysicsBody private constructor(private val kind: Int, private val 
             RIGID -> {
                 val bodies = world.rigidBodies
                 if (!bodies.isAlive(index)) return
-                transform.x = bodies.x(index)
-                transform.y = bodies.y(index)
+                transform.x = bodies.originX(index)
+                transform.y = bodies.originY(index)
                 transform.rotation = bodies.angle(index)
             }
             SOFT -> {
@@ -118,7 +120,7 @@ public class PhysicsBody private constructor(private val kind: Int, private val 
         private const val SOFT = 1
         private const val PARTICLE = 2
 
-        /** Returns a link that follows [body]: its centre of mass and its angle. */
+        /** Returns a link that follows [body]: its shapes' origin and its angle. */
         public fun of(body: RigidBody): PhysicsBody = PhysicsBody(RIGID, body.index)
 
         /** Returns a link that follows [body]: the middle of its ring, and how far it has turned. */
