@@ -20,8 +20,6 @@ import klyph.collision.Shape as ColliderShape
 
 /** [PhysicsWorld.rigidBody] from a [Collider] and a [Transform]: the body is the box or circle `app.collisions` tests. */
 class ColliderBodyTest {
-    private val dt = TestBodies.DT
-
     private fun space() = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO, damping = 0f))
 
     private fun box(width: Float, height: Float, offsetX: Float = 0f, offsetY: Float = 0f) =
@@ -231,7 +229,7 @@ class ColliderBodyTest {
         val t = entities.get(entity, Transform)
         assertEquals(100f, t.x, 1e-3f)
         assertEquals(100f, t.y, 1e-3f)
-        // the heads are as heavy as the handle, so the centre of mass lies 2 units above the origin
+        // the head is as heavy as the handle, so the centre of mass lies 2 units above the origin
         assertEquals(98f, physics.world.rigidBodies.yOf(body), 1e-3f)
     }
 
@@ -295,6 +293,78 @@ class ColliderBodyTest {
             val body = physics.rigidBody(collider, transform)
             assertBounds(physics, body, bounds[0], bounds[1], bounds[2], bounds[3])
             physics.rigidBodies.remove(body)
+        }
+    }
+
+    @Test
+    fun densityMaterialAndKindReachTheBody() {
+        val world = space()
+        val bodies = world.rigidBodies
+        // a 10 by 10 box at density 0.1 weighs 10
+        val crate = world.rigidBody(box(10f, 10f), Transform(), density = 0.1f, material = Material.RUBBER)
+        assertEquals(0.1f, bodies.inverseMassOf(crate), 1e-5f)
+        assertEquals(Material.RUBBER.friction, bodies.friction[crate.index])
+        assertEquals(Material.RUBBER.staticFriction, bodies.staticFriction[crate.index])
+        assertEquals(Material.RUBBER.restitution, bodies.restitution[crate.index])
+        val wall = world.rigidBody(box(10f, 10f), Transform(), kind = BodyKind.STATIC)
+        assertEquals(BodyKind.STATIC, bodies.kindOf(wall))
+        assertEquals(0f, bodies.inverseMassOf(wall))
+    }
+
+    @Test
+    fun aLaterScaleChangeLeavesTheBodyAsItWas() {
+        val world = space()
+        val transform = Transform(x = 100f, y = 50f, scaleX = 2f, scaleY = 3f)
+        val body = world.rigidBody(box(10f, 4f), transform)
+        transform.scaleX = 4f
+        transform.scaleY = 0.5f
+        assertBounds(world, body, 90f, 44f, 110f, 56f)
+    }
+
+    @Test
+    fun aNegativeYScaleMirrorsTheOffsetAndKeepsTheSize() {
+        val world = space()
+        val body = world.rigidBody(box(8f, 6f, offsetX = 10f, offsetY = 4f), Transform(x = 100f, y = 50f, scaleY = -1f))
+        assertBounds(world, body, 106f, 43f, 114f, 49f)
+        assertEquals(46f, world.rigidBodies.yOf(body), 1e-4f)
+    }
+
+    @Test
+    fun aNonFiniteScaledOffsetThrows() {
+        val world = space()
+        assertFailsWith<IllegalArgumentException> { world.rigidBody(box(8f, 6f, offsetX = Float.NaN), Transform()) }
+        // 0 times an infinite scale is NaN, so a circle with no offset still fails on scaleY
+        assertFailsWith<IllegalArgumentException> { world.rigidBody(circle(5f), Transform(scaleY = Float.POSITIVE_INFINITY)) }
+    }
+
+    @Test
+    fun aReusedSlotForgetsTheOffsetOfTheBodyBefore() {
+        val world = space()
+        val bodies = world.rigidBodies
+        val first = world.rigidBody(box(8f, 6f, offsetX = 10f, offsetY = 4f), Transform(x = 100f, y = 50f))
+        bodies.remove(first)
+        val plain = bodies.add(x = 30f, y = 40f)
+        assertEquals(first.index, plain.index)
+        assertEquals(30f, bodies.originX(plain.index), 1e-4f)
+        assertEquals(40f, bodies.originY(plain.index), 1e-4f)
+        bodies.remove(plain)
+        val centred = world.rigidBody(box(8f, 6f), Transform(x = 70f, y = 80f))
+        assertEquals(first.index, centred.index)
+        assertEquals(70f, bodies.originX(centred.index), 1e-4f)
+        assertEquals(80f, bodies.originY(centred.index), 1e-4f)
+        assertEquals(70f, bodies.xOf(centred), 1e-4f)
+    }
+
+    @Test
+    fun originsSurviveTheStoreGrowing() {
+        val world = space()
+        val bodies = world.rigidBodies
+        // more bodies than the store starts with, so its arrays grow while these are alive
+        val made = List(40) { i -> world.rigidBody(box(8f, 6f, offsetX = 5f, offsetY = 3f), Transform(x = i * 20f, y = 10f)) }
+        made.forEachIndexed { i, body ->
+            assertEquals(i * 20f, bodies.originX(body.index), 1e-3f)
+            assertEquals(10f, bodies.originY(body.index), 1e-3f)
+            assertEquals(i * 20f + 5f, bodies.xOf(body), 1e-3f)
         }
     }
 

@@ -88,8 +88,8 @@ steps the scene once a frame, so every recording comes out the same.
   `rigidBody`. For one box around its middle the two are the same. For a hammer of two boxes, the
   centre of mass is nearer the head, and `rigidBodies.xOf` and `yOf` give that one. Draw the sprite
   around the origin.
-- 💥 **A collider stays upright when its body turns.** `app.collisions` tests the collider as a box
-  that does not rotate, so for hits on a body that spins, ask the physics world: `queryBox` or
+- 💥 **A collider does not turn with its body.** `app.collisions` keeps a box upright and its offset
+  where it was, so for hits on a body that spins, ask the physics world: `queryBox` or
   `raycast`. The collider's scale is read once, when you build the body, and a later change to the
   `Transform`'s scale leaves the body as it was.
 

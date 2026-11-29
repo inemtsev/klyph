@@ -381,12 +381,14 @@ public fun PhysicsWorld.rigidBody(
  * The body is put on the collider's layers and collides with [mask], which is not the collider's:
  * a body needs both sides' masks to match (see [PhysicsLayers]), so a crate's `mask = BULLET` would
  * let crates fall through each other. The level stops it whatever its layers, as
- * [RigidBodies.setSolidCollision] says. The collider does not turn with the body: hits on a body
- * that has turned are tested against an upright box, so ask [PhysicsWorld.queryBox] or
- * [PhysicsWorld.raycast] where that matters.
+ * [RigidBodies.setSolidCollision] says. The collider does not turn with the body: `app.collisions`
+ * keeps a box upright and its offset unturned, so hits on a body that has turned are tested against
+ * the collider as if it had not. Ask [PhysicsWorld.queryBox] or [PhysicsWorld.raycast] where that
+ * matters.
  *
- * @throws IllegalArgumentException if the scaled size is not finite and more than 0, [density] is not
- * finite and more than 0, or the transform's position or rotation is not finite.
+ * @throws IllegalArgumentException if the scaled size is not finite and more than 0, the scaled offset
+ * is not finite, [density] is not finite and more than 0, or the transform's position or rotation is
+ * not finite.
  *
  * @sample samples.physics.ColliderBodySamples.rigidBody
  */
@@ -402,6 +404,9 @@ public fun PhysicsWorld.rigidBody(
     val scaleY = if (collider.scalesWithTransform) transform.scaleY else 1f
     val offsetX = collider.offsetX * scaleX
     val offsetY = collider.offsetY * scaleY
+    require(offsetX.isFinite() && offsetY.isFinite()) {
+        "Collider offset (${collider.offsetX}, ${collider.offsetY}) scaled by ($scaleX, $scaleY) is not finite."
+    }
     val shape = when (val source = collider.shape) {
         is ColliderShape.Box -> Shape.box(source.width * abs(scaleX), source.height * abs(scaleY), x = offsetX, y = offsetY)
         is ColliderShape.Circle -> Shape.circle(source.radius * abs(scaleX), x = offsetX, y = offsetY)
