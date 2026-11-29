@@ -17,8 +17,8 @@ The module is a separate dependency, next to `klyph`:
 ```kotlin
 kotlin {
     sourceSets.nativeMain.dependencies {
-        implementation("com.eventslooped.klyph:klyph:1.2.0")
-        implementation("com.eventslooped.klyph:klyph-physics:1.2.0")
+        implementation("com.eventslooped.klyph:klyph:1.4.0")
+        implementation("com.eventslooped.klyph:klyph-physics:1.4.0")
     }
 }
 ```

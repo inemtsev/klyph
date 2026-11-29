@@ -553,3 +553,104 @@ Evidence levels: "code read" means the source file was fetched this session; "do
 - One-way tiles in Tiled or LDtk: no convention found; a tile property is the likely shape.
 - Greedy rectangle merging of tile grids: no article retrieved; the row-run merge is standard enough to write from scratch.
 - Chunked tile rendering cost on a vertex-pulled renderer: no numbers anywhere; the `tiles` benchmark decides.
+
+# Prior art: klyph 1.4 rigid bodies from colliders (#66)
+
+Swept 2026-11-29. Sources searched: engine docs and source on GitHub (Avian, Rapier, Parry, Box2D v3,
+Godot 4, Unity, matter-js and Phaser, Flame and Forge2D, Defold), forum threads, and the sweep
+script's paper search (arXiv, OpenAlex, Semantic Scholar). Window: current engine versions. The
+paper searches came back empty, which is normal for engine API design.
+
+## Decisions this informs
+
+- Copy the collider's layers into the body and give the body its own mask, defaulting to
+  `CollisionLayers.ALL`. Physics engines filter with a rule that needs both sides to agree (Box2D,
+  Avian, matter-js, Rapier by default), so a mask set for detection would also stop collisions. No
+  engine derives a physics mask from a trigger mask. [A1, A2, A3, A4, A5]
+- Read the scale once, when the body is built, and ignore later changes; say so in the KDoc.
+  Godot forbids scaled shapes, Defold reads scale only at creation, and Unity and Avian bake local
+  size times scale. Not one source builds a body at scale 1 while its overlap system uses the scaled
+  size. [B1, B2, B3, B4]
+- For a circle on an entity scaled unevenly, keep klyph's own `Collider` rule (`abs(scaleX)`) so the
+  body matches what `app.collisions` tests. Unity and Avian's example take the larger axis, and Parry
+  makes the circle a polygon, but none of them have a second system that must agree with the body.
+  [B2, B3, B5]
+- Keep the gameplay collider axis-aligned and say so. Phaser Arcade documents the same rule. For
+  hits on a body that turns, point to the physics queries, as Box2D, Godot and Unity do by putting
+  the trigger shape on the body itself. [A2, C1, C2]
+- A one-shot conversion fits: Box2D sets a shape's filter when the shape is made, and changing it
+  later is costly. Avian and Unity, where one component serves both systems, suggest a spawn helper
+  could come later. [C2, C3, C4]
+
+## Layers and masks
+
+1. **Rapier `interaction_groups.rs`**. Source, master, fetched 2026-11-29.
+   https://raw.githubusercontent.com/dimforge/rapier/master/src/geometry/interaction_groups.rs
+   Claim: `InteractionTestMode` is `And` (the default) or `Or`, and a pair uses `Or` only when both
+   sides choose it. Evidence read: code excerpt.
+   Fit: the only engine found that offers both of klyph's rules in one type.
+   Verdict: adopt the idea that the rule that needs both sides is the safe default.
+2. **Box2D v3 simulation docs**. Spec-level docs, v3.x. https://box2d.org/documentation/md_simulation.html
+   Claim: shapes collide when `(catA & maskB) != 0 && (catB & maskA) != 0`. A sensor is a shape on a
+   body and never generates a response. Changing a filter after creation is costly. Evidence read:
+   docs, first 100k of 166k characters.
+   Verdict: adopt. It is the rule `PhysicsLayers.collide` already follows.
+3. **Avian `layers.rs`**. Source, main. https://raw.githubusercontent.com/Jondolf/avian/main/src/collision/collider/layers.rs
+   Claim: `interacts_with` needs both sides' memberships in the other's filters. Evidence read: code
+   excerpt. Verdict: adopt, as above.
+4. **matter-js `Detector.js`**. Source, master. https://raw.githubusercontent.com/liabru/matter-js/master/src/collision/Detector.js
+   Claim: `canCollide` needs both masks to match. Evidence read: code excerpt. Verdict: adopt, as above.
+5. **Godot `godot_collision_object_2d.h`**. Source, master. https://raw.githubusercontent.com/godotengine/godot/master/modules/godot_physics_2d/godot_collision_object_2d.h
+   Claim: `interacts_with` is true when either side's mask holds the other's layer, and physics bodies
+   use the same rule. A forum thread shows users caught out by it:
+   https://forum.godotengine.org/t/whats-the-difference-between-collision-layers-and-collision-masks/33839
+   Evidence read: code excerpt and thread.
+   Verdict: skip. It is the one-sided rule `app.collisions` uses. Applying it to the body too would
+   bring back the problem the separate mask avoids.
+
+## Scale
+
+1. **Godot 4, Physics introduction**. Docs, stable. https://docs.godotengine.org/en/stable/tutorials/physics/physics_introduction.html
+   Claim: "never scale your collision shapes"; resize the shape itself. Evidence read: docs.
+   Verdict: watch. klyph colliders scale by default, so its rule cannot be copied as it is.
+2. **Avian `Collider::set_scale`**. API docs, avian2d latest. https://docs.rs/avian2d/latest/avian2d/collision/collider/struct.Collider.html
+   Claim: a collider takes its scale from the `GlobalTransform`. Under uneven scale it becomes a
+   convex polygon. Evidence read: docs, first 100k of 150k characters.
+   Verdict: skip for now. Keeping the shape in step with the scale needs a system, more than one
+   constructor call.
+3. **Avian `custom_collider.rs` example**. Source, avian2d 0.6.1. https://docs.rs/crate/avian2d/latest/source/examples/custom_collider.rs
+   Claim: a circle supports only even scaling and uses `scale.max_element()`. Evidence read: code.
+   Verdict: skip. klyph's `Collider` already uses `scaleX`, and the body has to match it.
+4. **Defold, scaling collision objects (DEF-521)**. Forum, about 1.2.17x. https://forum.defold.com/t/scaling-collision-object-when-game-object-is-scaled-def-521/547/20
+   Claim: the scale applies once at `factory.create`, and later `go.set_scale` changes nothing.
+   Evidence read: search snippet only, unverified.
+   Verdict: adopt the behaviour: read once, document that later changes do nothing.
+5. **Unity, sphere collider world radius**. Forum thread with engine code. https://discussions.unity.com/t/how-is-the-world-space-radius-of-a-sphere-collider-capsule-collider-calculated/858708
+   Claim: radius × max of the absolute `lossyScale` axes. Evidence read: thread summary; 3D only.
+   Verdict: skip, for the same reason as B3.
+
+## Shapes on bodies, rotation and scope
+
+1. **Phaser `Arcade.Body`**. API docs. https://docs.phaser.io/api-documentation/class/physics-arcade-body
+   Claim: a body's rotation "doesn't rotate the Body's own geometry, which is always an axis-aligned
+   rectangle or a circle." Evidence read: docs.
+   Verdict: adopt the way of documenting it: one plain sentence in the KDoc.
+2. **Unity colliders overview**. Docs, current. https://docs.unity.com/en-us/engine/current/manual/physics-section/physics-overview/collision-section/colliders-overview
+   Claim: the trigger is a flag on the body's own collider, so it turns with the body. Evidence read:
+   docs. Verdict: watch, for a later klyph collider that turns.
+3. **Avian `ColliderOf`**. Docs mirror, avian about 0.6. https://idanarye.github.io/bevy-tnua/avian2d/collision/collider/collider_hierarchy/struct.ColliderOf.html
+   Claim: a `Collider` is attached to the nearest `RigidBody` up the hierarchy, automatically.
+   Evidence read: docs.
+   Verdict: watch. It argues for a spawn helper after the overload, not instead of it.
+4. **Flame collision detection and Forge2D**. Docs, latest. https://docs.flame-engine.org/latest/flame/collision_detection.html
+   and https://docs.flame-engine.org/latest/bridge_packages/flame_forge2d/forge2d.html
+   Claim: hitboxes only notify. A Forge2D body carries its own fixtures, with no link to the hitboxes.
+   Evidence read: docs.
+   Verdict: skip. It is the duplication #66 removes.
+
+## Gaps
+
+- Paper searches for collider/body unification, non-uniform scaling of collision shapes and
+  collision filtering returned nothing (one search hit a Semantic Scholar rate limit).
+- Not confirmed: bevy_rapier's `ColliderScale`, Unity `CircleCollider2D` under uneven scale, Box2D
+  v3.1 sensor changes, and any engine that documents a gameplay box beside a body that turns.
