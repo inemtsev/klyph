@@ -6,15 +6,18 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.4.0] - 2026-11-29
+
+Let's get physical: `klyph-physics`, an optional module where crates stack and tumble, blobs
+squash, ropes tear and sand pours.
+
 ### Added
 
-- `klyph-physics`, a new module: a 2D physics engine solved with XPBD in substeps, with rigid bodies of
-  circles, boxes, capsules and convex polygons, soft bodies, particles and sand, ropes, chains and cloth that
-  tear, hinges, sliders, welds and motors, a tile grid of solids with slopes and tags, contact and sensor
-  events, raycasts and point and box queries, sleeping, and bullets that never tunnel. `App.addPhysics` steps
-  it in the fixed step and `PhysicsBody` moves an entity with its body, and
-  `PhysicsWorld.rigidBody(collider, transform)` builds a body from a klyph `Collider`; see the
-  [Physics guide](https://inemtsev.github.io/klyph/guide/physics.html).
+- `klyph-physics`, a new module: a 2D physics engine with rigid and soft bodies, particles and sand,
+  ropes and cloth that tear, joints and motors, a level of solid tiles with slopes, contact and
+  sensor events, raycasts and queries; see the [Physics guide](https://inemtsev.github.io/klyph/guide/physics.html).
+- `App.addPhysics` steps it in the fixed step, `PhysicsBody` moves an entity with its body, and
+  `PhysicsWorld.rigidBody(collider, transform)` builds a body from a klyph `Collider`.
 - `games/physics`: a playground of eighteen physics scenes, from a blob garden to a 5 000-grain stress test.
 
 ## [1.3.0] - 2026-11-21
@@ -217,7 +220,8 @@ First release, on Maven Central as `com.eventslooped.klyph:klyph` and
 - Sample games: a top-down shooter and a bug-squishing game for young children.
 - Benchmarks: `sprites`, `hierarchy`, `collisions`, `particles` and `mixer`.
 
-[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.3.0...HEAD
+[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.4.0...HEAD
+[1.4.0]: https://github.com/inemtsev/klyph/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/inemtsev/klyph/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/inemtsev/klyph/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/inemtsev/klyph/compare/v1.0.0...v1.1.0

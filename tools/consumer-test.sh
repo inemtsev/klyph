@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Builds the shooter the way a game outside this repository would: a fresh project with only the
-# klyph plugin line, the klyph { } block and the engine dependency, resolved from published
-# artifacts. Runs the autopilot, builds the distribution zip and checks what the zip holds.
+# klyph plugin line, the klyph { } block and the engine and physics dependencies, resolved from
+# published artifacts, plus one file that calls klyph-physics so its klib is compiled against.
+# Runs the autopilot, builds the distribution zip and checks what the zip holds.
 #
 #   tools/consumer-test.sh local [version]     # mavenLocal() first, then Maven Central
 #   tools/consumer-test.sh central [version]   # Maven Central and the Gradle Plugin Portal only
@@ -106,8 +107,30 @@ EOF
 cat > "$dir/build.gradle.kts" <<EOF
 plugins { id("com.eventslooped.klyph") version "$version" }
 klyph { entryPoint = "klyph.shooter.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:$version") } }
+kotlin {
+    sourceSets.nativeMain.dependencies {
+        implementation("com.eventslooped.klyph:klyph:$version")
+        implementation("com.eventslooped.klyph:klyph-physics:$version")
+    }
+}
 EOF
+
+# The shooter does not use physics; this file does, so the published klyph-physics klib is
+# compiled against, not only resolved.
+mkdir -p "$dir/src/nativeMain/kotlin/consumer"
+cat > "$dir/src/nativeMain/kotlin/consumer/PhysicsCheck.kt" <<'KT'
+package consumer
+
+import klyph.physics.PhysicsWorld
+import klyph.physics.Shape
+import klyph.physics.rigidBody
+
+internal fun physicsCheck(): Int {
+    val world = PhysicsWorld()
+    world.rigidBody(Shape.box(16f, 16f), x = 0f, y = 0f)
+    return world.rigidBodies.size
+}
+KT
 
 {
     echo "org.gradle.jvmargs=-Xmx4g"
