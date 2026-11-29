@@ -70,10 +70,8 @@ private fun Round.knockOut(app: App, entity: Entity, goblin: Goblin, transform: 
     goblinsDown++
     score += Tuning.GOBLIN_POINTS
     game.goblinsDefeated++
-    val bodies = app.physics.world.rigidBodies
-    bodies.remove(goblin.body)
-    // A body removed under sleeping pieces would leave them resting on nothing: wake everything.
-    bodies.wakeAll()
+    // Removing a body wakes what rested on it, so a plank the goblin weighed down is free to move.
+    app.physics.world.rigidBodies.remove(goblin.body)
     val commands = app.commands
     // Unlinked, so the entity stays where it is drawn now even when the body's slot is reused.
     commands.remove(entity, PhysicsBody)

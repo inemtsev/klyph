@@ -153,7 +153,6 @@ private fun Round.nextStone(app: App) {
         val stone = app.world.get(entity, Shot)
         val bodies = app.physics.world.rigidBodies
         bodies.remove(stone.body)
-        bodies.wakeAll()
         app.commands.remove(entity, PhysicsBody)
         app.commands.add(entity, Fade, Fade(Tuning.SPENT_SHOT_FADE, end = FadeEnd.DESTROY))
     }
