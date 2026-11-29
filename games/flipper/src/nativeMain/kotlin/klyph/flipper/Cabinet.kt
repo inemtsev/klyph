@@ -238,6 +238,8 @@ private val RULES = listOf(
 fun drawTitle(app: App) {
     shadeTable(app)
     val middle = Playfield.CENTER_X
+    // A darker band behind the name, so the bumper under it does not show through the letters.
+    rect(app, Playfield.LEFT, 232f, Playfield.PLAYFIELD_RIGHT - Playfield.LEFT, 80f, TITLE_BAND, layer = 11)
     label(app, "THE LAST ORBIT", middle, 250f, scale = 3f, color = Tuning.CYAN, align = TextAlign.CENTER)
     label(app, "a klyph pinball table", middle, 290f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
     if ((app.time.elapsedSeconds * 2f).toInt() % 2 == 0) {
@@ -245,6 +247,8 @@ fun drawTitle(app: App) {
     }
     label(app, "Esc quits", middle, 420f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
 }
+
+private val TITLE_BAND = Color(0x05030CE0u)
 
 /** Pause scene RENDER system: darkens the frozen table. */
 fun drawPause(app: App) {

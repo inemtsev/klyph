@@ -16,8 +16,10 @@ Every prompt ran once with `--n 2`, and the better of the pair was kept: 18 spri
 $0.04 and 4 illustrations at $0.05, 22 images for $0.92 in all. After keying, every kept sprite
 was cropped to its opaque bounding box; the cantina was scaled down to 560 by 840. The
 playfield was brightened (brightness 1.8, colour 1.3, with Pillow), scaled to 730 by 1406, two
-texels per world unit over the table's rectangle from (455, 17) to (820, 720), and the corners
-outside the table's rounded top were made transparent. Nothing else was edited.
+texels per world unit over the table's rectangle from (455, 17) to (820, 720), the corners
+outside the table's rounded top were filled with the cabinet's colour (#0B0716, the window's
+clear colour), and it was saved as a JPEG at quality 90, a quarter the size of the PNG. Nothing
+else was edited.
 
 | File | Size | Use | Prompt |
 |---|---|---|---|
@@ -31,7 +33,7 @@ outside the table's rounded top were made transparent. Nothing else was edited.
 | ball.png | 64x64 | The ball | A shiny polished chrome steel pinball ball, a perfect sphere, mirror reflections of cyan and amber neon lights on its surface. |
 | plunger.png | 52x256 | The plunger in the shooter lane | A pinball ball shooter plunger seen from above, pointing straight up, a vertical polished chrome rod with a coiled steel spring around it and a round black rubber tip at the top end, a chrome knob at the bottom end. |
 | cantina.png | 560x840 | The right panel; aspect 2:3 | Painted illustration, portrait, the interior of a neon intergalactic cantina at night. Behind a curved glowing bar stands an original friendly three-eyed alien barkeep with smooth teal skin and a short vest, polishing a glass. Shelves of glowing bottles in strange shapes behind the barkeep. Above the bar a large neon tube sign reading THE LAST ORBIT in bright magenta and cyan neon letters. Round porthole windows show a ringed planet and stars. Dark moody background with cyan, magenta and amber glows, glossy sci-fi arcade cabinet art, original design. |
-| playfield.png | 730x1406 | The artwork under the table; aspect 9:16 | Flat top-down pinball playfield background artwork, portrait, seen straight from above, a deep space scene: dark navy and black background with soft nebula clouds in cyan, magenta and amber, a large ringed planet in the upper middle, faint glowing elliptical orbit lines, small stars. Dark and low contrast so game pieces drawn on top stay readable. No text, no letters, no pinball parts, no flippers, no balls. |
+| playfield.jpg | 730x1406 | The artwork under the table; aspect 9:16 | Flat top-down pinball playfield background artwork, portrait, seen straight from above, a deep space scene: dark navy and black background with soft nebula clouds in cyan, magenta and amber, a large ringed planet in the upper middle, faint glowing elliptical orbit lines, small stars. Dark and low contrast so game pieces drawn on top stay readable. No text, no letters, no pinball parts, no flippers, no balls. |
 
 The neon tubes along the walls, the glows around lamps and bumpers and the dots of the score
 display are drawn in code: two textures painted into `Image`s at startup (`Game.kt`), a round

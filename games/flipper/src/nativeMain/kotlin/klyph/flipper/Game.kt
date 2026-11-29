@@ -40,7 +40,7 @@ class Art(
 
     companion object {
         fun load(assets: Assets): Art = Art(
-            playfield = assets.region("playfield.png"),
+            playfield = assets.region("playfield.jpg"),
             cantina = assets.region("cantina.png"),
             ball = assets.region("ball.png"),
             bumper = assets.region("bumper.png"),
