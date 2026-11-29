@@ -189,6 +189,7 @@ object Tuning {
     val PAUSE_SHADE = Color.BLACK.withAlpha(0.45f)
     val END_SHADE = Color(0x10142EA8u)
     val TITLE_SHADE = Color(0x10142E60u)
+    val TITLE_BAND = Color(0x10142E90u)
 
     /** How long the end screens ignore presses, so a button still held does not skip them. */
     val END_INPUT_DELAY: Duration = 900.milliseconds

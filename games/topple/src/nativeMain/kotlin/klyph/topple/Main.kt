@@ -70,7 +70,8 @@ fun main() {
         addSystem(Phase.SHUTDOWN) { app ->
             val game = app.game
             println(
-                "Topple ran ${app.time.frameCount} frames: score ${game.campaignScore}, best ${game.bestScore}, " +
+                "Topple ran ${app.time.frameCount} frames: last finished campaign ${game.lastCampaignScore}, " +
+                    "best ${game.bestScore}, unfinished campaign so far ${game.campaignScore}, " +
                     "${game.goblinsDefeated} goblins defeated, ${game.levelsCleared} levels cleared, " +
                     "${game.levelsFailed} levels failed, autopilot ${if (isAutopilot) "on" else "off"}, " +
                     "last frame ${app.stats.spriteCount} quads in ${app.stats.drawCallCount} draw calls.",

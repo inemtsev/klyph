@@ -114,14 +114,22 @@ private fun Commands.spawnPiece(art: Art, world: PhysicsWorld, piece: Piece): Ri
  * area and density, times gravity.
  */
 private fun Commands.spawnBolt(art: Art, world: PhysicsWorld, first: RigidBody, second: RigidBody, spot: BoltSpot) {
-    val plank = PieceKind.LONG_PLANK
-    val plankWeight = plank.width * plank.height * plank.density * Tuning.GRAVITY
-    val weld = world.joints.weld(first, second, spot.x, spot.y, breakForce = plankWeight * Tuning.BOLT_STRENGTH)
+    val weld = world.joints.weld(first, second, spot.x, spot.y, breakForce = boltBreakForce())
     spawn {
         add(Transform, Transform(spot.x, spot.y))
         add(Sprite, Sprite(art.bolt, layer = Tuning.LAYER_BOLTS))
         add(Bolt, Bolt(weld))
     }
+}
+
+/**
+ * Returns the force that snaps a bolt: [Tuning.BOLT_STRENGTH] times a long plank's weight, its mass
+ * (from its area and density, as the physics works it out) times gravity. The physics has no mass
+ * or weight to ask a body for, so it is worked out here.
+ */
+fun boltBreakForce(): Float {
+    val plank = PieceKind.LONG_PLANK
+    return plank.width * plank.height * plank.density * Tuning.GRAVITY * Tuning.BOLT_STRENGTH
 }
 
 /**

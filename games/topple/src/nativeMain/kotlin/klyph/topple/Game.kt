@@ -149,6 +149,9 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
 
     var bestScore = 0
 
+    /** The total of the last campaign played to its end, or 0 before one has been. */
+    var lastCampaignScore = 0
+
     /** Totals over every try, for the line printed at exit and the autopilot's check. */
     var goblinsDefeated = 0
     var levelsCleared = 0
@@ -242,6 +245,10 @@ class Round(val game: Game, val level: Level) {
 
     /** What each piece's body is made of, so a hit can sound like stone or wood. */
     val pieceKinds = HashMap<RigidBody, PieceKind>()
+
+    /** The hardest a bolt pulled while the level settled at its start, and since the last throw began. */
+    var restingBoltForce = 0f
+    var peakBoltForce = 0f
 
     /** Seconds of camera shake left, and seconds until another thud may sound. */
     var shake = 0f

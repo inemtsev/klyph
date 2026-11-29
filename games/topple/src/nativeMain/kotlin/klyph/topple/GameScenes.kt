@@ -54,6 +54,7 @@ class GameScenes {
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.followShot(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.checkGoblins(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.watchBolts(app) }
+        addSystem(Phase.FIXED_UPDATE) { app -> app.round.measureBolts(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.listenForThuds(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.clearFallen(app) }
 
@@ -126,6 +127,7 @@ class GameScenes {
         onEnter { app ->
             val game = app.game
             app.physics.isPaused = true
+            game.lastCampaignScore = game.campaignScore
             game.bestScore = maxOf(game.bestScore, game.campaignScore)
             app.audio.play(game.sounds.levelClear)
             println("Campaign finished: ${game.campaignScore} points, stars ${game.levelStars.joinToString()}.")

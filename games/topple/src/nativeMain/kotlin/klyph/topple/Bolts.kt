@@ -26,6 +26,40 @@ fun Round.watchBolts(app: App) {
     }
 }
 
+/**
+ * Measures how hard the bolts pull: `joints.forceOf` is the force a weld held its pieces together
+ * with over the last substep, in the same units as its `breakForce`. While the level settles at its
+ * start, the strongest pull is what a standing tower asks of its bolts; after that, what a throw
+ * asks. The lines [reportRestingBolts] and [reportThrownBolts] print are how [boltBreakForce] was
+ * chosen: well above the first, below what a direct hit asks.
+ */
+fun Round.measureBolts(app: App) {
+    val joints = app.physics.world.joints
+    var strongest = 0f
+    app.world.forEach(Bolt) { _, bolt ->
+        if (joints.isAlive(bolt.joint)) strongest = maxOf(strongest, joints.forceOf(bolt.joint))
+    }
+    if (state == RoundState.INTRO) {
+        restingBoltForce = maxOf(restingBoltForce, strongest)
+    } else {
+        peakBoltForce = maxOf(peakBoltForce, strongest)
+    }
+}
+
+/** Prints how hard the bolts pulled while the level settled at its start, against what breaks them. */
+fun Round.reportRestingBolts() {
+    if (level.bolts.isEmpty()) return
+    val breaks = boltBreakForce().toInt()
+    println("Level ${level.number}: standing, the bolts pulled at most ${restingBoltForce.toInt()}; one breaks at $breaks.")
+}
+
+/** Prints the hardest any bolt was pulled since the last throw began, and starts measuring again for the next. */
+fun Round.reportThrownBolts() {
+    if (level.bolts.isEmpty()) return
+    println("Level ${level.number}: the throw pulled a bolt at most ${peakBoltForce.toInt()}; one breaks at ${boltBreakForce().toInt()}.")
+    peakBoltForce = 0f
+}
+
 /** Keeps every bolt's marker on its weld, which moves with the first of its two pieces. */
 fun moveBoltMarkers(app: App) {
     val joints = app.physics.world.joints

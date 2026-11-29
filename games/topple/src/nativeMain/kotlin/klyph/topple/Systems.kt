@@ -134,7 +134,10 @@ fun Round.clearFallen(app: App) {
 fun Round.advance(app: App) {
     stateSeconds += app.time.deltaSeconds
     when (state) {
-        RoundState.INTRO -> if (stateSeconds >= Tuning.INTRO_SECONDS) enter(RoundState.AIMING)
+        RoundState.INTRO -> if (stateSeconds >= Tuning.INTRO_SECONDS) {
+            reportRestingBolts()
+            enter(RoundState.AIMING)
+        }
         RoundState.SETTLING -> if (isSettled(app)) nextStone(app)
         else -> {}
     }
@@ -157,6 +160,7 @@ private fun Round.nextStone(app: App) {
         app.commands.add(entity, Fade, Fade(Tuning.SPENT_SHOT_FADE, end = FadeEnd.DESTROY))
     }
     shot = null
+    reportThrownBolts()
     if (stonesLeft > 0) {
         enter(RoundState.AIMING)
         return

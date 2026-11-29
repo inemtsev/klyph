@@ -45,9 +45,16 @@ fun drawTitle(app: App) {
     val seconds = app.scenes.current.elapsedSeconds
     val height = app.window.height.toFloat()
     shade(app, Tuning.TITLE_SHADE)
+    // Screen text is drawn after the whole world, so it is always over the clouds; a dark band
+    // behind the name and the line under it keeps the white letters readable on a white cloud.
+    val top = height * 0.14f
+    val subtitle = top + 2.6f * Tuning.LINE_SPACING
+    val bandHeight = subtitle - top + 2 * TITLE_BAND_MARGIN
+    val width = app.window.width.toFloat()
+    app.canvas.drawRect(x = 0f, y = top - TITLE_BAND_MARGIN, width = width, height = bandHeight, color = Tuning.TITLE_BAND, layer = 1)
     // The name bobs gently, a point or two.
-    drawCentred(app, "TOPPLE", height * 0.14f + 3f * sin(seconds * 2f), scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
-    drawCentred(app, "Knock the goblins off their towers!", height * 0.14f + 2.6f * Tuning.LINE_SPACING, scale = Tuning.TEXT_SCALE)
+    drawCentred(app, "TOPPLE", top + 3f * sin(seconds * 2f), scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
+    drawCentred(app, "Knock the goblins off their towers!", subtitle, scale = Tuning.TEXT_SCALE)
     drawCentred(app, "Press Space or click to start", height * 0.5f, scale = Tuning.TEXT_SCALE, color = Tuning.HINT_COLOR)
     val best = app.game.bestScore
     if (best > 0) {
@@ -60,6 +67,9 @@ fun drawTitle(app: App) {
     drawHint(app, "Mouse: drag back from the sling, let go to throw", hints)
     drawHint(app, "Keys: arrows aim, hold Space to pull   Esc: pause", hints + 0.8f * Tuning.LINE_SPACING)
 }
+
+/** How far the band behind the title reaches above the name and below the line under it, in points. */
+private const val TITLE_BAND_MARGIN = 28f
 
 /** Darkens the frozen level and draws the HUD, "Paused" and how to go on. */
 fun drawPause(app: App) {
