@@ -7,9 +7,9 @@ program for Windows, macOS and Linux, with no JVM and nothing extra to install.
 [![CI](https://github.com/inemtsev/klyph/actions/workflows/ci.yml/badge.svg)](https://github.com/inemtsev/klyph/actions/workflows/ci.yml)
 [![License](https://img.shields.io/badge/license-Apache%202.0-blue)](LICENSE)
 
-| [Rooftop Roller](games/roller) | [Bug Squish](games/squish) | [Shooter](games/shooter) |
-|---|---|---|
-| ![A ninja on rollerblades stomps a green blob on a brick rooftop](games/roller/screenshot.png) | ![A fly swatter over a picnic blanket with watermelon and cake](games/squish/screenshot.png) | ![A ship fires at red enemies in a starfield](games/shooter/screenshot.png) |
+| [Rooftop Roller](games/roller) | [Topple](games/topple) | [Bug Squish](games/squish) | [Shooter](games/shooter) |
+|---|---|---|---|
+| ![A ninja on rollerblades stomps a green blob on a brick rooftop](games/roller/screenshot.png) | ![A bolted wooden tower with two goblins tips over after a stone hits it](games/topple/screenshot.png) | ![A fly swatter over a picnic blanket with watermelon and cake](games/squish/screenshot.png) | ![A ship fires at red enemies in a starfield](games/shooter/screenshot.png) |
 
 ## Your first window
 
@@ -48,8 +48,9 @@ template" and you have a window, a ship that flies, and CI on three desktops.
   sprites to shipping, with every snippet compiled.
 - **[API reference](https://inemtsev.github.io/klyph/)**: every public declaration, with samples
   that run as tests.
-- **[Three sample games](games/)**: a top-down shooter, a bug-squishing game for small children
-  and a platformer. Each plays itself with `-Pklyph.autopilot=1`.
+- **[Four sample games](games/)**: a top-down shooter, a bug-squishing game for small children,
+  a platformer and a slingshot game on the physics module. Each plays itself with
+  `-Pklyph.autopilot=1`.
 - **[The physics playground](games/physics)**: eighteen scenes of the `klyph-physics` module, from
   a blob garden to 5,000 grains of sand; `./gradlew :games:physics:run`.
 

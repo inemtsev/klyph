@@ -50,7 +50,7 @@ fun Commands.spawnScenery(art: Art, anchorX: Float) {
     spawnBackdrop(art.mountains, x = mountains / 2, bottom = ground + 4f, Distance.MOUNTAINS, anchorX)
     spawnBackdrop(art.mountains, x = mountains * 1.5f - 2f, bottom = ground + 4f, Distance.MOUNTAINS, anchorX)
         .isFlippedX = true
-    spawnBackdrop(art.castle, x = 600f, bottom = ground + 4f, Distance.CASTLE, anchorX)
+    spawnBackdrop(art.castle, x = 620f, bottom = ground + 4f, Distance.CASTLE, anchorX)
     for (x in listOf(24f, 300f, 1240f)) spawnProp(art.tree, x, ground + 2f, Tuning.LAYER_TREES)
     for (x in listOf(170f, 340f, 470f, 1180f)) spawnProp(art.bush, x, ground + 2f, Tuning.LAYER_TREES)
     spawn {
@@ -67,11 +67,16 @@ fun Commands.spawnScenery(art: Art, anchorX: Float) {
     spawnProp(art.slingshot, Tuning.SLING_X, ground + 3f, Tuning.LAYER_SLINGSHOT)
 }
 
-/** How far away a piece of the backdrop is: the share of the camera's movement it follows, and the layer it is drawn on. */
-private enum class Distance(val factor: Float, val layer: Int) {
-    CLOUDS(0.15f, Tuning.LAYER_CLOUDS),
-    MOUNTAINS(0.05f, Tuning.LAYER_MOUNTAINS),
-    CASTLE(0.1f, Tuning.LAYER_CASTLE),
+/**
+ * How far away a piece of the backdrop is: the share of the camera's movement it follows, the layer
+ * it is drawn on, and the tint of the haze between.
+ */
+private enum class Distance(val factor: Float, val layer: Int, val tint: Color) {
+    CLOUDS(0.15f, Tuning.LAYER_CLOUDS, Color.WHITE),
+    MOUNTAINS(0.05f, Tuning.LAYER_MOUNTAINS, Color.WHITE),
+
+    /** The castle is tinted with the blue of the haze, so its grey stone never looks like the towers' blocks. */
+    CASTLE(0.1f, Tuning.LAYER_CASTLE, Color(0xA8B8E8FFu)),
 }
 
 /**
@@ -79,7 +84,7 @@ private enum class Distance(val factor: Float, val layer: Int) {
  * middle is at [anchorX], moving by its [distance]'s share of the camera's movement, and returns its sprite.
  */
 private fun Commands.spawnBackdrop(region: TextureRegion, x: Float, bottom: Float, distance: Distance, anchorX: Float): Sprite {
-    val sprite = Sprite(region, layer = distance.layer, originY = 1f)
+    val sprite = Sprite(region, color = distance.tint, layer = distance.layer, originY = 1f)
     spawn {
         add(Transform, Transform(x, bottom))
         add(Sprite, sprite)

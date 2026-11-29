@@ -11,6 +11,7 @@ import klyph.physics.TouchSide
 import klyph.physics.physics
 import klyph.render.Fade
 import klyph.render.FadeEnd
+import kotlin.math.exp
 import kotlin.math.sqrt
 
 // The play scene's systems, apart from the sling (Sling.kt), the rules (Rules.kt), the bolts
@@ -32,6 +33,7 @@ fun Round.followShot(app: App) {
     val speed = speedOf(app, body)
     playHits(app, body, speed)
     val dt = app.time.fixedDeltaSeconds
+    slowRolling(app, stone, dt)
     stone.flightSeconds += dt
     stone.stillSeconds = if (speed < Tuning.SHOT_STILL_SPEED || bodies.isAsleep(body)) stone.stillSeconds + dt else 0f
     val x = bodies.xOf(body)
@@ -40,6 +42,23 @@ fun Round.followShot(app: App) {
         println("Level ${level.number}: the stone stopped at ${x.toInt()}, ${bodies.yOf(body).toInt()}.")
         enter(RoundState.SETTLING)
     }
+}
+
+/**
+ * Slows the stone while it rolls on the ground. A ball rolls without losing speed, as nothing in
+ * the physics resists rolling, so a gentle throw would trundle across the whole level; this takes
+ * [Tuning.ROLL_DRAG] of its speed and spin away every second it touches the ground.
+ */
+private fun slowRolling(app: App, stone: Shot, dt: Float) {
+    val world = app.physics.world
+    val side = TouchSide.of(stone.body)
+    if (world.events.contactsBegun.has(side, TouchSide.SOLIDS)) stone.isOnSolids = true
+    if (world.events.contactsEnded.has(side, TouchSide.SOLIDS)) stone.isOnSolids = false
+    if (!stone.isOnSolids) return
+    val bodies = world.rigidBodies
+    val keep = exp(-Tuning.ROLL_DRAG * dt)
+    bodies.setVelocity(stone.body, bodies.velocityXOf(stone.body) * keep, bodies.velocityYOf(stone.body))
+    bodies.setAngularVelocity(stone.body, bodies.angularVelocityOf(stone.body) * keep)
 }
 
 /** Returns how fast [body] moves, in units per second. */
