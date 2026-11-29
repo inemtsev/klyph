@@ -26,11 +26,24 @@ fun main() = runApp(AppConfig(title = "crates", fixedRate = 60)) {
 }
 ```
 
+**Already have a collider?** 📦 `world.rigidBody(collider, transform)` builds the body from it, so
+the crate's size is written once. It takes the collider's layers but not its mask: two bodies touch
+only when both masks match, so the body's mask stays `ALL` unless you pass `mask`.
+
+```kotlin
+val collider = Collider(klyph.collision.Shape.Box(16f, 16f), layers = CRATE, mask = BULLET)
+val transform = Transform(100f, 40f)
+val box = physics.world.rigidBody(collider, transform)
+world.add(crate, Transform, transform)
+world.add(crate, Collider, collider)
+world.add(crate, PhysicsBody, PhysicsBody.of(box))
+```
+
 **Three kinds of body** 🧩:
 
 | link | the entity goes to | and turns |
 |---|---|---|
-| `PhysicsBody.of(box)`, a `RigidBody` | its centre of mass | with the body |
+| `PhysicsBody.of(box)`, a `RigidBody` | its shapes' origin, the point you gave `rigidBody` | with the body |
 | `PhysicsBody.of(blob)`, a `SoftBody` | the middle of its ring | as its first ring point goes round the middle |
 | `PhysicsBody.of(p)`, a `Particle` | the particle | not at all |
 
@@ -71,8 +84,14 @@ steps the scene once a frame, so every recording comes out the same.
 - 💥 **The link only goes one way.** Moving the `Transform` doesn't move the body: move the body, and
   the entity follows.
 - 💥 **One `addPhysics` per app.** A second one fails. Swap `physics.world` instead.
-- 💥 **A rigid body's place is its centre of mass.** For a box, its middle. For a hammer of two
-  boxes, nearer the head: draw its sprite around that.
+- 💥 **The entity follows the shapes' origin, not the centre of mass.** That is the point you gave
+  `rigidBody`. For one box around its middle the two are the same. For a hammer of two boxes, the
+  centre of mass is nearer the head, and `rigidBodies.xOf` and `yOf` give that one. Draw the sprite
+  around the origin.
+- 💥 **A collider does not turn with its body.** `app.collisions` keeps a box upright and its offset
+  where it was, so for hits on a body that spins, ask the physics world: `queryBox` or
+  `raycast`. The collider's scale is read once, when you build the body, and a later change to the
+  `Transform`'s scale leaves the body as it was.
 
 ## 🧪 Try it
 

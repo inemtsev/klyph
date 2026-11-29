@@ -79,6 +79,7 @@ At the default density, a 32-unit crate weighs about 50, about as much as a blob
 - 💥 **At most 16 points.** More than that is a circle in disguise: use a circle.
 - 💥 **The body is at its centre of mass, not at the point you put it.** For one box made around its
   middle that's the same thing; for a hammer it isn't. Read `rigidBodies.xOf(b)` to see where it went.
+  An entity linked with `PhysicsBody` stays at the point you put it, turned with the body.
 - 💥 **Density is per unit squared.** A density of 1 makes a 32-unit crate weigh over a thousand,
   twenty blobs. Keep it near the default unless you mean it.
 

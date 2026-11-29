@@ -12,7 +12,8 @@ All notable changes to klyph are recorded here. The format follows
   circles, boxes, capsules and convex polygons, soft bodies, particles and sand, ropes, chains and cloth that
   tear, hinges, sliders, welds and motors, a tile grid of solids with slopes and tags, contact and sensor
   events, raycasts and point and box queries, sleeping, and bullets that never tunnel. `App.addPhysics` steps
-  it in the fixed step and `PhysicsBody` moves an entity with its body; see the
+  it in the fixed step and `PhysicsBody` moves an entity with its body, and
+  `PhysicsWorld.rigidBody(collider, transform)` builds a body from a klyph `Collider`; see the
   [Physics guide](https://inemtsev.github.io/klyph/guide/physics.html).
 - `games/physics`: a playground of eighteen physics scenes, from a blob garden to a 5 000-grain stress test.
 

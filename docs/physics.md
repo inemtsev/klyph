@@ -94,6 +94,23 @@ world.rigidBodies.setVelocity(hammer, vx = 0f, vy = -400f)
 world.rigidBodies.setAngularVelocity(wheel, 6f)
 ```
 
+A crate that bullets hit through `app.collisions` already has a `Collider` that says how big it is.
+`rigidBody(collider, transform)` builds the body from it, so you describe the box once. The body
+takes the collider's layers but not its mask, which stays `ALL` unless you pass `mask`, since two
+bodies touch only when both masks match. The entity follows the point where the `Transform` put it.
+
+<!-- snippet: collider-body -->
+```kotlin
+val collider = Collider(klyph.collision.Shape.Box(40f, 40f), layers = CRATE, mask = BULLET)
+val transform = Transform(x = 640f, y = 300f)
+val crate = physics.world.rigidBody(collider, transform)
+commands.spawn {
+    add(Transform, transform)
+    add(Collider, collider)
+    add(PhysicsBody, PhysicsBody.of(crate))
+}
+```
+
 The physics `Shape` is `klyph.physics.Shape`; the collider shape `klyph.collision.Shape` is a
 different type, so import the one a file uses.
 

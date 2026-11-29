@@ -4,6 +4,7 @@ package samples.guide
 
 import klyph.app.App
 import klyph.app.Phase
+import klyph.collision.Collider
 import klyph.collision.CollisionLayers
 import klyph.entity.Interpolated
 import klyph.entity.Transform
@@ -64,6 +65,19 @@ class Physics {
                 // The entity's Transform follows the crate, its angle too, after every step.
                 add(PhysicsBody, PhysicsBody.of(crate))
             }
+        }
+        // end snippet
+    }
+
+    fun App.colliderBody() {
+        // snippet: collider-body
+        val collider = Collider(klyph.collision.Shape.Box(40f, 40f), layers = CRATE, mask = BULLET)
+        val transform = Transform(x = 640f, y = 300f)
+        val crate = physics.world.rigidBody(collider, transform)
+        commands.spawn {
+            add(Transform, transform)
+            add(Collider, collider)
+            add(PhysicsBody, PhysicsBody.of(crate))
         }
         // end snippet
     }
@@ -210,6 +224,9 @@ class Physics {
         // end snippet
     }
 }
+
+private val CRATE: CollisionLayers = CollisionLayers.of(1)
+private val BULLET: CollisionLayers = CollisionLayers.of(2)
 
 /** The tags of the level's tiles. */
 object LevelTags {

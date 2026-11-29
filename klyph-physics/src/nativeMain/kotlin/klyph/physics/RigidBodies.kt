@@ -94,6 +94,13 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     /** What each body is made of, around its centre of mass; none for a body made with [add]. */
     internal var shapes = arrayOfNulls<Array<Shape>>(initialCapacity)
 
+    /**
+     * Where each body's centre of mass is from its shapes' origin, the point (0, 0) they were made
+     * around, before the body turns: what [PhysicsBody] takes off to put an entity at that origin.
+     */
+    internal var massCenterX = FloatArray(initialCapacity)
+    internal var massCenterY = FloatArray(initialCapacity)
+
     /** How far each body's shapes reach from its centre of mass: a circle round it holds them all. */
     internal var reach = FloatArray(initialCapacity)
 
@@ -179,6 +186,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         passesSolids[b] = false
         thickness[b] = 0f
         shapes[b] = NO_SHAPES
+        massCenterX[b] = 0f
+        massCenterY[b] = 0f
         reach[b] = 0f
         setMaterial(b, Material.DEFAULT)
         cos[b] = kotlin.math.cos(angle)
@@ -226,6 +235,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         val b = addAt(x + c * mass.centerX - s * mass.centerY, y + s * mass.centerX + c * mass.centerY, angle, mass.mass, mass.inertia, kind)
         val placed = Array(shapes.size) { shapes[it].moved(-mass.centerX, -mass.centerY) }
         this.shapes[b] = placed
+        massCenterX[b] = mass.centerX
+        massCenterY[b] = mass.centerY
         var far = 0f
         for (shape in placed) for (i in 0 until shape.vertexCount) {
             far = maxOf(far, sqrt(shape.vx[i] * shape.vx[i] + shape.vy[i] * shape.vy[i]) + shape.radius)
@@ -471,6 +482,12 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     public fun angleOf(body: RigidBody): Float = angle[body.index]
 
     internal fun angle(b: Int): Float = angle[b]
+
+    /** Returns where body [b]'s shapes' origin is now, across: its centre of mass less its turned [massCenterX]. */
+    internal fun originX(b: Int): Float = x[b] - (cos[b] * massCenterX[b] - sin[b] * massCenterY[b])
+
+    /** Returns where body [b]'s shapes' origin is now, down: see [originX]. */
+    internal fun originY(b: Int): Float = y[b] - (sin[b] * massCenterX[b] + cos[b] * massCenterY[b])
 
     /** Returns how fast [body] moves across, in units per second. */
     public fun velocityXOf(body: RigidBody): Float = vx[body.index]
@@ -827,6 +844,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         targetAngle = targetAngle.copyOf(size)
         hasTarget = hasTarget.copyOf(size)
         shapes = shapes.copyOf(size)
+        massCenterX = massCenterX.copyOf(size)
+        massCenterY = massCenterY.copyOf(size)
         reach = reach.copyOf(size)
         friction = friction.copyOf(size)
         staticFriction = staticFriction.copyOf(size)
