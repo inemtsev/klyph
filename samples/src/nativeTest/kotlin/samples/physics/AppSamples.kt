@@ -21,7 +21,7 @@ class AppSamples {
         val crate = physics.world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
         val entity = entities.create()
         entities.add(entity, Transform, Transform())
-        entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
+        entities.add(entity, PhysicsBody, PhysicsBody.of(crate, physics.world))
 
         repeat(30) { physics.step(entities, 1.seconds / 60) }
 
@@ -37,8 +37,9 @@ class AppSamples {
         val world = PhysicsWorld()
         val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
         val drop = world.particles.add(x = 0f, y = 0f)
-        // One link type for rigid bodies, soft bodies and particles.
-        assertPrints(PhysicsBody.of(crate), "PhysicsBody(RigidBody(0))")
-        assertPrints(PhysicsBody.of(drop), "PhysicsBody(Particle(0))")
+        // One link type for rigid bodies, soft bodies and particles. Given the world, only that
+        // world moves the entity, so it stays put while another world steps.
+        assertPrints(PhysicsBody.of(crate, world), "PhysicsBody(RigidBody(0))")
+        assertPrints(PhysicsBody.of(drop, world), "PhysicsBody(Particle(0))")
     }
 }

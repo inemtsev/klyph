@@ -97,6 +97,51 @@ class PhysicsTest {
     }
 
     @Test
+    fun aLinkMadeWithAWorldIsMovedOnlyByThatWorld() {
+        val first = Physics(PhysicsWorld())
+        val second = Physics(PhysicsWorld())
+        // Box 0 of each world: the same slot, so a link without a world could follow either.
+        val a = first.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val b = second.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
+        val inFirst = linked(PhysicsBody.of(a, first.world))
+        val inSecond = linked(PhysicsBody.of(b, second.world))
+        repeat(3) { second.step(entities, dt) }
+        repeat(3) { first.step(entities, dt) }
+        assertEquals(100f, transform(inFirst).x)
+        assertEquals(first.world.rigidBodies.yOf(a), transform(inFirst).y)
+        assertEquals(300f, transform(inSecond).x)
+        assertEquals(second.world.rigidBodies.yOf(b), transform(inSecond).y)
+    }
+
+    @Test
+    fun aLinkMadeWithoutAWorldBelongsToTheFirstPhysicsThatMovesIt() {
+        val first = Physics(PhysicsWorld())
+        val second = Physics(PhysicsWorld())
+        val a = first.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        second.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
+        val crate = linked(PhysicsBody.of(a))
+        first.step(entities, dt)
+        repeat(3) { second.step(entities, dt) }
+        assertEquals(100f, transform(crate).x, "the second world leaves it alone")
+        assertEquals(first.world.rigidBodies.yOf(a), transform(crate).y)
+    }
+
+    @Test
+    fun aLinkMadeWithAWorldStaysWhenThePhysicsSwapsItsWorld() {
+        val physics = Physics(PhysicsWorld())
+        val old = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val bound = linked(PhysicsBody.of(old, physics.world))
+        val unbound = linked(PhysicsBody.of(old))
+        physics.step(entities, dt)
+        val y = transform(bound).y
+        physics.world = PhysicsWorld().also { it.rigidBody(Shape.box(10f, 10f), 300f, 50f) }
+        repeat(3) { physics.step(entities, dt) }
+        assertEquals(100f, transform(bound).x)
+        assertEquals(y, transform(bound).y)
+        assertEquals(300f, transform(unbound).x, "a link without a world follows the slot in the new one")
+    }
+
+    @Test
     fun aSwappedWorldIsTheOneThatSteps() {
         val physics = Physics(PhysicsWorld())
         val first = physics.world
