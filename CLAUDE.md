@@ -30,7 +30,8 @@ systems get `app.assets`, which loads from `assets/` next to the executable unle
 keyboard, mouse and gamepad state updated at the start of INPUT, `app.commands`, the world command
 queue applied after every system, `app.resources`, shared state keyed by class, `app.audio`,
 sound effects and music, with sounds and tracks loaded through `app.assets.sound` and
-`app.assets.musicTrack`, `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems and whose scenes own
+`app.assets.musicTrack`, `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
+(a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each) and whose scenes own
 the entities they spawn and each keep a clock, `Scene.elapsed` (`elapsedSeconds` as a `Float`), that
 counts only the time the scene is on top (`Time.elapsed` runs whatever scene is on top, and `Time.elapsedSeconds` and
 `fixedDeltaSeconds` are the `Float` seconds of `elapsed` and `fixedDelta`, as `deltaSeconds` is of `delta`), `app.collisions`,
@@ -146,7 +147,12 @@ step allocates nothing (`AllocationTest` checks that with the GC's statistics); 
 functions stay `internal` for the solver and its tests; `SolidGrid` is the level, `Events` what the
 last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world (a linked
 entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
-`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass), `rigidBody(collider, transform)`
+`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body, world)` is moved only
+by that world, a link without one by the first `Physics` that moves it), `SceneBuilder.addPhysics { }`
+giving a scene its own world, made by an `onEnter` action (so before the game's `onEnter`s added after it)
+and kept on an entity the scene owns, stepped by a FIXED_UPDATE scene system where it was added, so a
+pushed scene freezes it, and tracked by the internal `SceneWorlds` resource; `app.physics` is the topmost
+scene's world, then the app's from `App.addPhysics`, `rigidBody(collider, transform)`
 building a body from a klyph `Collider` (its offset, its layers and, once, the transform's scale, as
 `Collisions` reads them; the body's mask is its own parameter), and
 `DebugDraw` draws it; collision filters are `klyph.collision.CollisionLayers`, read with a

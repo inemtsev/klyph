@@ -6,6 +6,16 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `SceneBuilder.addPhysics`: a physics world per scene, new each time it enters, frozen under a
+  pushed scene, and what `app.physics` returns while the scene is the topmost with one.
+- `PhysicsBody.of(body, world)`: a link that only that world moves.
+
+### Changed
+
+- A scene's builder takes several `onEnter` and `onExit` actions and runs them in order; a second one used to throw.
+
 ## [1.4.0] - 2026-11-29
 
 Let's get physical: `klyph-physics`, an optional module where crates stack and tumble, blobs
