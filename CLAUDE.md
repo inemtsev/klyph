@@ -148,7 +148,8 @@ functions stay `internal` for the solver and its tests; `SolidGrid` is the level
 last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world (a linked
 entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
 `originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body, world)` is moved only
-by that world, a link without one by the first `Physics` that moves it), `SceneBuilder.addPhysics { }`
+by that world, a link without one only by the app's own world, never a scene's, which throws on one when the
+app has no world), `SceneBuilder.addPhysics { }`
 giving a scene its own world, made by an `onEnter` action (so before the game's `onEnter`s added after it)
 and kept on an entity the scene owns, stepped by a FIXED_UPDATE scene system where it was added, so a
 pushed scene freezes it, and tracked by the internal `SceneWorlds` resource; `app.physics` is the topmost

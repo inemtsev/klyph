@@ -55,10 +55,13 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
 
     /**
      * Steps this stay's world by [dt] unless it is paused, and moves the entities of [entities]
-     * linked to it. The scene's fixed-step system, which runs only while the scene is on top.
+     * linked to it. Links made without a world are left to the app's own world while
+     * [appHasWorld], and fail otherwise, as nothing would move them. The scene's fixed-step system,
+     * which runs only while the scene is on top.
      */
-    fun step(entities: World, dt: Duration) {
+    fun step(entities: World, dt: Duration, appHasWorld: Boolean) {
         val physics = entities.getOrNull(holder ?: return, ScenePhysics) ?: return
+        physics.unboundLinks = if (appHasWorld) UnboundLinks.SKIP else UnboundLinks.REJECT
         if (!physics.isPaused) physics.step(entities, dt)
     }
 
@@ -74,12 +77,22 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
  * and a world of an earlier stay is never found again, even when the scene enters again in the same
  * pass of transitions.
  */
-internal class SceneWorlds(private val scenes: SceneOrder, private val entities: World) {
+internal class SceneWorlds(
+    private val scenes: SceneOrder,
+    private val entities: World,
+    /** The number of the frame now, `Time.frameCount` in an app: a scene's entry runs within one frame. */
+    private val frame: () -> Long,
+) {
     /** The worlds that entered, oldest entry first. Those whose scene has left are dropped as they are met. */
     private val entered = ArrayList<SceneWorld>()
 
-    /** The last top scene that asked for [topOrNull] and got no world of its own; see [enter]. */
+    /**
+     * The last top scene that asked for [topOrNull] and got no world of its own, and the frame it
+     * asked in; see [enter]. Only a question asked in the frame of an entry counts, so a scene that
+     * asked in an earlier stay, or after its world was lost, is not held to it later.
+     */
     private var askedEarly: Scene? = null
+    private var askedEarlyFrame = -1L
 
     /**
      * Makes a new [Physics] for [world] as its scene, on top of the stack, enters, and keeps it on an
@@ -95,7 +108,7 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
         check(entered.none { it.scene === scene }) {
             "Scene ${scene.name} calls addPhysics twice; a scene has one world."
         }
-        check(askedEarly !== scene) {
+        check(askedEarly !== scene || askedEarlyFrame != frame()) {
             "Scene ${scene.name} read app.physics in an onEnter action added before addPhysics; call addPhysics first."
         }
         val physics = Physics(world.create())
@@ -104,6 +117,7 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
         world.scene = scene
         world.holder = holder
         entered += world
+        askedEarly = null
     }
 
     /**
@@ -118,11 +132,16 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
         while (found == null && i >= 0) {
             val world = entered[i]
             found = world.physicsOrNull(scenes, entities)
-            if (found == null) entered.removeAt(i) else if (world.scene !== top) askedEarly = top
+            if (found == null) entered.removeAt(i) else if (world.scene !== top) askEarly(top)
             i--
         }
-        if (found == null) askedEarly = top
+        if (found == null) askEarly(top)
         return found
+    }
+
+    private fun askEarly(scene: Scene) {
+        askedEarly = scene
+        askedEarlyFrame = frame()
     }
 
     /** Drops the worlds whose scene has left the stack. */

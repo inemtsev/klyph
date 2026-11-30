@@ -114,16 +114,17 @@ class PhysicsTest {
     }
 
     @Test
-    fun aLinkMadeWithoutAWorldBelongsToTheFirstPhysicsThatMovesIt() {
-        val first = Physics(PhysicsWorld())
-        val second = Physics(PhysicsWorld())
-        val a = first.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
-        second.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
+    fun aLinkMadeWithoutAWorldIsLeftAloneByASceneWorld() {
+        val app = Physics(PhysicsWorld())
+        val scene = Physics(PhysicsWorld()).apply { unboundLinks = UnboundLinks.SKIP }
+        val a = app.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        scene.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
         val crate = linked(PhysicsBody.of(a))
-        first.step(entities, dt)
-        repeat(3) { second.step(entities, dt) }
-        assertEquals(100f, transform(crate).x, "the second world leaves it alone")
-        assertEquals(first.world.rigidBodies.yOf(a), transform(crate).y)
+        // The scene's world steps first; it must not take the link from the app's world.
+        repeat(3) { scene.step(entities, dt) }
+        app.step(entities, dt)
+        assertEquals(100f, transform(crate).x, "the scene's world leaves it alone")
+        assertEquals(app.world.rigidBodies.yOf(a), transform(crate).y)
     }
 
     @Test
