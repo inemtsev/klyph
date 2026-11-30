@@ -5,8 +5,8 @@ import klyph.app.Phase
 import klyph.app.System
 
 /**
- * Receiver of the block passed to [buildScene]. Sets the actions a scene runs when it enters and
- * leaves the stack, and adds the systems it runs while it is on top.
+ * Receiver of the block passed to [buildScene]. Adds the actions a scene runs when it enters and
+ * leaves the stack, and the systems it runs while it is on top.
  *
  * Use it only inside that block: what it receives afterwards does not change the scene already
  * built. [toString] gives the scene's name and the number of systems added so far, for example
@@ -14,36 +14,39 @@ import klyph.app.System
  */
 public class SceneBuilder internal constructor(private val name: String) {
     private val systems = Array(Phase.entries.size) { ArrayList<System>() }
-    private var enter: ((App) -> Unit)? = null
-    private var exit: ((App) -> Unit)? = null
+    private val enterActions = ArrayList<(App) -> Unit>()
+    private val exitActions = ArrayList<(App) -> Unit>()
 
     /**
-     * Sets the action that runs each time the scene enters the stack, at the end of the frame in
-     * which `push` or `replace` was called and before any of its systems runs. Entities it spawns,
-     * directly or through [App.commands], belong to the scene. The engine applies [App.commands]
-     * right after it, so the scene's first systems see those entities with their components.
+     * Adds an action that runs each time the scene enters the stack, at the end of the frame in
+     * which `push` or `replace` was called and before any of its systems runs. A scene runs these
+     * actions in the order they were added, and the engine applies [App.commands] after each one,
+     * so an action, and the scene's first systems, see the entities the actions before it spawned,
+     * with their components. Entities they spawn, directly or through [App.commands], belong to
+     * the scene.
      *
-     * @throws IllegalStateException if the action was already set.
+     * If an action throws, the actions after it do not run and the scene does not enter, as
+     * [SceneStack] describes.
      *
      * @sample samples.scene.Scenes.buildScene
      */
     public fun onEnter(action: (App) -> Unit) {
-        check(enter == null) { "Scene $name already has an onEnter action." }
-        enter = action
+        enterActions += action
     }
 
     /**
-     * Sets the action that runs each time the scene leaves the stack, before the entities it owns
-     * are destroyed, so it can still read them. Entities it spawns belong to no scene. The engine
-     * applies [App.commands] right after it.
+     * Adds an action that runs each time the scene leaves the stack, before the entities it owns
+     * are destroyed, so it can still read them. A scene runs these actions in the order they were
+     * added, and the engine applies [App.commands] after each one. Entities they spawn belong to no
+     * scene.
      *
-     * @throws IllegalStateException if the action was already set.
+     * If an action throws, the actions after it do not run, and the scene still leaves, as
+     * [SceneStack] describes.
      *
      * @sample samples.scene.Scenes.buildScene
      */
     public fun onExit(action: (App) -> Unit) {
-        check(exit == null) { "Scene $name already has an onExit action." }
-        exit = action
+        exitActions += action
     }
 
     /**
@@ -67,7 +70,7 @@ public class SceneBuilder internal constructor(private val name: String) {
 
     /** Returns a scene with a copy of what this builder holds. */
     internal fun build(): Scene =
-        Scene(name, Array(systems.size) { systems[it].toList() }, enter ?: {}, exit ?: {})
+        Scene(name, Array(systems.size) { systems[it].toList() }, enterActions.toList(), exitActions.toList())
 
     override fun toString(): String = "SceneBuilder(name=$name, systems=${systems.sumOf { it.size }})"
 }

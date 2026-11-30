@@ -5,7 +5,6 @@ import klyph.scene.buildScene
 import klyph.scene.elapsedSeconds
 import samples.Sample
 import samples.assertPrints
-import kotlin.test.assertFailsWith
 import kotlin.time.Duration.Companion.seconds
 
 class Lives(var count: Int) {
@@ -22,17 +21,12 @@ class Scenes {
             addSystem(Phase.UPDATE) { app ->
                 if (app.resources.get<Lives>().count == 0) app.scenes.replace(gameOver)
             }
+            // A second action runs after the first, so it finds the lives already there.
+            onEnter { app -> println("Starting with ${app.resources.get<Lives>()}") }
         }
         assertPrints(play.name, "play")
         assertPrints(play, "Scene(name=play, systems=1)")
         assertPrints(gameOver, "Scene(name=gameOver, systems=0)")
-
-        assertFailsWith<IllegalStateException> {
-            buildScene("pause") {
-                onEnter {}
-                onEnter {}
-            }
-        }
     }
 
     @Sample

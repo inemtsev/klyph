@@ -145,8 +145,8 @@ public class App internal constructor(
     private val sceneHost = object : SceneHost {
         override val world: World get() = this@App.world
         override val commands: Commands get() = this@App.commands
-        override fun enter(scene: Scene) = scene.onEnter(this@App)
-        override fun exit(scene: Scene) = scene.onExit(this@App)
+        override fun enter(scene: Scene) = scene.enter(this@App)
+        override fun exit(scene: Scene) = scene.exit(this@App)
         override fun toString(): String = "SceneHost(app=${this@App})"
     }
 
