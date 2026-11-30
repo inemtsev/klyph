@@ -1,0 +1,12 @@
+<?xml version='1.0' encoding='UTF-8'?>
+<SmellBaseline>
+  <ManuallySuppressedIssues/>
+  <CurrentIssues>
+    <ID>MatchingDeclarationName:Input.kt:Controls</ID>
+    <ID>MatchingDeclarationName:Scenes.kt:GameScenes</ID>
+    <ID>TooManyFunctions:Cabinet.kt:klyph.flipper.Cabinet.kt</ID>
+    <ID>TooManyFunctions:Display.kt:klyph.flipper.Display.kt</ID>
+    <ID>TooManyFunctions:Match.kt:Match</ID>
+    <ID>TooManyFunctions:Table.kt:TableBuilder</ID>
+  </CurrentIssues>
+</SmellBaseline>
