@@ -5,14 +5,16 @@ import klyph.app.Phase
 import klyph.entity.ComponentType
 import klyph.entity.Transform
 import klyph.entity.World
+import klyph.scene.SceneBuilder
 import kotlin.math.PI
 import kotlin.math.atan2
 import kotlin.time.Duration
 
 /**
- * A [PhysicsWorld] run by a klyph app: [App.addPhysics] makes one and steps it every fixed step.
- * After each step, every entity whose [PhysicsBody] belongs to this world is moved to where its
- * body is, and the entities of other worlds are left alone.
+ * A [PhysicsWorld] run by a klyph app: [App.addPhysics] makes one for the app and steps it every
+ * fixed step, and [SceneBuilder.addPhysics] makes one for a scene each time it enters and steps it
+ * while the scene is on top. After each step, every entity whose [PhysicsBody] belongs to this
+ * world is moved to where its body is, and the entities of other worlds are left alone.
  *
  * Give the entity [klyph.entity.Interpolated] too and klyph draws it between the last two steps, so it
  * moves smoothly at any frame rate.
@@ -26,7 +28,8 @@ public class Physics(world: PhysicsWorld) {
     /**
      * World that is stepped. Swap it to change levels: entities linked with [PhysicsBody.of] given
      * the old world stay where they are, and those linked without a world follow whatever has the
-     * same slot in the new one, so remove or relink them.
+     * same slot in the new one, so remove or relink them. A scene's world needs no swap: the scene
+     * gets a new one each time it enters.
      */
     public var world: PhysicsWorld = world
 
@@ -207,16 +210,18 @@ public class PhysicsBody private constructor(
 
 /**
  * Runs [world] in this app and returns its [Physics]: steps it in [Phase.FIXED_UPDATE] by the fixed
- * step, unless paused, then moves every entity with a [PhysicsBody] and a [Transform] to its body.
- * The [Physics] is also kept as a resource: [physics] finds it again.
+ * step, unless paused, then moves every entity linked to it by a [PhysicsBody] to its body. It
+ * steps whatever scene is on top; for a world that pauses with its scene and starts over each time
+ * the scene enters, use [SceneBuilder.addPhysics] instead. [physics] finds this one when no scene
+ * on the stack has a world of its own.
  *
  * Systems run in the order they are added. Add the fixed-step systems that push, steer or spawn
  * things before calling this, and those that read what happened, such as contacts, after.
  *
- * @throws IllegalArgumentException if this app already runs physics.
+ * @throws IllegalArgumentException if this app already runs a world of its own.
  */
 public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
-    require(!resources.has<Physics>()) { "App already runs physics; change its world with physics.world." }
+    require(!resources.has<Physics>()) { "App already runs a world of its own; change it with Physics.world." }
     val physics = Physics(world)
     resources.insert(physics)
     addSystem(Phase.FIXED_UPDATE) { app ->
@@ -226,11 +231,52 @@ public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
 }
 
 /**
- * The [Physics] that [addPhysics] added to this app.
+ * Gives the scene a physics world of its own, which [create] makes each time the scene enters the
+ * stack and which is dropped when it leaves, with the entities the scene owns. While the scene is
+ * the topmost scene on the stack with a world, [App.physics] returns it, in the scene's actions and
+ * systems and in a scene with no world pushed over it, such as a pause menu.
  *
- * @throws NoSuchElementException if [addPhysics] has not been called.
+ * The world is stepped by the fixed step in a [Phase.FIXED_UPDATE] system that this adds to the
+ * scene, so it runs only while the scene is on top: a scene pushed over it freezes the world, and
+ * a pop goes on from the same step. The scene's systems added before this call run before the
+ * step and those added after it run after, and after each step the entities linked to the world
+ * by a [PhysicsBody] follow their bodies. [Physics.isPaused] still holds the world still, and
+ * [Physics.step] still steps it by hand.
+ *
+ * The world is made by an `onEnter` action that this adds, and a scene runs its `onEnter` actions
+ * in the order they were added, so call this before `onEnter`: the actions added after it build the
+ * level in the new world. [create] runs once for each entry and should return a new world. The
+ * scene keeps the world on an entity of its own, which `World.entityCount` counts.
+ *
+ * A scene has one world. When the scene enters, the engine throws [IllegalStateException] from the
+ * world's `onEnter` action, and the scene does not enter, if the scene calls this twice, or if one
+ * of its `onEnter` actions read [App.physics] or [App.physicsOrNull] before the world was made.
+ *
+ * @sample samples.physics.AppSamples.addPhysics
  */
-public val App.physics: Physics get() = resources.get()
+public fun SceneBuilder.addPhysics(create: () -> PhysicsWorld = { PhysicsWorld() }) {
+    val world = SceneWorld(create)
+    onEnter { app -> app.sceneWorlds().enter(world) }
+    addSystem(Phase.FIXED_UPDATE) { app -> world.step(app.world, app.time.fixedDelta) }
+}
 
-/** The [Physics] that [addPhysics] added to this app, or `null` if it has not been called. */
-public val App.physicsOrNull: Physics? get() = resources.getOrNull()
+/**
+ * The [Physics] systems work on: the world of the topmost scene on [App.scenes] that has one, made
+ * by [SceneBuilder.addPhysics], or else the app's own, from [addPhysics].
+ *
+ * @throws NoSuchElementException if no scene on the stack has a world and the app has none.
+ */
+public val App.physics: Physics
+    get() = physicsOrNull ?: throw NoSuchElementException(
+        "App has no physics; call addPhysics on the app, or in the builder of a scene on the stack.",
+    )
+
+/**
+ * The [Physics] systems work on, as [physics] finds it, or `null` if no scene on the stack has a
+ * world and the app has none.
+ */
+public val App.physicsOrNull: Physics?
+    get() = resources.physicsOrNull(scenes.currentOrNull) { SceneWorlds(StackOrder(scenes), world) }
+
+/** Returns the worlds of this app's scenes, made the first time they are needed. */
+private fun App.sceneWorlds(): SceneWorlds = resources.sceneWorlds { SceneWorlds(StackOrder(scenes), world) }
