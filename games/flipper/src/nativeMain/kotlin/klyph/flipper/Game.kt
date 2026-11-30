@@ -6,6 +6,8 @@ import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.platform.Color
 import klyph.platform.Image
+import klyph.platform.SamplerAddress
+import klyph.platform.fillCircle
 import klyph.render.TextureRegion
 import klyph.render.asRegion
 import kotlin.math.exp
@@ -34,6 +36,11 @@ class Art(
     val tubeGlow: TextureRegion,
     /** One dot of the score display. */
     val dot: TextureRegion,
+    /**
+     * One cell of the score display, a dot with its share of the gap around it, in a texture that
+     * repeats, so a single tiled quad draws the whole grid of unlit dots.
+     */
+    val dotCell: TextureRegion,
     val whitePixel: TextureRegion,
 ) {
     override fun toString(): String = "Art(playfield=$playfield)"
@@ -54,8 +61,20 @@ class Art(
             glow = assets.createTexture(paintGlow(64)).asRegion(),
             tubeGlow = assets.createTexture(paintTubeGlow(32)).asRegion(),
             dot = assets.disc(8),
+            dotCell = assets.createTexture(paintDotCell(12), address = SamplerAddress.REPEAT).asRegion(),
             whitePixel = assets.whitePixel,
         )
+
+        /**
+         * Paints a cell [size] texels square holding a white disc in its middle, as wide as the
+         * display's dots are against their spacing, and transparent around it.
+         */
+        private fun paintDotCell(size: Int): Image {
+            val image = Image(size, size)
+            val middle = size / 2f
+            image.fillCircle(centerX = middle, centerY = middle, radius = middle * DOT_FILL, color = Color.WHITE)
+            return image
+        }
 
         /** Paints a white disc [size] texels across whose alpha falls from 1 in the middle to 0 at the rim. */
         private fun paintGlow(size: Int): Image {

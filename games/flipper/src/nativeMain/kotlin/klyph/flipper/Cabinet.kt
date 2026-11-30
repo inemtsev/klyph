@@ -78,6 +78,9 @@ private const val PANEL_WIDTH = 420f
 /** Size of the display's dots, and their spacing. */
 private const val DOT_PITCH = 3f
 private const val DOT_SIZE = 2.5f
+
+/** How much of its cell a dot fills across, [DOT_SIZE] over [DOT_PITCH]. */
+internal const val DOT_FILL = DOT_SIZE / DOT_PITCH
 private const val DISPLAY_X = LEFT_PANEL_X + (PANEL_WIDTH - DotMatrix.COLUMNS * DOT_PITCH) / 2f
 private const val DISPLAY_Y = 38f
 
@@ -107,18 +110,40 @@ private fun drawPanel(app: App, x: Float, color: Color) {
     rect(app, x, PANEL_TOP, PANEL_WIDTH, PANEL_BOTTOM - PANEL_TOP, Tuning.PANEL, layer = 1)
 }
 
-/** Draws the score display: its bezel and every one of its dots, lit or dark. */
+/**
+ * Draws the score display: its bezel, the grid of unlit dots and, over them, the dots that are lit.
+ *
+ * The unlit grid is one quad that repeats [Art.dotCell], so only the lit dots, a few hundred at
+ * most, are drawn one by one. Drawing all 4 096 dots as sprites every frame was enough to halve
+ * the frame rate of the debug build.
+ */
 private fun drawDisplay(app: App, display: DotMatrix) {
     val canvas = app.canvas
     val art = app.game.art
+    val cabinet = app.game.cabinet
     val width = DotMatrix.COLUMNS * DOT_PITCH
     val height = DotMatrix.ROWS * DOT_PITCH
     rect(app, DISPLAY_X - 10f, DISPLAY_Y - 10f, width + 20f, height + 20f, Color(0x000000FFu), layer = 2)
-    val cabinet = app.game.cabinet
+    canvas.drawTiled(
+        art.dotCell,
+        x = cabinet.x(DISPLAY_X),
+        y = cabinet.y(DISPLAY_Y),
+        width = cabinet.size(width),
+        height = cabinet.size(height),
+        tileWidth = cabinet.size(DOT_PITCH),
+        tileHeight = cabinet.size(DOT_PITCH),
+        color = Tuning.DOT_DARK,
+        layer = 3,
+        originX = 0f,
+        originY = 0f,
+    )
+    // The lit dots go in the layer above: quads of different textures in one layer may be drawn
+    // in any order, and these must cover the dark dots under them.
     val size = cabinet.size(DOT_SIZE)
     for (y in 0 until DotMatrix.ROWS) {
         for (x in 0 until DotMatrix.COLUMNS) {
             val level = display.brightnessAt(x, y)
+            if (level <= 0f) continue
             canvas.drawSprite(
                 art.dot,
                 x = cabinet.x(DISPLAY_X + (x + 0.5f) * DOT_PITCH),
@@ -126,7 +151,7 @@ private fun drawDisplay(app: App, display: DotMatrix) {
                 width = size,
                 height = size,
                 color = Tuning.DOT_DARK.lerp(Tuning.DOT_LIT, level),
-                layer = 3,
+                layer = 4,
             )
         }
     }
