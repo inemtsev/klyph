@@ -7,11 +7,9 @@ import klyph.collision.Shape
 import klyph.entity.Commands
 import klyph.entity.Interpolated
 import klyph.entity.Transform
-import klyph.math.Vec2
 import klyph.physics.Material
 import klyph.physics.Motion
 import klyph.physics.PhysicsBody
-import klyph.physics.PhysicsConfig
 import klyph.physics.PhysicsWorld
 import klyph.physics.RigidBody
 import klyph.physics.SolidGrid
@@ -21,7 +19,7 @@ import klyph.render.Sprite
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Building a level: a new physics world with the ground and the level's stone walls in its solid
+// Building a level: the play scene's new physics world given the ground and the level's stone walls in its solid
 // grid, and an entity for every piece, goblin and bolt, each linked to the body or joint that the
 // physics moves. The play scene calls buildRound as it enters, so everything spawned here belongs
 // to it and goes when it leaves the stack.
@@ -33,16 +31,15 @@ private val BLOCK_MATERIAL = Material(friction = 0.6f, staticFriction = 0.8f)
 private val SHOT_MATERIAL = Material(friction = 0.5f, staticFriction = 0.6f, restitution = 0.2f)
 
 /**
- * Starts a try at [level]: gives the app's physics a new world holding the level, spawns what it
- * shows, and returns the [Round] that keeps its state. Changing `physics.world` is how a game
- * changes levels; the old world's bodies go with it, and the old level's entities went with the
- * play scene that spawned them.
+ * Starts a try at [level]: puts the level's ground and walls in the play scene's physics world,
+ * which the scene made as it entered and which is empty until now, spawns what the level shows, and
+ * returns the [Round] that keeps its state. Each try gets a new world, so the old level's bodies
+ * went with the play scene that held them, as its entities did.
  */
 fun buildRound(app: App, game: Game, level: Level): Round {
     val round = Round(game, level)
-    val world = PhysicsWorld(PhysicsConfig(gravity = Vec2(0f, Tuning.GRAVITY), damping = Tuning.DAMPING))
+    val world = app.physics.world
     world.solids = buildSolids(level)
-    app.physics.world = world
     val commands = app.commands
     for (wall in level.walls) commands.spawnWall(game.art, wall)
     for (banner in level.banners) commands.spawnProp(game.art.banner, banner.x, banner.bottom + 1f, Tuning.LAYER_BANNERS)
@@ -99,7 +96,7 @@ private fun Commands.spawnPiece(art: Art, world: PhysicsWorld, piece: Piece): Ri
         add(Sprite, Sprite(art.pieceOf(kind), kind.width, kind.height, layer = Tuning.LAYER_BLOCKS))
         // After every physics step the entity's Transform is put where the body is, turned with it,
         // and Interpolated draws it between the last two steps, so it moves smoothly at any frame rate.
-        add(PhysicsBody, PhysicsBody.of(body))
+        add(PhysicsBody, PhysicsBody.of(body, world))
         add(Interpolated, Interpolated)
         add(Block, Block(kind, body))
     }
@@ -150,7 +147,7 @@ private fun Commands.spawnGoblin(art: Art, world: PhysicsWorld, spot: GoblinSpot
         add(Transform, transform)
         add(Collider, collider)
         add(Sprite, Sprite(art.goblin, Tuning.GOBLIN_WIDTH, Tuning.GOBLIN_HEIGHT, layer = Tuning.LAYER_GOBLINS))
-        add(PhysicsBody, PhysicsBody.of(body))
+        add(PhysicsBody, PhysicsBody.of(body, world))
         add(Interpolated, Interpolated)
         add(Goblin, Goblin(body, transform.y))
     }
@@ -173,7 +170,7 @@ fun Commands.spawnShot(art: Art, world: PhysicsWorld, angle: Float, speed: Float
         add(Transform, transform)
         add(Collider, collider)
         add(Sprite, Sprite(art.shot, Tuning.SHOT_SIZE, Tuning.SHOT_SIZE, layer = Tuning.LAYER_SHOT))
-        add(PhysicsBody, PhysicsBody.of(body))
+        add(PhysicsBody, PhysicsBody.of(body, world))
         add(Interpolated, Interpolated)
         add(Shot, Shot(body))
     }

@@ -17,7 +17,7 @@ import kotlin.math.sqrt
 // The play scene's systems, apart from the sling (Sling.kt), the rules (Rules.kt), the bolts
 // (Bolts.kt) and the camera (Camera.kt). GameScenes
 // adds them in the order they appear here. The FIXED_UPDATE ones read what the physics step just
-// did, as scene systems run after the app's physics step in the same phase.
+// did, as the play scene adds its physics step before them.
 
 // FIXED_UPDATE
 
