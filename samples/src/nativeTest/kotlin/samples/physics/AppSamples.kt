@@ -64,7 +64,7 @@ class AppSamples {
                 // After the step: read what it did.
                 if (app.physics.world.events.contactsBegun.size > 0) println("Bump!")
             }
-            // Added after addPhysics, so it builds in the new world.
+            // Builds the level in the new world: addPhysics makes it before every onEnter action runs.
             onEnter { app ->
                 val world = app.physics.world
                 val ball = world.rigidBody(Shape.circle(8f), x = 200f, y = 100f)

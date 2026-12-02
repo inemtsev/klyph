@@ -18,15 +18,17 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * A world per scene, from `SceneBuilder.addPhysics`. An app needs a window, so [Stage] stands in for
- * `App.scenes` and the frame loop as klyph runs them: a scene's actions run in the order added as
- * it enters and leaves, only the top scene's fixed-step systems run, and the entities a scene
- * created go when it leaves, after its exit actions. Each [Play] adds what `addPhysics` adds, an
- * enter action that makes the world and a fixed-step system that steps it, where the test calls it.
+ * `App.scenes` and the frame loop as klyph runs them: a scene's prepare actions, then its enter
+ * actions, run in the order added as it enters, its exit actions as it leaves, only the top scene's
+ * fixed-step systems run, and the entities a scene created go when it leaves, after its exit
+ * actions. Each [Play] adds what `addPhysics` adds, a prepare action that makes the world and a
+ * fixed-step system that steps it, where the test calls it.
  */
 class ScenePhysicsTest {
-    /** A scene as a test builds it: its enter and exit actions and its fixed-step systems, in the order added. */
+    /** A scene as a test builds it: its prepare, enter and exit actions and fixed-step systems, in the order added. */
     private class Play(name: String) {
         val scene: Scene = buildScene(name) {}
+        val prepare = ArrayList<(Stage) -> Unit>()
         val enter = ArrayList<(Stage) -> Unit>()
         val exit = ArrayList<(Stage) -> Unit>()
         val fixed = ArrayList<(Stage) -> Unit>()
@@ -38,7 +40,7 @@ class ScenePhysicsTest {
         fun addPhysics(create: () -> PhysicsWorld = { PhysicsWorld() }): SceneWorld {
             val world = SceneWorld(create)
             worlds += world
-            enter += { stage -> stage.worlds.enter(world) }
+            prepare += { stage -> stage.worlds.enter(world, appHasWorld = stage.resources.has<Physics>()) }
             fixed += { stage -> world.step(stage.entities, DT, appHasWorld = stage.resources.has<Physics>()) }
             return world
         }
@@ -49,10 +51,7 @@ class ScenePhysicsTest {
     private class Stage : SceneOrder {
         val entities = World()
         val resources = Resources()
-        val worlds = SceneWorlds(this, entities) { frame }
-
-        /** The frame now, as `Time.frameCount`; [fixedStep] ends one. */
-        var frame = 0L
+        val worlds = SceneWorlds(this, entities)
         private val plays = ArrayList<Play>()
 
         /** The entities each play on the stack created, index for index with [plays]. */
@@ -63,7 +62,7 @@ class ScenePhysicsTest {
         override fun contains(scene: Scene): Boolean = plays.any { it.scene === scene }
 
         /** `app.physicsOrNull`. */
-        fun physicsOrNull(): Physics? = resources.physicsOrNull(top) { worlds }
+        fun physicsOrNull(): Physics? = physicsOf(top, worlds, resources.getOrNull<Physics>())
 
         /** `app.physics`. */
         fun physics(): Physics = checkNotNull(physicsOrNull())
@@ -72,29 +71,29 @@ class ScenePhysicsTest {
         fun create(): Entity = entities.create().also { owned.last() += it }
 
         /**
-         * Pushes [play] and runs its enter actions. If one throws, the play leaves again and the
+         * Pushes [play] and runs its prepare, then its enter actions. If one throws, the play leaves again and the
          * entities it created go, as klyph's stack does, and the exception propagates.
          */
         fun push(play: Play) {
             plays += play
             val created = ArrayList<Entity>()
             owned += created
-            val holders = play.worlds.map { it.holder }
+            val stays = play.worlds.map { it.stay }
             try {
-                for (action in play.enter) action(this)
+                for (action in play.prepare + play.enter) action(this)
             } catch (e: Throwable) {
-                adoptHolders(play, holders, created)
+                adoptHolders(play, stays, created)
                 leave()
                 throw e
             }
-            adoptHolders(play, holders, created)
+            adoptHolders(play, stays, created)
         }
 
-        /** Adds to [created] the holder each world of [play] made since [holders], an entity of the entering scene. */
-        private fun adoptHolders(play: Play, holders: List<Entity?>, created: MutableList<Entity>) {
+        /** Adds to [created] the holder of each stay [play] began since [stays], an entity of the entering scene. */
+        private fun adoptHolders(play: Play, stays: List<SceneStay?>, created: MutableList<Entity>) {
             play.worlds.forEachIndexed { i, world ->
-                val holder = world.holder
-                if (holder != null && holder != holders[i]) created += holder
+                val stay = world.stay
+                if (stay != null && stay !== stays[i]) created += stay.holder
             }
         }
 
@@ -125,11 +124,10 @@ class ScenePhysicsTest {
             push(play)
         }
 
-        /** Runs one fixed step, the top play's fixed-step systems in the order added, and ends the frame. */
+        /** Runs one fixed step: the top play's fixed-step systems in the order added. */
         fun fixedStep() {
-            val play = plays.lastOrNull()
-            if (play != null) for (system in play.fixed) system(this)
-            frame++
+            val play = plays.lastOrNull() ?: return
+            for (system in play.fixed) system(this)
         }
 
         override fun toString(): String = "Stage(plays=$plays)"
@@ -341,22 +339,65 @@ class ScenePhysicsTest {
     }
 
     @Test
-    fun readingPhysicsBeforeTheWorldIsMadeFailsWhenTheSceneEnters() {
+    fun anOnEnterAddedBeforeAddPhysicsFindsTheNewWorld() {
         val stage = Stage()
         val level = Play("level")
-        level.enter += { it.physicsOrNull() }
+        var built: Physics? = null
+        level.enter += { built = it.physics().also { physics -> physics.world.rigidBody(Shape.box(10f, 10f), 0f, 0f) } }
         level.addPhysics()
-        val e = assertFailsWith<IllegalStateException> { stage.push(level) }
-        assertEquals(
-            "Scene level read app.physics in an onEnter action added before addPhysics; call addPhysics first.",
-            e.message,
-        )
+        stage.push(level)
+        assertSame(stage.physics(), built, "no app world and no scene below: the new world, not an error")
+        assertEquals(1, stage.physics().world.rigidBodies.size)
+    }
 
-        // Over a scene with a world, the early read would have found that one.
+    @Test
+    fun anOnEnterAddedBeforeAddPhysicsBuildsNothingInTheWorldBelow() {
+        val stage = Stage()
+        val app = Physics(PhysicsWorld())
+        stage.resources.insert(app)
         val table = Play("table").apply { addPhysics() }
         stage.push(table)
+        val below = stage.physics()
+        val bonus = Play("bonus")
+        bonus.enter += { it.physics().world.rigidBody(Shape.box(10f, 10f), 0f, 0f) }
+        bonus.addPhysics()
+        stage.push(bonus)
+        assertEquals(0, app.world.rigidBodies.size, "the app's world")
+        assertEquals(0, below.world.rigidBodies.size, "the table's world")
+        assertEquals(1, stage.physics().world.rigidBodies.size, "the bonus's own")
+    }
+
+    @Test
+    fun followBeforeTheFirstStepLeavesPlainLinksToTheAppWorld() {
+        val stage = Stage()
+        val app = Physics(PhysicsWorld())
+        stage.resources.insert(app)
+        val appCrate = stage.entities.create()
+        stage.entities.add(appCrate, Transform, Transform(x = -1f, y = -1f))
+        stage.entities.add(appCrate, PhysicsBody, PhysicsBody.of(app.world.rigidBody(Shape.box(10f, 10f), 100f, 0f)))
+        val level = Play("level")
+        level.addPhysics()
+        level.enter += {
+            // The same slot as the app's crate, in the level's world, then a follow by hand to place things.
+            it.physics().world.rigidBody(Shape.box(10f, 10f), 300f, 500f)
+            it.physics().follow(it.entities)
+        }
+        stage.push(level)
+        assertEquals(-1f, stage.transformOf(appCrate).x, "the level's world left the app's plain link alone")
+    }
+
+    @Test
+    fun followBeforeTheFirstStepRejectsAPlainLinkWhenTheAppHasNoWorld() {
+        val stage = Stage()
+        val level = Play("level")
+        level.addPhysics()
+        level.enter += {
+            val world = it.physics().world
+            it.link(world, world.rigidBody(Shape.box(10f, 10f), 100f, 0f), bound = false)
+            it.physics().follow(it.entities)
+        }
         assertFailsWith<IllegalStateException> { stage.push(level) }
-        assertSame(table.scene, stage.top)
+        assertNull(stage.top)
     }
 
     @Test
@@ -386,7 +427,7 @@ class ScenePhysicsTest {
         stage.pop()
         world.step(stage.entities, DT, appHasWorld = false)
         assertEquals(0L, physics.stepCount)
-        assertFalse(stage.entities.isAlive(world.holder!!))
+        assertFalse(stage.entities.isAlive(checkNotNull(world.stay).holder))
     }
 
     @Test
@@ -428,15 +469,15 @@ class ScenePhysicsTest {
     }
 
     @Test
-    fun anEarlyReadInAnEarlierFrameDoesNotFailALaterEntry() {
+    fun aSceneWhoseWorldWasLostEntersAgainWithANewOne() {
         val stage = Stage()
         val app = Physics(PhysicsWorld())
         stage.resources.insert(app)
         val level = Play("level").apply { addPhysics() }
         stage.push(level)
         stage.fixedStep()
-        // The world is lost with its holder, so a read falls back to the app's world and notes the level.
-        val holder = checkNotNull(level.worlds.single().holder)
+        // The world is lost with its holder, so a read falls back to the app's world.
+        val holder = checkNotNull(level.worlds.single().stay).holder
         stage.entities.destroy(holder)
         assertSame(app, stage.physics())
         stage.fixedStep()

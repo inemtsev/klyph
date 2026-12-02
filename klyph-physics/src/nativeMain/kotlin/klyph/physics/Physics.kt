@@ -68,12 +68,28 @@ public class Physics(world: PhysicsWorld) {
      */
     public fun follow(entities: World) {
         val world = world
+        val unbound = unboundLinks
         entities.forEach(PhysicsBody, Transform) { entity, body, transform ->
-            if (body.isMovedBy(this, entity)) body.moveTo(world, transform)
+            val linked = body.world
+            if (linked === world || linked == null && movesUnbound(unbound, entity)) body.moveTo(world, transform)
         }
     }
 
     override fun toString(): String = "Physics(steps=$stepCount, paused=$isPaused)"
+}
+
+/**
+ * Returns `true` if a [Physics] whose links made without a world are [unbound] moves such a link
+ * of [entity].
+ *
+ * @throws IllegalStateException if [unbound] is [UnboundLinks.REJECT].
+ */
+private fun movesUnbound(unbound: UnboundLinks, entity: Entity): Boolean {
+    check(unbound != UnboundLinks.REJECT) {
+        "Entity $entity is linked without a world, which only the app's own world moves; " +
+            "link it with PhysicsBody.of(body, world)."
+    }
+    return unbound == UnboundLinks.MOVE
 }
 
 /** What a [Physics] does with a [PhysicsBody] made without a world. */
@@ -113,26 +129,10 @@ public class PhysicsBody private constructor(
     private val kind: Int,
     private val index: Int,
     /** The world the body is in, or `null` for a link made without one. */
-    private val world: PhysicsWorld?,
+    internal val world: PhysicsWorld?,
 ) {
     /** For a soft body: the angle its first ring point was at, seen from its middle, when first followed. */
     private var startAngle = Float.NaN
-
-    /**
-     * Returns `true` if [physics] moves this link of [entity]: when [world] is its world, or for a
-     * link made without a world, when [physics] moves such links.
-     *
-     * @throws IllegalStateException if this link has no world and [physics] rejects such links.
-     */
-    internal fun isMovedBy(physics: Physics, entity: Entity): Boolean {
-        val world = world
-        if (world != null) return world === physics.world
-        check(physics.unboundLinks != UnboundLinks.REJECT) {
-            "Entity $entity is linked without a world, which only the app's own world moves; " +
-                "link it with PhysicsBody.of(body, world)."
-        }
-        return physics.unboundLinks == UnboundLinks.MOVE
-    }
 
     internal fun moveTo(world: PhysicsWorld, transform: Transform) {
         when (kind) {
@@ -264,14 +264,14 @@ public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
  * by a [PhysicsBody] follow their bodies. [Physics.isPaused] still holds the world still, and
  * [Physics.step] still steps it by hand.
  *
- * The world is made by an `onEnter` action that this adds, and a scene runs its `onEnter` actions
- * in the order they were added, so call this before `onEnter`: the actions added after it build the
- * level in the new world. [create] runs once for each entry and should return a new world. The
- * scene keeps the world on an entity of its own, which `World.entityCount` counts.
+ * The world is made by an `onPrepare` action that this adds, which runs before every `onEnter`
+ * action of the scene, so the level built in `onEnter` goes into the new world wherever this call
+ * is in the builder. [create] runs once for each entry and should return a new world. The scene
+ * keeps the world on an entity of its own, which `World.entityCount` counts.
  *
- * A scene has one world. When the scene enters, the engine throws [IllegalStateException] from the
- * world's `onEnter` action, and the scene does not enter, if the scene calls this twice, or if one
- * of its `onEnter` actions read [App.physics] or [App.physicsOrNull] before the world was made.
+ * A scene has one world: if it calls this twice, the second world's `onPrepare` action throws
+ * [IllegalStateException] when the scene enters, and the scene does not enter.
+ *
  * Link the scene's bodies with [PhysicsBody.of] given the world: its step leaves links made without
  * a world to the app's own world, and throws [IllegalStateException] when it finds one while the
  * app has no world of its own.
@@ -280,7 +280,7 @@ public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
  */
 public fun SceneBuilder.addPhysics(create: () -> PhysicsWorld = { PhysicsWorld() }) {
     val world = SceneWorld(create)
-    onEnter { app -> app.sceneWorlds().enter(world) }
+    onPrepare { app -> app.sceneWorlds().enter(world, appHasWorld = app.resources.has<Physics>()) }
     addSystem(Phase.FIXED_UPDATE) { app ->
         world.step(app.world, app.time.fixedDelta, appHasWorld = app.resources.has<Physics>())
     }
@@ -302,11 +302,7 @@ public val App.physics: Physics
  * world and the app has none.
  */
 public val App.physicsOrNull: Physics?
-    get() = resources.physicsOrNull(scenes.currentOrNull) { sceneWorldsOf(this) }
+    get() = physicsOf(scenes.currentOrNull, resources.getOrNull<SceneWorlds>(), resources.getOrNull<Physics>())
 
-/** Returns the worlds of this app's scenes, made the first time they are needed. */
-private fun App.sceneWorlds(): SceneWorlds = resources.sceneWorlds { sceneWorldsOf(this) }
-
-/** Returns new [SceneWorlds] over the scenes, entities and frame count of [app]. */
-private fun sceneWorldsOf(app: App): SceneWorlds =
-    SceneWorlds(StackOrder(app.scenes), app.world) { app.time.frameCount }
+/** Returns the worlds of this app's scenes, made the first time a scene with a world enters. */
+private fun App.sceneWorlds(): SceneWorlds = resources.sceneWorlds { SceneWorlds(StackOrder(scenes), world) }

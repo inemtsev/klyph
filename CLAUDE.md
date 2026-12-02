@@ -31,7 +31,8 @@ keyboard, mouse and gamepad state updated at the start of INPUT, `app.commands`,
 queue applied after every system, `app.resources`, shared state keyed by class, `app.audio`,
 sound effects and music, with sounds and tracks loaded through `app.assets.sound` and
 `app.assets.musicTrack`, `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
-(a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each) and whose scenes own
+(a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each, with `onPrepare`
+actions run before every `onEnter`) and whose scenes own
 the entities they spawn and each keep a clock, `Scene.elapsed` (`elapsedSeconds` as a `Float`), that
 counts only the time the scene is on top (`Time.elapsed` runs whatever scene is on top, and `Time.elapsedSeconds` and
 `fixedDeltaSeconds` are the `Float` seconds of `elapsed` and `fixedDelta`, as `deltaSeconds` is of `delta`), `app.collisions`,
@@ -150,7 +151,7 @@ entity follows its rigid body's shapes' origin, the point given to `rigidBody`, 
 `originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body, world)` is moved only
 by that world, a link without one only by the app's own world, never a scene's, which throws on one when the
 app has no world), `SceneBuilder.addPhysics { }`
-giving a scene its own world, made by an `onEnter` action (so before the game's `onEnter`s added after it)
+giving a scene its own world, made by an `onPrepare` action (`SceneBuilder.onPrepare` runs before every `onEnter`)
 and kept on an entity the scene owns, stepped by a FIXED_UPDATE scene system where it was added, so a
 pushed scene freezes it, and tracked by the internal `SceneWorlds` resource; `app.physics` is the topmost
 scene's world, then the app's from `App.addPhysics`, `rigidBody(collider, transform)`

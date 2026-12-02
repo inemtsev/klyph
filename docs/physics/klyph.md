@@ -62,8 +62,8 @@ that has one, or else the app's.
 
 **A world per scene** 🎬: the same three lines go in a scene's builder, with `addPhysics { PhysicsWorld() }`
 in the middle. The step is one of the scene's systems, so a pushed pause menu freezes it and a pop
-goes on from the same step, with no `isPaused` to toggle. Call it before `onEnter`, so the level is
-built in the new world.
+goes on from the same step, with no `isPaused` to toggle. The world is made before any `onEnter`
+runs, so the level is built in the new world wherever `onEnter` sits in the builder.
 
 **The sandbox runs on it** 🎮: each scene's `beforeStep` is the system before, `afterStep` the one
 after. Pause and slow motion set `physics.isPaused`. When it records a GIF, it pauses `Physics` and

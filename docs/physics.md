@@ -47,7 +47,7 @@ val level = buildScene("level") {
         // After the step: read what it did.
         if (app.physics.world.events.contactsBegun.size > 0) println("Bump!")
     }
-    // Added after addPhysics, so it builds in the new world.
+    // Builds the level in the new world: addPhysics makes it before every onEnter action runs.
     onEnter { app ->
         val world = app.physics.world
         world.rigidBody(Shape.box(width = 1200f, height = 40f), x = 640f, y = 700f, kind = BodyKind.STATIC)
@@ -63,11 +63,11 @@ val level = buildScene("level") {
 scenes.replace(level)
 ```
 
-A scene runs its systems and its `onEnter` actions in the order they were added. Add the
-fixed-step systems that push, steer or spawn things before `addPhysics`, and those that read what
-happened, such as contacts, after it. Call `addPhysics` before `onEnter`, so the level is built in
-the new world: a scene that reads `app.physics` in an earlier `onEnter` fails to enter, and so does
-one that calls `addPhysics` twice.
+A scene runs its systems in the order they were added. Add the fixed-step systems that push, steer
+or spawn things before `addPhysics`, and those that read what happened, such as contacts, after it.
+The world itself is made by an `onPrepare` action, which runs before every `onEnter` action, so
+`onEnter` builds the level in the new world wherever it is in the builder. A scene has one world:
+one that calls `addPhysics` twice fails to enter.
 
 A program without scenes, such as a playground or a test bench, runs one world for the whole app
 with `App.addPhysics`. It steps that world whatever scene is on top, until `physics.isPaused` is

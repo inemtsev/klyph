@@ -29,28 +29,34 @@ internal class StackOrder(private val scenes: SceneStack) : SceneOrder {
     override fun toString(): String = "StackOrder($scenes)"
 }
 
-/** Component type of the [Physics] a [SceneWorld] keeps on its holder entity. */
+/** Component type of the [Physics] a [SceneStay] keeps on its holder entity. */
 internal object ScenePhysics : ComponentType<Physics>("ScenePhysics")
 
 /**
+ * One stay of a scene on the stack with its world: the [Physics] made as [scene] entered, and the
+ * [holder] entity the scene owns, which klyph destroys with the scene's other entities once it has
+ * left, after all its `onExit` actions. The stay counts while the scene is on the stack and the
+ * holder is alive.
+ */
+internal class SceneStay(val scene: Scene, val holder: Entity, val physics: Physics) {
+    override fun toString(): String = "SceneStay(scene=${scene.name}, holder=$holder)"
+}
+
+/**
  * The world that one `SceneBuilder.addPhysics` call gives its scene: [create] makes a new one each
- * time the scene enters, and [SceneWorlds.enter] keeps it on [holder].
+ * time the scene enters, and [SceneWorlds.enter] keeps it as [stay].
  */
 internal class SceneWorld(val create: () -> PhysicsWorld) {
-    /** The scene this entered with last, or `null` before it first entered. */
-    var scene: Scene? = null
-
-    /** The entity that holds this stay's [Physics] as a [ScenePhysics] component, or `null` before the first stay. */
-    var holder: Entity? = null
+    /** The last stay, or `null` before the scene first entered. */
+    var stay: SceneStay? = null
 
     /**
-     * Returns this stay's [Physics] while [scene] is on the stack of [scenes] and [holder] is alive in
-     * [entities], or `null` once the scene has left or before it first entered.
+     * Returns this stay's [Physics] while its scene is on the stack of [scenes] and its holder is
+     * alive in [entities], or `null` once the scene has left or before it first entered.
      */
     fun physicsOrNull(scenes: SceneOrder, entities: World): Physics? {
-        val scene = scene
-        val holder = holder
-        return if (scene != null && holder != null && scene in scenes) entities.getOrNull(holder, ScenePhysics) else null
+        val stay = stay ?: return null
+        return if (stay.scene in scenes && entities.isAlive(stay.holder)) stay.physics else null
     }
 
     /**
@@ -60,88 +66,70 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
      * which runs only while the scene is on top.
      */
     fun step(entities: World, dt: Duration, appHasWorld: Boolean) {
-        val physics = entities.getOrNull(holder ?: return, ScenePhysics) ?: return
-        physics.unboundLinks = if (appHasWorld) UnboundLinks.SKIP else UnboundLinks.REJECT
+        val stay = stay ?: return
+        if (!entities.isAlive(stay.holder)) return
+        val physics = stay.physics
+        physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         if (!physics.isPaused) physics.step(entities, dt)
     }
 
-    override fun toString(): String = "SceneWorld(scene=${scene?.name}, holder=$holder)"
+    override fun toString(): String = "SceneWorld(stay=$stay)"
 }
 
 /**
- * The worlds of the scenes that called `SceneBuilder.addPhysics`, kept as a resource of the app.
- *
- * Each stay's [Physics] is a component of an entity that the scene owns, made by the scene's
- * `onEnter` action. klyph destroys that entity with the scene's others once the scene has left the
- * stack, after all its `onExit` actions, so the world lasts exactly as long as the scene's entities,
- * and a world of an earlier stay is never found again, even when the scene enters again in the same
- * pass of transitions.
+ * What a scene's world does with links made without a world: leaves them to the app's own world
+ * while [appHasWorld], and fails otherwise.
  */
-internal class SceneWorlds(
-    private val scenes: SceneOrder,
-    private val entities: World,
-    /** The number of the frame now, `Time.frameCount` in an app: a scene's entry runs within one frame. */
-    private val frame: () -> Long,
-) {
+internal fun unboundLinksOfScene(appHasWorld: Boolean): UnboundLinks =
+    if (appHasWorld) UnboundLinks.SKIP else UnboundLinks.REJECT
+
+/**
+ * The worlds of the scenes that called `SceneBuilder.addPhysics`, kept as a resource of the app
+ * from the first time such a scene enters. An app that only runs `App.addPhysics` never makes one.
+ *
+ * Each stay's [Physics] is kept on an entity that the scene owns, made by the scene's `onPrepare`
+ * action, so the world lasts exactly as long as the scene's entities, every `onEnter` and `onExit`
+ * action of the scene finds it, and a world of an earlier stay is never found again, even when the
+ * scene enters again in the same pass of transitions.
+ */
+internal class SceneWorlds(private val scenes: SceneOrder, private val entities: World) {
     /** The worlds that entered, oldest entry first. Those whose scene has left are dropped as they are met. */
     private val entered = ArrayList<SceneWorld>()
 
     /**
-     * The last top scene that asked for [topOrNull] and got no world of its own, and the frame it
-     * asked in; see [enter]. Only a question asked in the frame of an entry counts, so a scene that
-     * asked in an earlier stay, or after its world was lost, is not held to it later.
-     */
-    private var askedEarly: Scene? = null
-    private var askedEarlyFrame = -1L
-
-    /**
      * Makes a new [Physics] for [world] as its scene, on top of the stack, enters, and keeps it on an
-     * entity the scene owns. The scene's world is then the topmost.
+     * entity the scene owns. The scene's world is then the topmost. Links made without a world are
+     * left to the app's own world while [appHasWorld], and fail otherwise, from the start, so a
+     * [Physics.follow] or [Physics.step] made by hand before the first fixed step treats them as the
+     * scene's step will.
      *
-     * @throws IllegalStateException if the stack is empty, if the scene already has a world, or if
-     *   it asked for [topOrNull] in an `onEnter` action that ran before this one.
+     * @throws IllegalStateException if the stack is empty or if the scene already has a world.
      */
-    fun enter(world: SceneWorld) {
+    fun enter(world: SceneWorld, appHasWorld: Boolean) {
         val scene = checkNotNull(scenes.top) { "A scene's world is made only while the scene enters the stack." }
         entered.remove(world)
         dropLeft()
-        check(entered.none { it.scene === scene }) {
+        check(entered.none { it.stay?.scene === scene }) {
             "Scene ${scene.name} calls addPhysics twice; a scene has one world."
         }
-        check(askedEarly !== scene || askedEarlyFrame != frame()) {
-            "Scene ${scene.name} read app.physics in an onEnter action added before addPhysics; call addPhysics first."
-        }
         val physics = Physics(world.create())
+        physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         val holder = entities.create()
         entities.add(holder, ScenePhysics, physics)
-        world.scene = scene
-        world.holder = holder
+        world.stay = SceneStay(scene, holder, physics)
         entered += world
-        askedEarly = null
     }
 
-    /**
-     * Returns the [Physics] of the topmost scene on the stack that has a world, or `null` if none
-     * has. Notes the top scene when the world found is not its own, so that a world entering for
-     * that scene later in the same entry fails in [enter].
-     */
+    /** Returns the [Physics] of the topmost scene on the stack that has a world, or `null` if none has. */
     fun topOrNull(): Physics? {
-        val top = scenes.top ?: return null
-        var found: Physics? = null
         var i = entered.size - 1
-        while (found == null && i >= 0) {
-            val world = entered[i]
-            found = world.physicsOrNull(scenes, entities)
-            if (found == null) entered.removeAt(i) else if (world.scene !== top) askEarly(top)
+        while (i >= 0) {
+            val found = entered[i].physicsOrNull(scenes, entities)
+            if (found != null) return found
+            entered.removeAt(i)
             i--
         }
-        if (found == null) askEarly(top)
-        return found
-    }
-
-    private fun askEarly(scene: Scene) {
-        askedEarly = scene
-        askedEarlyFrame = frame()
+        return null
     }
 
     /** Drops the worlds whose scene has left the stack. */
@@ -159,11 +147,9 @@ internal inline fun Resources.sceneWorlds(create: () -> SceneWorlds): SceneWorld
     getOrNull() ?: create().also { insert(it) }
 
 /**
- * Returns the [Physics] of the topmost scene with a world, or else the app's own: the resolution of
- * `App.physicsOrNull`, with [top] the scene on top and [create] making the [SceneWorlds] the first
- * time a scene is on top.
+ * Returns the [Physics] of the topmost scene with a world, or else [appPhysics], the app's own: the
+ * resolution of `App.physicsOrNull`, with [top] the scene on top and [sceneWorlds] the app's, if a
+ * scene with a world has ever entered.
  */
-internal inline fun Resources.physicsOrNull(top: Scene?, create: () -> SceneWorlds): Physics? {
-    val scenePhysics = if (top == null) null else sceneWorlds(create).topOrNull()
-    return scenePhysics ?: getOrNull<Physics>()
-}
+internal fun physicsOf(top: Scene?, sceneWorlds: SceneWorlds?, appPhysics: Physics?): Physics? =
+    (if (top == null) null else sceneWorlds?.topOrNull()) ?: appPhysics
