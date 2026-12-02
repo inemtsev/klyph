@@ -19,9 +19,9 @@ import klyph.render.Sprite
 import kotlin.math.cos
 import kotlin.math.sin
 
-// Building a level: the play scene's new physics world given the ground and the level's stone walls in its solid
-// grid, and an entity for every piece, goblin and bolt, each linked to the body or joint that the
-// physics moves. The play scene calls buildRound as it enters, so everything spawned here belongs
+// Building a level: the ground and the level's stone walls in the solid grid of the play scene's
+// new physics world, and an entity for every piece, goblin and bolt, each linked to the body or
+// joint that the physics moves. The play scene calls buildRound as it enters, so everything spawned here belongs
 // to it and goes when it leaves the stack.
 
 /** How blocks and goblins grip each other: a little more than the default, so towers stand steady. */

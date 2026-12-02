@@ -17,8 +17,8 @@ import klyph.platform.Sdl
  *
  * The table is a `klyph-physics` world: the ball, the flippers and the gate are rigid bodies, the
  * flippers turn on hinges driven by motors, and the lanes, the saucer and the drain are sensors.
- * The screens are the scenes of [GameScenes], and the title and play scenes each own a physics world
- * with their own table; only what runs on every screen is added here.
+ * The screens are the scenes of [GameScenes]; the title and play scenes each own a world with a
+ * table in it. Only what runs on every screen is added here.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
  * `KLYPH_FRAMES=<n>`, `KLYPH_SECONDS=<s>` and `KLYPH_SCREENSHOT=<frame>:<path>`, and

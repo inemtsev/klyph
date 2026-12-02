@@ -22,9 +22,9 @@ import klyph.render.visibleWidth
  * background. F11 switches to fullscreen and back, F3 shows the engine's debug overlay, and Escape
  * on the title screen quits.
  *
- * The towers stand, tumble and break by the physics engine of `klyph-physics`, which the play scene
- * owns and steps in every fixed step. The screens are the scenes of [GameScenes]. Only what runs on every
- * screen is added to the app here: loading, the scenery, the controls, the camera's
+ * The towers stand, tumble and break by the physics engine of `klyph-physics`, in a world the play
+ * scene owns and steps in every fixed step. The screens are the scenes of [GameScenes]. Only what
+ * runs on every screen is added to the app here: loading, the scenery, the controls, the camera's
  * zoom, the sky and the line printed at exit.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them

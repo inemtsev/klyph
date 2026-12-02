@@ -20,10 +20,10 @@ import klyph.scene.elapsedSeconds
  *   goes back to [title].
  *
  * [title] and [play] each own a physics world, made when the scene enters, and build their own
- * table in it. Nothing steps the title's world, so its table just stands there. Only [play]'s
- * world is stepped, and [pause] and [gameOver] are pushed over it, which freezes it. The world,
- * the table's sprites and the balls go when their scene leaves the stack. The scenes refer to
- * each other, so they are built together.
+ * table in it. The title's world steps too, but with no ball and nothing driving the flippers, its
+ * table stands still. [pause] and [gameOver] are pushed over [play], which freezes its world. The
+ * world, the table's sprites and the balls go when their scene leaves the stack. The scenes refer
+ * to each other, so they are built together.
  */
 class GameScenes {
     val title: Scene = buildScene("title") {
