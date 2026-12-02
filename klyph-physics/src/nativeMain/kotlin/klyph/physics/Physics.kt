@@ -46,9 +46,12 @@ public class Physics(world: PhysicsWorld) {
 
     /**
      * Steps [world] by [dt], then moves the entities of [entities] linked to it to their bodies, as
-     * [follow] does.
+     * [follow] does. Like [follow], it fails on an entity linked without a world when this is a
+     * scene's world and the app has no world of its own, after the world has stepped.
      *
      * @throws IllegalArgumentException if [dt] is not more than zero or is infinite.
+     * @throws IllegalStateException if this is a scene's world, the app has no world of its own, and
+     *   an entity is linked without a world, which nothing would move.
      */
     public fun step(entities: World, dt: Duration) {
         world.step(dt)
