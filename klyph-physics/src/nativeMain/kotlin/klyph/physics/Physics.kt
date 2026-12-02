@@ -302,7 +302,7 @@ public val App.physics: Physics
  * world and the app has none.
  */
 public val App.physicsOrNull: Physics?
-    get() = physicsOf(scenes.currentOrNull, resources.getOrNull<SceneWorlds>(), resources.getOrNull<Physics>())
+    get() = physicsOf(scenes.currentOrNull, resources)
 
 /** Returns the worlds of this app's scenes, made the first time a scene with a world enters. */
 private fun App.sceneWorlds(): SceneWorlds = resources.sceneWorlds { SceneWorlds(StackOrder(scenes), world) }

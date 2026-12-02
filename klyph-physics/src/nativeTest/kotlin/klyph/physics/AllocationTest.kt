@@ -1,5 +1,6 @@
 package klyph.physics
 
+import klyph.app.Resources
 import klyph.entity.Transform
 import klyph.entity.World
 import klyph.scene.Scene
@@ -70,6 +71,9 @@ class AllocationTest {
         worlds.enter(sceneWorld, appHasWorld = true)
         val scene = checkNotNull(worlds.topOrNull())
         val app = Physics(PhysicsWorld())
+        val resources = Resources()
+        resources.insert(worlds)
+        resources.insert(app)
         // Crates in both worlds, linked to entities: bound in the scene's, plain in the app's.
         repeat(100) {
             val x = 20f * (it % 10)
@@ -85,7 +89,7 @@ class AllocationTest {
         var found = 0
         val objects = measure {
             repeat(300) {
-                if (physicsOf(level, worlds, app) === scene) found++
+                if (physicsOf(level, resources) === scene) found++
                 sceneWorld.step(entities, dt, appHasWorld = true)
                 app.step(entities, dt)
             }

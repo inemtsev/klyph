@@ -51,7 +51,7 @@ class ScenePhysicsTest {
     private class Stage : SceneOrder {
         val entities = World()
         val resources = Resources()
-        val worlds = SceneWorlds(this, entities)
+        val worlds = SceneWorlds(this, entities).also { resources.insert(it) }
         private val plays = ArrayList<Play>()
 
         /** The entities each play on the stack created, index for index with [plays]. */
@@ -62,7 +62,7 @@ class ScenePhysicsTest {
         override fun contains(scene: Scene): Boolean = plays.any { it.scene === scene }
 
         /** `app.physicsOrNull`. */
-        fun physicsOrNull(): Physics? = physicsOf(top, worlds, resources.getOrNull<Physics>())
+        fun physicsOrNull(): Physics? = physicsOf(top, resources)
 
         /** `app.physics`. */
         fun physics(): Physics = checkNotNull(physicsOrNull())

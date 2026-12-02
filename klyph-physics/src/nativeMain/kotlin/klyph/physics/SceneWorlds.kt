@@ -29,16 +29,19 @@ internal class StackOrder(private val scenes: SceneStack) : SceneOrder {
     override fun toString(): String = "StackOrder($scenes)"
 }
 
-/** Component type of the [Physics] a [SceneStay] keeps on its holder entity. */
+/**
+ * Component type of the [Physics] a scene's world is kept in, on the [SceneStay.holder] entity, so
+ * it goes, and can be collected, as soon as klyph destroys the scene's entities.
+ */
 internal object ScenePhysics : ComponentType<Physics>("ScenePhysics")
 
 /**
- * One stay of a scene on the stack with its world: the [Physics] made as [scene] entered, and the
- * [holder] entity the scene owns, which klyph destroys with the scene's other entities once it has
- * left, after all its `onExit` actions. The stay counts while the scene is on the stack and the
- * holder is alive.
+ * One stay of a scene on the stack with its world: the [holder] entity the scene owns, which holds
+ * the [Physics] made as [scene] entered as its [ScenePhysics] and which klyph destroys with the
+ * scene's other entities once it has left, after all its `onExit` actions. The stay counts while the
+ * scene is on the stack and the holder is alive.
  */
-internal class SceneStay(val scene: Scene, val holder: Entity, val physics: Physics) {
+internal class SceneStay(val scene: Scene, val holder: Entity) {
     override fun toString(): String = "SceneStay(scene=${scene.name}, holder=$holder)"
 }
 
@@ -56,7 +59,7 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
      */
     fun physicsOrNull(scenes: SceneOrder, entities: World): Physics? {
         val stay = stay ?: return null
-        return if (stay.scene in scenes && entities.isAlive(stay.holder)) stay.physics else null
+        return if (stay.scene in scenes) entities.getOrNull(stay.holder, ScenePhysics) else null
     }
 
     /**
@@ -67,8 +70,7 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
      */
     fun step(entities: World, dt: Duration, appHasWorld: Boolean) {
         val stay = stay ?: return
-        if (!entities.isAlive(stay.holder)) return
-        val physics = stay.physics
+        val physics = entities.getOrNull(stay.holder, ScenePhysics) ?: return
         physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         if (!physics.isPaused) physics.step(entities, dt)
     }
@@ -116,7 +118,7 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
         physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         val holder = entities.create()
         entities.add(holder, ScenePhysics, physics)
-        world.stay = SceneStay(scene, holder, physics)
+        world.stay = SceneStay(scene, holder)
         entered += world
     }
 
@@ -147,9 +149,9 @@ internal inline fun Resources.sceneWorlds(create: () -> SceneWorlds): SceneWorld
     getOrNull() ?: create().also { insert(it) }
 
 /**
- * Returns the [Physics] of the topmost scene with a world, or else [appPhysics], the app's own: the
- * resolution of `App.physicsOrNull`, with [top] the scene on top and [sceneWorlds] the app's, if a
- * scene with a world has ever entered.
+ * Returns the [Physics] of the topmost scene with a world, or else the app's own, both found in
+ * [resources]: the resolution of `App.physicsOrNull`, with [top] the scene on top. The app's world is
+ * looked up only when no scene's world is found.
  */
-internal fun physicsOf(top: Scene?, sceneWorlds: SceneWorlds?, appPhysics: Physics?): Physics? =
-    (if (top == null) null else sceneWorlds?.topOrNull()) ?: appPhysics
+internal fun physicsOf(top: Scene?, resources: Resources): Physics? =
+    (if (top == null) null else resources.getOrNull<SceneWorlds>()?.topOrNull()) ?: resources.getOrNull<Physics>()
