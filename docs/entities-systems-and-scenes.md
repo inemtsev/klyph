@@ -203,7 +203,9 @@ Interpolation applies to entities without a parent. A child is drawn at its curr
 
 A scene is a named set of systems with optional `onEnter` and `onExit` actions, made with
 `buildScene`. A scene can have several of each, and runs them in the order they were added, as it
-does its systems. `app.scenes` is a stack: only the scene on top runs its systems.
+does its systems. `onPrepare` actions run as the scene enters too, before every `onEnter` action,
+to set up what those use: `klyph-physics` makes a scene's world with one. `app.scenes` is a stack:
+only the scene on top runs its systems.
 
 - `scenes.replace(scene)` empties the stack and pushes `scene`: title to game to game over.
 - `scenes.push(scene)` puts a scene on top and freezes the one below: a pause menu.

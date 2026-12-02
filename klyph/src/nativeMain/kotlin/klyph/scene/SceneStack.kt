@@ -37,8 +37,9 @@ import kotlin.time.Duration
  *   by an `onExit` action, by the `setup` block or by the engine belong to no scene and stay.
  *   Moving an entity to another parent does not change its owner, but an entity of no scene that
  *   is a child of an owned entity is destroyed with its parent.
- * - A scene enters the stack by being pushed, so it is [currentOrNull] when its `onEnter` actions
- *   run, in the order they were added and with [App.commands] applied after each. Its
+ * - A scene enters the stack by being pushed, so it is [currentOrNull] when its `onPrepare` and
+ *   then its `onEnter` actions run, each in the order they were added and with [App.commands]
+ *   applied after each. Its
  *   [Scene.elapsed] is set to zero before the first action runs.
  *
  * A transition queued by an `onEnter` or `onExit` action applies in the same pass, after the
@@ -46,7 +47,7 @@ import kotlin.time.Duration
  *
  * When an action throws, the transitions queued after the one it belongs to are dropped, the
  * commands it queued but did not get applied are dropped, and the exception propagates:
- * - If an `onEnter` action throws, the scene's actions after it do not run, its scene is removed
+ * - If an `onPrepare` or `onEnter` action throws, the scene's actions after it do not run, its scene is removed
  *   from the stack again and the entities its actions created are destroyed, so the stack and the
  *   world are as they were just before it entered, and [Scene.elapsed] has the value it had then.
  *   What the actions did to anything else, such as resources, audio or entities they changed or

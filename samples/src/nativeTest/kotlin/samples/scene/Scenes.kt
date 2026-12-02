@@ -30,6 +30,16 @@ class Scenes {
     }
 
     @Sample
+    fun onPrepare() {
+        val play = buildScene("play") {
+            // Written first, but it runs after every onPrepare action, so the lives are there.
+            onEnter { app -> println("Starting with ${app.resources.get<Lives>()}") }
+            onPrepare { app -> app.resources.insert(Lives(3)) }
+        }
+        assertPrints(play, "Scene(name=play, systems=0)")
+    }
+
+    @Sample
     fun elapsed() {
         val gameOver = buildScene("gameOver") {}
         val play = buildScene("play") {

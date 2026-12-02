@@ -34,7 +34,7 @@ public class Scene internal constructor(
      */
     public val name: String,
     private val systems: Array<List<System>>,
-    /** The `onEnter` actions in the order they were added. */
+    /** The `onPrepare` actions, then the `onEnter` actions, each in the order they were added. */
     internal val enterActions: List<(App) -> Unit>,
     /** The `onExit` actions in the order they were added. */
     internal val exitActions: List<(App) -> Unit>,
@@ -65,15 +65,18 @@ public class Scene internal constructor(
     /** Returns the systems of [phase] in the order they were added. */
     internal fun systemsOf(phase: Phase): List<System> = systems[phase.ordinal]
 
-    /** Runs the `onEnter` actions against [app] in the order they were added, applying its commands after each. */
+    /**
+     * Runs the `onPrepare`, then the `onEnter` actions against [app] in the order they were added,
+     * applying its commands after each.
+     */
     internal fun enter(app: App) = run(enterActions, app)
 
     /** Runs the `onExit` actions against [app] in the order they were added, applying its commands after each. */
     internal fun exit(app: App) = run(exitActions, app)
 
     private fun run(actions: List<(App) -> Unit>, app: App) {
-        for (action in actions) {
-            action(app)
+        for (i in actions.indices) {
+            actions[i](app)
             if (!app.commands.isEmpty()) app.commands.apply()
         }
     }

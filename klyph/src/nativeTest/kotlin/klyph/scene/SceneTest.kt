@@ -56,6 +56,19 @@ class SceneTest {
     }
 
     @Test
+    fun prepareActionsComeBeforeEveryEnterActionWhateverTheOrderAdded() {
+        val enter: (App) -> Unit = {}
+        val prepare: (App) -> Unit = {}
+        val laterPrepare: (App) -> Unit = {}
+        val scene = buildScene("play") {
+            onEnter(enter)
+            onPrepare(prepare)
+            onPrepare(laterPrepare)
+        }
+        assertEquals(listOf(prepare, laterPrepare, enter), scene.enterActions)
+    }
+
+    @Test
     fun aSceneWithoutActionsHasNone() {
         val scene = buildScene("play") {}
         assertEquals(emptyList(), scene.enterActions)

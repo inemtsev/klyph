@@ -14,16 +14,33 @@ import klyph.app.System
  */
 public class SceneBuilder internal constructor(private val name: String) {
     private val systems = Array(Phase.entries.size) { ArrayList<System>() }
+    private val prepareActions = ArrayList<(App) -> Unit>()
     private val enterActions = ArrayList<(App) -> Unit>()
     private val exitActions = ArrayList<(App) -> Unit>()
 
     /**
+     * Adds an action that runs each time the scene enters the stack, before every one of its
+     * [onEnter] actions, whatever the order they were added in. Use it to set up what the `onEnter`
+     * actions use, as `addPhysics` in `klyph-physics` makes the scene's physics world with it, so a
+     * level built in `onEnter` finds the world wherever the builder adds it.
+     *
+     * A scene runs these actions in the order they were added. Otherwise they are `onEnter`
+     * actions: the engine applies [App.commands] after each one, the entities they spawn belong to
+     * the scene, and if one throws, the actions after it do not run and the scene does not enter.
+     *
+     * @sample samples.scene.Scenes.onPrepare
+     */
+    public fun onPrepare(action: (App) -> Unit) {
+        prepareActions += action
+    }
+
+    /**
      * Adds an action that runs each time the scene enters the stack, at the end of the frame in
-     * which `push` or `replace` was called and before any of its systems runs. A scene runs these
-     * actions in the order they were added, and the engine applies [App.commands] after each one,
-     * so an action, and the scene's first systems, see the entities the actions before it spawned,
-     * with their components. Entities they spawn, directly or through [App.commands], belong to
-     * the scene.
+     * which `push` or `replace` was called, after its [onPrepare] actions and before any of its
+     * systems runs. A scene runs these actions in the order they were added, and the engine applies
+     * [App.commands] after each one, so an action, and the scene's first systems, see the entities
+     * the actions before it spawned, with their components. Entities they spawn, directly or
+     * through [App.commands], belong to the scene.
      *
      * If an action throws, the actions after it do not run and the scene does not enter, as
      * [SceneStack] describes.
@@ -70,7 +87,7 @@ public class SceneBuilder internal constructor(private val name: String) {
 
     /** Returns a scene with a copy of what this builder holds. */
     internal fun build(): Scene =
-        Scene(name, Array(systems.size) { systems[it].toList() }, enterActions.toList(), exitActions.toList())
+        Scene(name, Array(systems.size) { systems[it].toList() }, prepareActions + enterActions, exitActions.toList())
 
     override fun toString(): String = "SceneBuilder(name=$name, systems=${systems.sumOf { it.size }})"
 }
