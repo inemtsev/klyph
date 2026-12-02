@@ -1,5 +1,6 @@
 package klyph.scene
 
+import klyph.app.App
 import klyph.app.Phase
 import klyph.app.System
 import kotlin.test.Test
@@ -40,23 +41,38 @@ class SceneTest {
     }
 
     @Test
-    fun settingAHookTwiceThrows() {
-        assertFailsWith<IllegalStateException> {
-            buildScene("play") {
-                onEnter {}
-                onEnter {}
-            }
+    fun severalActionsAreKeptInTheOrderAdded() {
+        val first: (App) -> Unit = {}
+        val second: (App) -> Unit = {}
+        val third: (App) -> Unit = {}
+        val scene = buildScene("play") {
+            onEnter(first)
+            onExit(third)
+            onEnter(second)
+            onExit(first)
         }
-        assertFailsWith<IllegalStateException> {
-            buildScene("play") {
-                onExit {}
-                onExit {}
-            }
+        assertEquals(listOf(first, second), scene.enterActions)
+        assertEquals(listOf(third, first), scene.exitActions)
+    }
+
+    @Test
+    fun prepareActionsComeBeforeEveryEnterActionWhateverTheOrderAdded() {
+        val enter: (App) -> Unit = {}
+        val prepare: (App) -> Unit = {}
+        val laterPrepare: (App) -> Unit = {}
+        val scene = buildScene("play") {
+            onEnter(enter)
+            onPrepare(prepare)
+            onPrepare(laterPrepare)
         }
-        buildScene("play") {
-            onEnter {}
-            onExit {}
-        }
+        assertEquals(listOf(prepare, laterPrepare, enter), scene.enterActions)
+    }
+
+    @Test
+    fun aSceneWithoutActionsHasNone() {
+        val scene = buildScene("play") {}
+        assertEquals(emptyList(), scene.enterActions)
+        assertEquals(emptyList(), scene.exitActions)
     }
 
     @Test

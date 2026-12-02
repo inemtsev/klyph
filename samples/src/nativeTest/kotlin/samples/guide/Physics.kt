@@ -41,9 +41,40 @@ import klyph.physics.softBody
 import klyph.platform.Color
 import klyph.platform.Scancode
 import klyph.render.Sprite
+import klyph.scene.buildScene
 import kotlin.time.Duration
 
 class Physics {
+    fun App.sceneWorld() {
+        // snippet: scene-physics
+        val level = buildScene("level") {
+            addSystem(Phase.FIXED_UPDATE) { app ->
+                // Before the step: push, steer and spawn.
+                if (app.input.keyboard.isJustPressed(Scancode.SPACE)) app.physics.world.particles.add(x = 640f, y = 0f)
+            }
+            // The step: a new world each time the level enters, stepped while it is on top.
+            addPhysics { PhysicsWorld(PhysicsConfig(substeps = 4)) }
+            addSystem(Phase.FIXED_UPDATE) { app ->
+                // After the step: read what it did.
+                if (app.physics.world.events.contactsBegun.size > 0) println("Bump!")
+            }
+            // Builds the level in the new world: addPhysics makes it before every onEnter action runs.
+            onEnter { app ->
+                val world = app.physics.world
+                world.rigidBody(Shape.box(width = 1200f, height = 40f), x = 640f, y = 700f, kind = BodyKind.STATIC)
+                val crate = world.rigidBody(Shape.box(40f, 40f), x = 640f, y = 300f)
+                app.commands.spawn {
+                    add(Transform, Transform())
+                    add(Interpolated, Interpolated)
+                    add(Sprite, Sprite(app.assets.whitePixel, width = 40f, height = 40f))
+                    add(PhysicsBody, PhysicsBody.of(crate, world))
+                }
+            }
+        }
+        scenes.replace(level)
+        // end snippet
+    }
+
     fun App.addTheWorld() {
         // snippet: add-physics
         val physics = addPhysics(PhysicsWorld(PhysicsConfig(substeps = 4, timeToSleep = Duration.INFINITE)))
@@ -63,7 +94,7 @@ class Physics {
                 add(Interpolated, Interpolated)
                 add(Sprite, Sprite(assets.whitePixel, width = 40f, height = 40f, color = Color(0.9f, 0.6f, 0.3f)))
                 // The entity's Transform follows the crate, its angle too, after every step.
-                add(PhysicsBody, PhysicsBody.of(crate))
+                add(PhysicsBody, PhysicsBody.of(crate, world))
             }
         }
         // end snippet
@@ -77,7 +108,7 @@ class Physics {
         commands.spawn {
             add(Transform, transform)
             add(Collider, collider)
-            add(PhysicsBody, PhysicsBody.of(crate))
+            add(PhysicsBody, PhysicsBody.of(crate, physics.world))
         }
         // end snippet
     }

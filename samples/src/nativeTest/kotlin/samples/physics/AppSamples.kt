@@ -1,12 +1,19 @@
 package samples.physics
 
+import klyph.app.Phase
 import klyph.entity.Transform
 import klyph.entity.World
 import klyph.physics.Physics
 import klyph.physics.PhysicsBody
+import klyph.physics.PhysicsConfig
 import klyph.physics.PhysicsWorld
+import klyph.physics.RigidBody
 import klyph.physics.Shape
+import klyph.physics.addPhysics
+import klyph.physics.physics
 import klyph.physics.rigidBody
+import klyph.platform.Scancode
+import klyph.scene.buildScene
 import samples.Sample
 import samples.assertPrints
 import kotlin.test.assertTrue
@@ -21,7 +28,7 @@ class AppSamples {
         val crate = physics.world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
         val entity = entities.create()
         entities.add(entity, Transform, Transform())
-        entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
+        entities.add(entity, PhysicsBody, PhysicsBody.of(crate, physics.world))
 
         repeat(30) { physics.step(entities, 1.seconds / 60) }
 
@@ -37,8 +44,42 @@ class AppSamples {
         val world = PhysicsWorld()
         val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
         val drop = world.particles.add(x = 0f, y = 0f)
-        // One link type for rigid bodies, soft bodies and particles.
-        assertPrints(PhysicsBody.of(crate), "PhysicsBody(RigidBody(0))")
-        assertPrints(PhysicsBody.of(drop), "PhysicsBody(Particle(0))")
+        // One link type for rigid bodies, soft bodies and particles. Given the world, only that
+        // world moves the entity, so it stays put while another world steps.
+        assertPrints(PhysicsBody.of(crate, world), "PhysicsBody(RigidBody(0))")
+        assertPrints(PhysicsBody.of(drop, world), "PhysicsBody(Particle(0))")
     }
+
+    @Sample
+    fun addPhysics() {
+        val table = buildScene("table") {
+            addSystem(Phase.FIXED_UPDATE) { app ->
+                // Before the step: Space kicks the ball up.
+                val ball = app.resources.get<Ball>().body
+                if (app.input.keyboard.isJustPressed(Scancode.SPACE)) app.physics.world.rigidBodies.setVelocity(ball, vx = 0f, vy = -400f)
+            }
+            // A new world each time the table enters, stepped here while the table is on top.
+            addPhysics { PhysicsWorld(PhysicsConfig(substeps = 8)) }
+            addSystem(Phase.FIXED_UPDATE) { app ->
+                // After the step: read what it did.
+                if (app.physics.world.events.contactsBegun.size > 0) println("Bump!")
+            }
+            // Builds the level in the new world: addPhysics makes it before every onEnter action runs.
+            onEnter { app ->
+                val world = app.physics.world
+                val ball = world.rigidBody(Shape.circle(8f), x = 200f, y = 100f)
+                app.resources.insert(Ball(ball))
+                app.commands.spawn {
+                    add(Transform, Transform())
+                    add(PhysicsBody, PhysicsBody.of(ball, world))
+                }
+            }
+        }
+        assertPrints(table, "Scene(name=table, systems=3)")
+    }
+}
+
+/** The ball of the table in [AppSamples.addPhysics]. */
+class Ball(val body: RigidBody) {
+    override fun toString(): String = "Ball($body)"
 }

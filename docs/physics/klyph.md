@@ -7,6 +7,7 @@
 ## 🧠 How it works
 
 - 👉 `addPhysics(world)` steps the world in klyph's **fixed step**, 60 times a second however fast the screen draws ⏱️
+- 👉 in a scene's builder, `addPhysics { PhysicsWorld() }` gives the scene **its own world**: new each time it enters, frozen under a pause menu 🎬
 - 👉 an entity with a `PhysicsBody` and a `Transform` is **moved to its body** after every step: place and angle 📍
 - 👉 add klyph's `Interpolated` and it's drawn **between the last two steps**, so it glides at 144 Hz too 🧈
 
@@ -56,8 +57,13 @@ val physics = addPhysics(world)                            // steps, then moves 
 addSystem(Phase.FIXED_UPDATE) { app -> /* read contacts and sensors: app.physics.world.events */ }
 ```
 
-**Finding it again** 🔎: `addPhysics` also keeps the `Physics` as a resource, so any system can say
-`app.physics.world`.
+**Finding it again** 🔎: any system can say `app.physics.world`. It's the world of the topmost scene
+that has one, or else the app's.
+
+**A world per scene** 🎬: the same three lines go in a scene's builder, with `addPhysics { PhysicsWorld() }`
+in the middle. The step is one of the scene's systems, so a pushed pause menu freezes it and a pop
+goes on from the same step, with no `isPaused` to toggle. The world is made before any `onEnter`
+runs, so the level is built in the new world wherever `onEnter` sits in the builder.
 
 **The sandbox runs on it** 🎮: each scene's `beforeStep` is the system before, `afterStep` the one
 after. Pause and slow motion set `physics.isPaused`. When it records a GIF, it pauses `Physics` and
@@ -78,12 +84,13 @@ steps the scene once a frame, so every recording comes out the same.
 
 - 💥 **The order you add systems in matters.** A system added after `addPhysics` that pushes a body
   pushes it for the next step, a step late.
-- 💥 **Swapping the world doesn't relink entities.** An entity linked to box 3 follows box 3 of the
-  new world, whatever that is. Remove or relink them.
+- 💥 **Swapping the world doesn't relink entities.** An entity linked to box 3 with `PhysicsBody.of(box)`
+  follows box 3 of the new world, whatever that is. Link it with `PhysicsBody.of(box, world)` and it
+  stays put.
 - 💥 **A removed body leaves its entity where it was.** Destroy the entity too.
 - 💥 **The link only goes one way.** Moving the `Transform` doesn't move the body: move the body, and
   the entity follows.
-- 💥 **One `addPhysics` per app.** A second one fails. Swap `physics.world` instead.
+- 💥 **One `addPhysics` per app, and one per scene.** A second one fails.
 - 💥 **The entity follows the shapes' origin, not the centre of mass.** That is the point you gave
   `rigidBody`. For one box around its middle the two are the same. For a hammer of two boxes, the
   centre of mass is nearer the head, and `rigidBodies.xOf` and `yOf` give that one. Draw the sprite

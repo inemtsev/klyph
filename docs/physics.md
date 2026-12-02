@@ -27,19 +27,60 @@ The snippets on this page are code for the setup block of `runApp`.
 
 ## The world
 
-`addPhysics` makes a `Physics` that holds a `PhysicsWorld` and steps it in `Phase.FIXED_UPDATE`
-by the app's fixed step. `app.physics` finds it again from any system. A `PhysicsConfig` sets
+A scene gets a physics world of its own with `addPhysics` in its builder. The scene makes a new
+`PhysicsWorld` each time it enters the stack, steps it in `Phase.FIXED_UPDATE` by the app's fixed
+step while it is on top, and drops it with its entities when it leaves. A pause menu pushed over
+the scene freezes the world with the rest of the scene, and popping the menu goes on from the same
+step. `app.physics` finds the world of the topmost scene that has one, from the scene's own
+actions and systems and from a pause menu over it.
+
+<!-- snippet: scene-physics -->
+```kotlin
+val level = buildScene("level") {
+    addSystem(Phase.FIXED_UPDATE) { app ->
+        // Before the step: push, steer and spawn.
+        if (app.input.keyboard.isJustPressed(Scancode.SPACE)) app.physics.world.particles.add(x = 640f, y = 0f)
+    }
+    // The step: a new world each time the level enters, stepped while it is on top.
+    addPhysics { PhysicsWorld(PhysicsConfig(substeps = 4)) }
+    addSystem(Phase.FIXED_UPDATE) { app ->
+        // After the step: read what it did.
+        if (app.physics.world.events.contactsBegun.size > 0) println("Bump!")
+    }
+    // Builds the level in the new world: addPhysics makes it before every onEnter action runs.
+    onEnter { app ->
+        val world = app.physics.world
+        world.rigidBody(Shape.box(width = 1200f, height = 40f), x = 640f, y = 700f, kind = BodyKind.STATIC)
+        val crate = world.rigidBody(Shape.box(40f, 40f), x = 640f, y = 300f)
+        app.commands.spawn {
+            add(Transform, Transform())
+            add(Interpolated, Interpolated)
+            add(Sprite, Sprite(app.assets.whitePixel, width = 40f, height = 40f))
+            add(PhysicsBody, PhysicsBody.of(crate, world))
+        }
+    }
+}
+scenes.replace(level)
+```
+
+A scene runs its systems in the order they were added. Add the fixed-step systems that push, steer
+or spawn things before `addPhysics`, and those that read what happened, such as contacts, after it.
+The world itself is made by an `onPrepare` action, which runs before every `onEnter` action, so
+`onEnter` builds the level in the new world wherever it is in the builder. A scene has one world:
+one that calls `addPhysics` twice fails to enter.
+
+A program without scenes, such as a playground or a test bench, runs one world for the whole app
+with `App.addPhysics`. It steps that world whatever scene is on top, until `physics.isPaused` is
+set, and `app.physics` finds it when no scene on the stack has a world. A `PhysicsConfig` sets
 gravity, how many substeps and solver passes a step takes, damping, and how soon still rigid
-bodies fall asleep; every value has a default that suits a game at 60 steps a second.
+bodies fall asleep; every value has a default that suits a game at 60 steps a second. The rest of
+this page builds in this world, `physics.world`.
 
 <!-- snippet: add-physics -->
 ```kotlin
 val physics = addPhysics(PhysicsWorld(PhysicsConfig(substeps = 4, timeToSleep = Duration.INFINITE)))
 val world = physics.world
 ```
-
-Systems run in the order they are added. Add the fixed-step systems that push, steer or spawn
-things before `addPhysics`, and those that read what happened, such as contacts, after it.
 
 The world's stores hold everything in it: `world.particles`, `world.rigidBodies`,
 `world.softBodies`, `world.constraints`, `world.joints` and `world.attachments`. Adding a thing
@@ -52,8 +93,8 @@ is reused, so check `isAlive` before using a handle kept across removals.
 A rigid body keeps its shape and turns. It is made of a `Shape` and placed at a point; its
 mass and how hard it is to turn come from the shape's area and a density. A `PhysicsBody`
 component links an entity to a body: after every step the entity's `Transform` is moved to the
-body and turned with it. Give the entity `Interpolated` too and it moves smoothly at any frame
-rate.
+body and turned with it. Pass the world to `PhysicsBody.of` as well, so that no other world moves
+the entity. Give the entity `Interpolated` too and it moves smoothly at any frame rate.
 
 <!-- snippet: crates -->
 ```kotlin
@@ -66,7 +107,7 @@ repeat(5) { i ->
         add(Interpolated, Interpolated)
         add(Sprite, Sprite(assets.whitePixel, width = 40f, height = 40f, color = Color(0.9f, 0.6f, 0.3f)))
         // The entity's Transform follows the crate, its angle too, after every step.
-        add(PhysicsBody, PhysicsBody.of(crate))
+        add(PhysicsBody, PhysicsBody.of(crate, world))
     }
 }
 ```
@@ -107,7 +148,7 @@ val crate = physics.world.rigidBody(collider, transform)
 commands.spawn {
     add(Transform, transform)
     add(Collider, collider)
-    add(PhysicsBody, PhysicsBody.of(crate))
+    add(PhysicsBody, PhysicsBody.of(crate, physics.world))
 }
 ```
 

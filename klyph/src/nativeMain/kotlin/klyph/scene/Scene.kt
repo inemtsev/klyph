@@ -9,16 +9,16 @@ import kotlin.time.DurationUnit
 
 /**
  * Represents one screen or mode of a game, such as a title screen, a level or a pause menu: the
- * systems that run while it is on top of [App.scenes], an action that runs when it enters the
- * stack and one that runs when it leaves, and a clock, [elapsed], that counts the time it spends on
- * top.
+ * systems that run while it is on top of [App.scenes], the actions that run when it enters the
+ * stack and those that run when it leaves, and a clock, [elapsed], that counts the time it spends
+ * on top.
  *
  * Build one with [buildScene]. Its systems and actions never change after that, and it can enter
  * the stack again after it left, for example a title screen shown after every game over; each time
- * it enters, its `onEnter` action runs again and [elapsed] starts over. Two scenes are equal only
+ * it enters, its `onEnter` actions run again and [elapsed] starts over. Two scenes are equal only
  * if they are the same object.
  *
- * Entities spawned by the scene's `onEnter` action or by its systems, directly or through
+ * Entities spawned by the scene's `onEnter` actions or by its systems, directly or through
  * [App.commands], belong to it and are destroyed when it leaves the stack. See [SceneStack].
  *
  * [toString] gives the name and the number of systems, and adds [elapsed] in seconds once it is not
@@ -34,8 +34,10 @@ public class Scene internal constructor(
      */
     public val name: String,
     private val systems: Array<List<System>>,
-    internal val onEnter: (App) -> Unit,
-    internal val onExit: (App) -> Unit,
+    /** The `onPrepare` actions, then the `onEnter` actions, each in the order they were added. */
+    internal val enterActions: List<(App) -> Unit>,
+    /** The `onExit` actions in the order they were added. */
+    internal val exitActions: List<(App) -> Unit>,
 ) {
     /**
      * Returns how long this scene has been the top scene of [App.scenes] since it last entered the
@@ -63,6 +65,22 @@ public class Scene internal constructor(
     /** Returns the systems of [phase] in the order they were added. */
     internal fun systemsOf(phase: Phase): List<System> = systems[phase.ordinal]
 
+    /**
+     * Runs the `onPrepare`, then the `onEnter` actions against [app] in the order they were added,
+     * applying its commands after each.
+     */
+    internal fun enter(app: App) = run(enterActions, app)
+
+    /** Runs the `onExit` actions against [app] in the order they were added, applying its commands after each. */
+    internal fun exit(app: App) = run(exitActions, app)
+
+    private fun run(actions: List<(App) -> Unit>, app: App) {
+        for (i in actions.indices) {
+            actions[i](app)
+            if (!app.commands.isEmpty()) app.commands.apply()
+        }
+    }
+
     override fun toString(): String {
         val clock = if (elapsed.isPositive()) ", elapsed=${elapsed.toString(DurationUnit.SECONDS, 1)}" else ""
         return "Scene(name=$name, systems=${systems.sumOf { it.size }}$clock)"
@@ -83,8 +101,8 @@ public val Scene.elapsedSeconds: Float
  * Creates a [Scene] named [name] from the actions and systems that [builder] adds.
  *
  * A scene without an `onEnter` or `onExit` action does nothing when it enters or leaves the stack.
+ * One with several runs them in the order they were added.
  *
- * @throws IllegalStateException if [builder] sets the `onEnter` or the `onExit` action twice.
  * @throws IllegalArgumentException if [builder] adds a system to [Phase.STARTUP] or
  *   [Phase.SHUTDOWN].
  *

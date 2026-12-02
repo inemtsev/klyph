@@ -27,28 +27,31 @@ import kotlin.time.Duration
  * queued transitions.
  *
  * Applying a transition:
- * - A scene leaves the stack by running its `onExit` action while it is still [currentOrNull],
- *   then [App.commands] is applied, then it is removed. When several scenes leave at once, as on
- *   [replace], they do so top first, and the entities of all of them are destroyed after the last
- *   one has left.
+ * - A scene leaves the stack by running its `onExit` actions, in the order they were added and
+ *   with [App.commands] applied after each, while it is still [currentOrNull], then it is
+ *   removed. When several scenes leave at once, as on [replace], they do so top first, and the
+ *   entities of all of them are destroyed after the last one has left.
  * - The entities a leaving scene owns are destroyed with their descendants, as `World.destroy`
- *   does. A scene owns the entities created while its `onEnter` action or one of its systems ran,
+ *   does. A scene owns the entities created while one of its `onEnter` actions or systems ran,
  *   directly with `World.create` or through [App.commands]. Entities created by App-level systems,
  *   by an `onExit` action, by the `setup` block or by the engine belong to no scene and stay.
  *   Moving an entity to another parent does not change its owner, but an entity of no scene that
  *   is a child of an owned entity is destroyed with its parent.
- * - A scene enters the stack by being pushed, so it is [currentOrNull] when its `onEnter` action
- *   runs, then [App.commands] is applied. Its [Scene.elapsed] is set to zero before the action runs.
+ * - A scene enters the stack by being pushed, so it is [currentOrNull] when its `onPrepare` and
+ *   then its `onEnter` actions run, each in the order they were added and with [App.commands]
+ *   applied after each. Its
+ *   [Scene.elapsed] is set to zero before the first action runs.
  *
  * A transition queued by an `onEnter` or `onExit` action applies in the same pass, after the
  * transitions already queued.
  *
  * When an action throws, the transitions queued after the one it belongs to are dropped, the
  * commands it queued but did not get applied are dropped, and the exception propagates:
- * - If an `onEnter` action throws, its scene is removed from the stack again and the entities it
- *   created are destroyed, so the stack and the world are as they were just before it entered, and
- *   [Scene.elapsed] has the value it had then. What the action did to anything else, such as
- *   resources, audio or entities it changed or destroyed directly through the world, is not undone.
+ * - If an `onPrepare` or `onEnter` action throws, the scene's actions after it do not run, its scene is removed
+ *   from the stack again and the entities its actions created are destroyed, so the stack and the
+ *   world are as they were just before it entered, and [Scene.elapsed] has the value it had then.
+ *   What the actions did to anything else, such as resources, audio or entities they changed or
+ *   destroyed directly through the world, is not undone.
  * - If an `onExit` action throws, its scene and every other scene that was leaving in the same
  *   transition are still removed from the stack and lose their entities, as if they had left
  *   normally. The scenes still below it that had yet to leave on [replace] or at the end of the app

@@ -1,10 +1,16 @@
 package klyph.physics
 
+import klyph.app.Resources
+import klyph.entity.Transform
+import klyph.entity.World
+import klyph.scene.Scene
+import klyph.scene.buildScene
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
+import kotlin.time.Duration.Companion.seconds
 
 /**
  * Checks that a step allocates nothing. Kotlin/Native has no allocation counter, but its garbage
@@ -49,6 +55,47 @@ class AllocationTest {
             GC.targetHeapBytes = target
             GC.autotune = autotune
         }
+    }
+
+    @Test
+    fun theAppBridgeAllocatesNothing() {
+        // The scene stack as SceneWorlds sees it: one scene on top, with a world.
+        val level = buildScene("level") {}
+        val order = object : SceneOrder {
+            override val top: Scene = level
+            override fun contains(scene: Scene): Boolean = scene === level
+        }
+        val entities = World()
+        val worlds = SceneWorlds(order, entities)
+        val sceneWorld = SceneWorld { PhysicsWorld() }
+        worlds.enter(sceneWorld, appHasWorld = true)
+        val scene = checkNotNull(worlds.topOrNull())
+        val app = Physics(PhysicsWorld())
+        val resources = Resources()
+        resources.insert(worlds)
+        resources.insert(app)
+        // Crates in both worlds, linked to entities: bound in the scene's, plain in the app's.
+        repeat(100) {
+            val x = 20f * (it % 10)
+            val y = 20f * (it / 10)
+            val inScene = entities.create()
+            entities.add(inScene, Transform, Transform(x, y))
+            entities.add(inScene, PhysicsBody, PhysicsBody.of(scene.world.rigidBody(Shape.box(10f, 10f), x, y), scene.world))
+            val inApp = entities.create()
+            entities.add(inApp, Transform, Transform(x, y))
+            entities.add(inApp, PhysicsBody, PhysicsBody.of(app.world.rigidBody(Shape.box(10f, 10f), x, y)))
+        }
+        val dt = (1.0 / 60).seconds
+        var found = 0
+        val objects = measure {
+            repeat(300) {
+                if (physicsOf(level, resources) === scene) found++
+                sceneWorld.step(entities, dt, appHasWorld = true)
+                app.step(entities, dt)
+            }
+        }
+        assertTrue(found > 0)
+        assertTrue(objects < 20, "300 steps of the bridge allocated $objects objects")
     }
 
     @Test
