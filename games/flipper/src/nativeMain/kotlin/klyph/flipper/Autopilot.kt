@@ -2,7 +2,6 @@ package klyph.flipper
 
 import klyph.app.App
 import klyph.app.fixedDeltaSeconds
-import klyph.physics.physics
 import kotlin.math.abs
 import kotlin.math.tan
 import kotlin.random.Random
@@ -20,13 +19,13 @@ class Autopilot {
 }
 
 /**
- * App-level FIXED_UPDATE system, before the machine moves: plays when `KLYPH_AUTOPILOT=1`. It
+ * Play scene FIXED_UPDATE system, before the machine moves: plays when `KLYPH_AUTOPILOT=1`. It
  * pulls the plunger to a random strength and lets go, and flips a flipper for a moment when a
  * ball moving down comes within its reach.
  */
 fun steerAutopilot(app: App) {
     val game = app.game
-    if (!game.isAutopilot || app.physics.isPaused) return
+    if (!game.isAutopilot) return
     val match = app.resources.getOrNull<Match>() ?: return
     val autopilot = game.autopilot
     val controls = game.controls

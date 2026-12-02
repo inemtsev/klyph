@@ -2,6 +2,7 @@ package klyph.flipper
 
 import klyph.app.App
 import klyph.app.Phase
+import klyph.physics.addPhysics
 import klyph.physics.physics
 import klyph.scene.Scene
 import klyph.scene.buildScene
@@ -18,15 +19,17 @@ import klyph.scene.elapsedSeconds
  * - [gameOver]: over the finished game, the score. After a moment Space plays again and Escape
  *   goes back to [title].
  *
- * The physics world is not a scene's: `addPhysics` steps it whatever is on top. So each screen
- * says whether the table runs, with `app.physics.isPaused`: only [play] lets it move. The balls
- * are spawned by [play], so their sprites belong to it and vanish when it leaves the stack; their
- * bodies are removed by its exit action. The scenes refer to each other, so they are built together.
+ * [title] and [play] each own a physics world, made when the scene enters, and build their own
+ * table in it. Nothing steps the title's world, so its table just stands there. Only [play]'s
+ * world is stepped, and [pause] and [gameOver] are pushed over it, which freezes it. The world,
+ * the table's sprites and the balls go when their scene leaves the stack. The scenes refer to
+ * each other, so they are built together.
  */
 class GameScenes {
     val title: Scene = buildScene("title") {
+        addPhysics { tableWorld() }
         onEnter { app ->
-            app.physics.isPaused = true
+            buildTable(app)
             app.game.isAttract = true
             app.game.startMusic(app)
         }
@@ -46,32 +49,32 @@ class GameScenes {
     }
 
     val play: Scene = buildScene("play") {
-        onEnter { app -> startMatch(app) }
-        onExit { app ->
-            app.match.removeBalls()
-            app.physics.isPaused = true
+        onEnter { app ->
+            buildTable(app)
+            startMatch(app)
         }
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
 
-        // Scene systems run after the app's own systems of the same phase, and so after the
-        // physics step that addPhysics added: this one reads what the step just did.
+        // Systems run in the order they are added. These two set up the step: the autopilot
+        // presses its buttons, then the flippers and the plunger move. addPhysics then adds the
+        // system that steps the world, and the rules that follow it run after the step.
+        addSystem(Phase.FIXED_UPDATE) { app -> steerAutopilot(app) }
+        addSystem(Phase.FIXED_UPDATE) { app -> driveTable(app) }
+        addPhysics { tableWorld() }
         addSystem(Phase.FIXED_UPDATE) { app -> app.match.afterStep(app) }
 
+        addSystem(Phase.UPDATE) { app -> fadeFlashes(app) }
         addSystem(Phase.UPDATE) { app -> if (app.match.phase == MatchPhase.OVER) app.scenes.push(gameOver) }
         addSystem(Phase.LATE_UPDATE) { app -> app.match.composeDisplay(app) }
     }
 
     val pause: Scene = buildScene("pause") {
         onEnter { app ->
-            app.physics.isPaused = true
             // The music ducks instead of stopping, so playing on does not restart it.
             app.audio.music.volume = Tuning.PAUSED_MUSIC_VOLUME
         }
-        onExit { app ->
-            app.physics.isPaused = false
-            app.audio.music.volume = Tuning.MUSIC_VOLUME
-        }
+        onExit { app -> app.audio.music.volume = Tuning.MUSIC_VOLUME }
         addSystem(Phase.INPUT) { app -> if (isPausePressed(app.input)) app.scenes.pop() }
         addSystem(Phase.LATE_UPDATE) { app -> composePaused(app) }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
@@ -79,7 +82,6 @@ class GameScenes {
 
     val gameOver: Scene = buildScene("gameOver") {
         onEnter { app ->
-            app.physics.isPaused = true
             app.audio.play(app.game.sounds.gameOver)
             val match = app.match
             println("Game over: score ${match.score}, high score ${app.game.highScore}.")

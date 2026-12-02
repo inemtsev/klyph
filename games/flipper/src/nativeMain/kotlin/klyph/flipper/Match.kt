@@ -11,7 +11,6 @@ import klyph.physics.RigidBody
 import klyph.physics.Shape
 import klyph.physics.TouchSide
 import klyph.physics.Touches
-import klyph.physics.physics
 import klyph.physics.rigidBody
 import klyph.render.Sprite
 import kotlin.math.cos
@@ -566,19 +565,10 @@ class Match(val game: Game, val table: Table) {
         val entity = app.commands.spawn {
             add(Transform, Transform(Playfield.PLUNGER_X, Playfield.SERVE_Y))
             add(Sprite, Sprite(game.art.ball, width = 2f * radius + 1f, height = 2f * radius + 1f, layer = Tuning.LAYER_BALL))
-            add(PhysicsBody, PhysicsBody.of(body))
+            add(PhysicsBody, PhysicsBody.of(body, world))
             add(Interpolated, Interpolated)
         }
         balls += Ball(body, entity)
-    }
-
-    /**
-     * Removes every ball's body from the physics world, as the play scene leaves. Their entities
-     * belong to the play scene, which destroys them as it goes.
-     */
-    fun removeBalls() {
-        for (ball in balls) table.world.rigidBodies.remove(ball.body)
-        balls.clear()
     }
 
     /** Returns a pan from -1 to 1 for a sound made at world x [x], across the table. */
@@ -590,7 +580,7 @@ class Match(val game: Game, val table: Table) {
 /** The game being played, inserted as a resource each time the play scene enters. */
 val App.match: Match get() = resources.get()
 
-/** Starts a new game on [table]: clears the lanes and targets and serves the first ball. */
+/** Starts a new game on the [Table] resource: clears the lanes and targets and serves the first ball. */
 fun startMatch(app: App) {
     val game = app.game
     val table: Table = app.resources.get()
@@ -600,5 +590,4 @@ fun startMatch(app: App) {
     game.gamesPlayed++
     match.serveBall(app)
     match.message.show("BALL 1", "SHOOT THE LIT LANE", seconds = 2.5f, effect = DisplayEffect.WIPE)
-    app.physics.isPaused = false
 }
