@@ -30,6 +30,7 @@ squash, ropes tear and sand pours.
 - `App.addPhysics` steps it in the fixed step, `PhysicsBody` moves an entity with its body, and
   `PhysicsWorld.rigidBody(collider, transform)` builds a body from a klyph `Collider`.
 - `games/physics`: a playground of eighteen physics scenes, from a blob garden to a 5 000-grain stress test.
+- `DistanceField` and `TileGrid.shortestPath`: find the way across a tile grid, for many walkers heading to one goal or one unit going to a clicked cell.
 
 ## [1.3.0] - 2026-11-21
 
