@@ -4,8 +4,6 @@ import klyph.app.AppConfig
 import klyph.app.Phase
 import klyph.app.runApp
 import klyph.math.Rect
-import klyph.physics.PhysicsWorld
-import klyph.physics.addPhysics
 import klyph.platform.Sdl
 import klyph.render.visibleWidth
 
@@ -24,9 +22,9 @@ import klyph.render.visibleWidth
  * background. F11 switches to fullscreen and back, F3 shows the engine's debug overlay, and Escape
  * on the title screen quits.
  *
- * The towers stand, tumble and break by the physics engine of `klyph-physics`, which [addPhysics]
- * steps in every fixed step. The screens are the scenes of [GameScenes]. Only what runs on every
- * screen is added to the app here: loading, the scenery, the physics, the controls, the camera's
+ * The towers stand, tumble and break by the physics engine of `klyph-physics`, in a world the play
+ * scene owns and steps in every fixed step. The screens are the scenes of [GameScenes]. Only what
+ * runs on every screen is added to the app here: loading, the scenery, the controls, the camera's
  * zoom, the sky and the line printed at exit.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
@@ -47,9 +45,6 @@ fun main() {
     val scenes = GameScenes()
 
     runApp(config) {
-        // The physics world the levels replace as they start; nothing in it, and still, until then.
-        addPhysics(PhysicsWorld()).isPaused = true
-
         addSystem(Phase.STARTUP) { app ->
             val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
             app.resources.insert(game)

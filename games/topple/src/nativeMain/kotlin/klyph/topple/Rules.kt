@@ -17,7 +17,7 @@ import kotlin.math.abs
 
 // The rules of a level: when a goblin is down, what that is worth, and when the level is cleared.
 // They read what the last physics step did, so the play scene runs them in FIXED_UPDATE, where
-// scene systems run after the app's physics step.
+// the play scene's systems run after its physics step.
 
 /**
  * Play scene FIXED_UPDATE system: knocks out every goblin that the last physics step put down. A

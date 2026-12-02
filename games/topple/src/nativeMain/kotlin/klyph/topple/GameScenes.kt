@@ -2,7 +2,10 @@ package klyph.topple
 
 import klyph.app.App
 import klyph.app.Phase
-import klyph.physics.physics
+import klyph.math.Vec2
+import klyph.physics.PhysicsConfig
+import klyph.physics.PhysicsWorld
+import klyph.physics.addPhysics
 import klyph.render.lookAt
 import klyph.scene.Scene
 import klyph.scene.buildScene
@@ -20,16 +23,15 @@ import klyph.scene.buildScene
  * - [fail]: over the frozen level. A press tries the level again; Escape goes to [title].
  * - [finale]: every level's stars and score, and the total. A press starts again at level 1.
  *
- * The physics engine knows nothing of scenes: `addPhysics` steps the world in every fixed step,
- * whatever is on top. So the play scene unpauses it as it enters, and every screen pushed over it,
- * which freezes the play scene's own systems, pauses it too, so the towers stand still under the
- * pause screen. The pieces, goblins and bolts are spawned by [play], so they belong to it and go when
- * it leaves the stack; the scenery belongs to no scene and stays for the title screen.
+ * The play scene owns the physics world, a fresh one for every try, and steps it in every fixed
+ * step while it is on top. Every screen pushed over it freezes it, so the towers stand still under
+ * the pause screen. The pieces, goblins and bolts are spawned by [play], so they belong to it and go
+ * when it leaves the stack, and so does the world; the scenery belongs to no scene and stays for the
+ * title screen, which has no physics.
  */
 class GameScenes {
     val title: Scene = buildScene("title") {
         onEnter { app ->
-            app.physics.isPaused = true
             app.game.startMusic(app)
             app.audio.music.volume = Tuning.MUSIC_VOLUME
             showKnight(app, app.game.art.knight)
@@ -50,7 +52,9 @@ class GameScenes {
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
 
-        // After the app's physics step: what did the step do?
+        // A fresh physics world for every try, stepped here: the systems below run after the step
+        // and read what it did.
+        addPhysics { PhysicsWorld(PhysicsConfig(gravity = Vec2(0f, Tuning.GRAVITY), damping = Tuning.DAMPING)) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.followShot(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.checkGoblins(app) }
         addSystem(Phase.FIXED_UPDATE) { app -> app.round.watchBolts(app) }
@@ -73,13 +77,11 @@ class GameScenes {
 
     val pause: Scene = buildScene("pause") {
         onEnter { app ->
-            app.physics.isPaused = true
             // The music ducks instead of stopping, so resuming does not restart it.
             app.audio.music.volume = Tuning.QUIET_MUSIC_VOLUME
             println("Paused.")
         }
         onExit { app ->
-            app.physics.isPaused = false
             app.audio.music.volume = Tuning.MUSIC_VOLUME
             println("Resumed.")
         }
@@ -88,7 +90,6 @@ class GameScenes {
     }
 
     val clear: Scene = buildScene("clear") {
-        onEnter { app -> app.physics.isPaused = true }
         addSystem(Phase.INPUT) { app ->
             val game = app.game
             when (endScreenChoice(app)) {
@@ -109,7 +110,6 @@ class GameScenes {
     }
 
     val fail: Scene = buildScene("fail") {
-        onEnter { app -> app.physics.isPaused = true }
         addSystem(Phase.INPUT) { app ->
             when (endScreenChoice(app)) {
                 EndChoice.GO_ON -> {
@@ -126,7 +126,6 @@ class GameScenes {
     val finale: Scene = buildScene("finale") {
         onEnter { app ->
             val game = app.game
-            app.physics.isPaused = true
             game.lastCampaignScore = game.campaignScore
             game.bestScore = maxOf(game.bestScore, game.campaignScore)
             app.audio.play(game.sounds.levelClear)
@@ -151,14 +150,13 @@ class GameScenes {
     }
 
     /**
-     * Play scene `onEnter`: builds the current level in a new physics world, unpauses the physics
-     * and shares the new [Round].
+     * Play scene `onEnter`: builds the current level in the play scene's new physics world and
+     * shares the new [Round].
      */
     private fun startRound(app: App) {
         val game = app.game
         val round = buildRound(app, game, game.level)
         app.resources.insert(round)
-        app.physics.isPaused = false
         game.startMusic(app)
         app.audio.music.volume = Tuning.MUSIC_VOLUME
         round.lookAtCastle(app)

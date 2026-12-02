@@ -3,54 +3,79 @@ package klyph.flipper
 import klyph.app.App
 import klyph.app.deltaSeconds
 import klyph.app.elapsedSeconds
+import klyph.math.Vec2
+import klyph.physics.PhysicsConfig
+import klyph.physics.PhysicsWorld
 import klyph.physics.physics
 import klyph.platform.Color
 import klyph.platform.withAlpha
 import klyph.render.Sprite
 import kotlin.math.sin
+import kotlin.time.Duration
 
-// The systems added to the app itself, which run on every screen: startup, the machine's moves
-// before each physics step, and the lights of the table.
+// The systems added to the app itself, which run on every screen: startup and the lights of the
+// table. The machine's moves before each physics step belong to the play scene.
 
-/** STARTUP system: loads the art and sounds, builds the table and keeps both as resources. */
+/** STARTUP system: loads the art and sounds, keeps them as a resource and spawns the playfield art. */
 fun startGame(app: App, isAutopilot: Boolean) {
     val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
     app.resources.insert(game)
     app.commands.spawnPlayfieldArt(game.art.playfield)
-    val table = Table.build(app.physics.world, app.commands, game.art)
-    app.resources.insert(table)
-    // Nothing moves until a game starts.
-    app.physics.isPaused = true
 }
 
 /**
- * App-level FIXED_UPDATE system, added before the physics: moves the machine from the controls
- * for the step about to be taken. It does nothing while the physics is paused, on the title,
- * pause and game over screens.
+ * Returns an empty physics world set up for the table. The title and play scenes each make one
+ * through `addPhysics`.
+ */
+fun tableWorld(): PhysicsWorld = PhysicsWorld(
+    PhysicsConfig(
+        gravity = Vec2(0f, Tuning.GRAVITY),
+        substeps = Tuning.SUBSTEPS,
+        damping = Tuning.DAMPING,
+        // A handful of bodies: none needs to sleep, and a sleeping ball would wait
+        // for something to wake it.
+        timeToSleep = Duration.INFINITE,
+    ),
+)
+
+/**
+ * Builds the table in the world of the scene that is entering and keeps it as the [Table]
+ * resource. The title and play scenes call it from their enter actions.
+ */
+fun buildTable(app: App) {
+    val table = Table.build(app.physics.world, app.commands, app.game.art)
+    app.resources.insert(table)
+}
+
+/**
+ * Play scene FIXED_UPDATE system, added before the physics: moves the machine from the controls
+ * for the step about to be taken.
  */
 fun driveTable(app: App) {
-    if (app.physics.isPaused) return
-    app.resources.getOrNull<Match>()?.beforeStep(app)
+    app.match.beforeStep(app)
+}
+
+/**
+ * Play scene UPDATE system: fades the flashes of the bumpers and slingshots. It runs only while
+ * play is on top, so a pause freezes them.
+ */
+fun fadeFlashes(app: App) {
+    val table: Table = app.resources.get()
+    val dt = app.time.deltaSeconds
+    for (bumper in table.bumpers) bumper.flash = maxOf(0f, bumper.flash - dt * FLASH_FADE)
+    for (sling in table.slingshots) sling.flash = maxOf(0f, sling.flash - dt * FLASH_FADE)
 }
 
 /**
  * App-level LATE_UPDATE system: lights the table from the game's state. Bumpers and slingshots
- * flash when hit, lit lanes glow cyan, the skill shot's lane is amber, and the saucer glows while
- * it holds a ball. On the title screen the lane lamps chase each other instead.
+ * glow while they flash, lit lanes glow cyan, the skill shot's lane is amber, and the saucer glows
+ * while it holds a ball. On the title screen the lane lamps chase each other instead.
  */
 fun lightTable(app: App) {
     val table: Table = app.resources.get()
     val seconds = app.time.elapsedSeconds
-    // Flashes fade only while the table runs, so a pause freezes them.
-    val dt = if (app.physics.isPaused) 0f else app.time.deltaSeconds
-    for (bumper in table.bumpers) {
-        bumper.flash = maxOf(0f, bumper.flash - dt * FLASH_FADE)
-        bumper.halo.color = Tuning.CYAN.withAlpha(0.9f * bumper.flash)
-    }
-    for (sling in table.slingshots) {
-        sling.flash = maxOf(0f, sling.flash - dt * FLASH_FADE)
-        sling.halo.color = Tuning.AMBER.withAlpha(0.7f * sling.flash)
-    }
+    for (bumper in table.bumpers) bumper.halo.color = Tuning.CYAN.withAlpha(0.9f * bumper.flash)
+    for (sling in table.slingshots) sling.halo.color = Tuning.AMBER.withAlpha(0.7f * sling.flash)
     // On the title screen the last game's state is not shown.
     val match = if (app.game.isAttract) null else app.resources.getOrNull<Match>()
     lightLanes(table, match, seconds)

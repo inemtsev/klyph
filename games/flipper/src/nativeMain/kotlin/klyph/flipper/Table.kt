@@ -401,15 +401,14 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
     /**
      * Spawns an entity that shows [sprite] and follows [body]. After every physics step its
      * `Transform` is moved and turned to the body's origin, and `Interpolated` draws it between
-     * the last two steps, so it moves smoothly at any frame rate. Until the first step, on the
-     * title screen where the physics is paused, it stays where it starts, so it starts where the
-     * body was made: at ([x], [y]), turned by [angle].
+     * the last two steps, so it moves smoothly at any frame rate. Until the first step it stays
+     * where it starts, so it starts where the body was made: at ([x], [y]), turned by [angle].
      */
     private fun spawnFollower(body: RigidBody, sprite: Sprite, x: Float, y: Float, angle: Float = 0f) {
         commands.spawn {
             add(Transform, Transform(x, y, rotation = angle))
             add(Sprite, sprite)
-            add(PhysicsBody, PhysicsBody.of(body))
+            add(PhysicsBody, PhysicsBody.of(body, world))
             add(Interpolated, Interpolated)
         }
     }

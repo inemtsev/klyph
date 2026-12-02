@@ -3,12 +3,7 @@ package klyph.flipper
 import klyph.app.AppConfig
 import klyph.app.Phase
 import klyph.app.runApp
-import klyph.math.Vec2
-import klyph.physics.PhysicsConfig
-import klyph.physics.PhysicsWorld
-import klyph.physics.addPhysics
 import klyph.platform.Sdl
-import kotlin.time.Duration
 
 /**
  * The Last Orbit, a pinball table in a neon cantina at the edge of space. Two flippers at the
@@ -22,7 +17,8 @@ import kotlin.time.Duration
  *
  * The table is a `klyph-physics` world: the ball, the flippers and the gate are rigid bodies, the
  * flippers turn on hinges driven by motors, and the lanes, the saucer and the drain are sensors.
- * The screens are the scenes of [GameScenes]; only what runs on every screen is added here.
+ * The screens are the scenes of [GameScenes]; the title and play scenes each own a world with a
+ * table in it. Only what runs on every screen is added here.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
  * `KLYPH_FRAMES=<n>`, `KLYPH_SECONDS=<s>` and `KLYPH_SCREENSHOT=<frame>:<path>`, and
@@ -49,24 +45,6 @@ fun main() {
 
         addSystem(Phase.INPUT) { app -> readControls(app) }
         addSystem(Phase.INPUT) { app -> toggleFullscreen(app) }
-
-        // Systems run in the order they are added. These two set up the step: the autopilot
-        // presses its buttons, then the flippers and the plunger move. addPhysics then adds the
-        // system that steps the world, and the play scene's rules run after it.
-        addSystem(Phase.FIXED_UPDATE) { app -> steerAutopilot(app) }
-        addSystem(Phase.FIXED_UPDATE) { app -> driveTable(app) }
-        addPhysics(
-            PhysicsWorld(
-                PhysicsConfig(
-                    gravity = Vec2(0f, Tuning.GRAVITY),
-                    substeps = Tuning.SUBSTEPS,
-                    damping = Tuning.DAMPING,
-                    // A handful of bodies: none needs to sleep, and a sleeping ball would wait
-                    // for something to wake it.
-                    timeToSleep = Duration.INFINITE,
-                ),
-            ),
-        )
 
         addSystem(Phase.LATE_UPDATE) { app -> fitCabinet(app) }
         addSystem(Phase.LATE_UPDATE) { app -> lightTable(app) }
