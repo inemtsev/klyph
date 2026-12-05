@@ -56,7 +56,7 @@ val level = buildScene("level") {
             add(Transform, Transform())
             add(Interpolated, Interpolated)
             add(Sprite, Sprite(app.assets.whitePixel, width = 40f, height = 40f))
-            add(PhysicsBody, PhysicsBody.of(crate, world))
+            add(PhysicsBody, PhysicsBody.of(crate))
         }
     }
 }
@@ -95,8 +95,9 @@ refused the same way.
 A rigid body keeps its shape and turns. It is made of a `Shape` and placed at a point; its
 mass and how hard it is to turn come from the shape's area and a density. A `PhysicsBody`
 component links an entity to a body: after every step the entity's `Transform` is moved to the
-body and turned with it. Pass the world to `PhysicsBody.of` as well, so that no other world moves
-the entity. Give the entity `Interpolated` too and it moves smoothly at any frame rate.
+body and turned with it. The body's handle knows its world, so the world that steps the body moves
+the entity, the app's or a scene's alike, and no other. Give the entity `Interpolated` too and it
+moves smoothly at any frame rate.
 
 <!-- snippet: crates -->
 ```kotlin
@@ -109,7 +110,7 @@ repeat(5) { i ->
         add(Interpolated, Interpolated)
         add(Sprite, Sprite(assets.whitePixel, width = 40f, height = 40f, color = Color(0.9f, 0.6f, 0.3f)))
         // The entity's Transform follows the crate, its angle too, after every step.
-        add(PhysicsBody, PhysicsBody.of(crate, world))
+        add(PhysicsBody, PhysicsBody.of(crate))
     }
 }
 ```
@@ -150,7 +151,7 @@ val crate = physics.world.rigidBody(collider, transform)
 commands.spawn {
     add(Transform, transform)
     add(Collider, collider)
-    add(PhysicsBody, PhysicsBody.of(crate, physics.world))
+    add(PhysicsBody, PhysicsBody.of(crate))
 }
 ```
 

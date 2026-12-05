@@ -144,13 +144,16 @@ every angle is in radians, with `90f.degrees` and `toDegrees()` in `klyph.math` 
 `PhysicsWorld` stepped by a `Duration` in substeps, XPBD, its stores (`particles`, `rigidBodies`,
 `softBodies`, `constraints`, `joints`, `attachments`) handing out value-class handles (`Particle`,
 `RigidBody`, `SoftBody`, `Link`, `Pin`, `Area`, `Bend`, `Joint`, `Attachment`) over plain arrays, so a
-step allocates nothing (`AllocationTest` checks that with the GC's statistics); the old `Int`-slot
-functions stay `internal` for the solver and its tests; `SolidGrid` is the level, `Events` what the
+step allocates nothing (`AllocationTest` checks that with the GC's statistics); a handle is a `Long` of
+slot, the slot's generation and the world's number (the internal `HandleBits`, `Generations` and
+`WorldNumbers`), which every public store call checks through its store's internal `slotOf`, throwing
+for a removed handle or another world's; the old `Int`-slot functions stay `internal` for the solver
+and its tests; `SolidGrid` is the level, `Events` what the
 last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world (a linked
 entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
-`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body, world)` is moved only
-by that world, a link without one only by the app's own world, never a scene's, which throws on one when the
-app has no world), `SceneBuilder.addPhysics { }`
+`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body)` is moved only by the
+world whose number its handle carries, the app's or a scene's, and the deprecated `of(body, world)` drops
+the world), `SceneBuilder.addPhysics { }`
 giving a scene its own world, made by an `onPrepare` action (`SceneBuilder.onPrepare` runs before every `onEnter`)
 and kept on an entity the scene owns, stepped by a FIXED_UPDATE scene system where it was added, so a
 pushed scene freezes it, and tracked by the internal `SceneWorlds` resource; `app.physics` is the topmost

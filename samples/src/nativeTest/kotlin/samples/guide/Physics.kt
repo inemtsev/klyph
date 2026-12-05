@@ -67,7 +67,7 @@ class Physics {
                     add(Transform, Transform())
                     add(Interpolated, Interpolated)
                     add(Sprite, Sprite(app.assets.whitePixel, width = 40f, height = 40f))
-                    add(PhysicsBody, PhysicsBody.of(crate, world))
+                    add(PhysicsBody, PhysicsBody.of(crate))
                 }
             }
         }
@@ -94,7 +94,7 @@ class Physics {
                 add(Interpolated, Interpolated)
                 add(Sprite, Sprite(assets.whitePixel, width = 40f, height = 40f, color = Color(0.9f, 0.6f, 0.3f)))
                 // The entity's Transform follows the crate, its angle too, after every step.
-                add(PhysicsBody, PhysicsBody.of(crate, world))
+                add(PhysicsBody, PhysicsBody.of(crate))
             }
         }
         // end snippet
@@ -108,7 +108,7 @@ class Physics {
         commands.spawn {
             add(Transform, transform)
             add(Collider, collider)
-            add(PhysicsBody, PhysicsBody.of(crate, physics.world))
+            add(PhysicsBody, PhysicsBody.of(crate))
         }
         // end snippet
     }

@@ -64,26 +64,16 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
 
     /**
      * Steps this stay's world by [dt] unless it is paused, and moves the entities of [entities]
-     * linked to it. Links made without a world are left to the app's own world while
-     * [appHasWorld], and fail otherwise, as nothing would move them. The scene's fixed-step system,
-     * which runs only while the scene is on top.
+     * linked to its bodies. The scene's fixed-step system, which runs only while the scene is on top.
      */
-    fun step(entities: World, dt: Duration, appHasWorld: Boolean) {
+    fun step(entities: World, dt: Duration) {
         val stay = stay ?: return
         val physics = entities.getOrNull(stay.holder, ScenePhysics) ?: return
-        physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         if (!physics.isPaused) physics.step(entities, dt)
     }
 
     override fun toString(): String = "SceneWorld(stay=$stay)"
 }
-
-/**
- * What a scene's world does with links made without a world: leaves them to the app's own world
- * while [appHasWorld], and fails otherwise.
- */
-internal fun unboundLinksOfScene(appHasWorld: Boolean): UnboundLinks =
-    if (appHasWorld) UnboundLinks.SKIP else UnboundLinks.REJECT
 
 /**
  * The worlds of the scenes that called `SceneBuilder.addPhysics`, kept as a resource of the app
@@ -100,14 +90,11 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
 
     /**
      * Makes a new [Physics] for [world] as its scene, on top of the stack, enters, and keeps it on an
-     * entity the scene owns. The scene's world is then the topmost. Links made without a world are
-     * left to the app's own world while [appHasWorld], and fail otherwise, from the start, so a
-     * [Physics.follow] or [Physics.step] made by hand before the first fixed step treats them as the
-     * scene's step will.
+     * entity the scene owns. The scene's world is then the topmost.
      *
      * @throws IllegalStateException if the stack is empty or if the scene already has a world.
      */
-    fun enter(world: SceneWorld, appHasWorld: Boolean) {
+    fun enter(world: SceneWorld) {
         val scene = checkNotNull(scenes.top) { "A scene's world is made only while the scene enters the stack." }
         entered.remove(world)
         dropLeft()
@@ -115,7 +102,6 @@ internal class SceneWorlds(private val scenes: SceneOrder, private val entities:
             "Scene ${scene.name} calls addPhysics twice; a scene has one world."
         }
         val physics = Physics(world.create())
-        physics.unboundLinks = unboundLinksOfScene(appHasWorld)
         val holder = entities.create()
         entities.add(holder, ScenePhysics, physics)
         world.stay = SceneStay(scene, holder)

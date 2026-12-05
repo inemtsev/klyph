@@ -63,7 +63,10 @@ that has one, or else the app's.
 **A world per scene** 🎬: the same three lines go in a scene's builder, with `addPhysics { PhysicsWorld() }`
 in the middle. The step is one of the scene's systems, so a pushed pause menu freezes it and a pop
 goes on from the same step, with no `isPaused` to toggle. The world is made before any `onEnter`
-runs, so the level is built in the new world wherever `onEnter` sits in the builder.
+runs, so the level is built in the new world wherever `onEnter` sits in the builder. Its bodies are
+linked with the same `PhysicsBody.of(body)`: a handle carries the number of its world, so each world
+moves only the entities linked to its own bodies, and the app's world and a scene's can run side by
+side.
 
 **The sandbox runs on it** 🎮: each scene's `beforeStep` is the system before, `afterStep` the one
 after. Pause and slow motion set `physics.isPaused`. When it records a GIF, it pauses `Physics` and
@@ -84,9 +87,9 @@ steps the scene once a frame, so every recording comes out the same.
 
 - 💥 **The order you add systems in matters.** A system added after `addPhysics` that pushes a body
   pushes it for the next step, a step late.
-- 💥 **Swapping the world doesn't relink entities.** An entity linked to box 3 with `PhysicsBody.of(box)`
-  follows box 3 of the new world, whatever that is. Link it with `PhysicsBody.of(box, world)` and it
-  stays put.
+- 💥 **Swapping the world doesn't relink entities.** A handle knows its world, so an entity linked to
+  a box of the old world stays where it was, even when the new world has a box in the same slot.
+  Link it to a body of the new world, or destroy it.
 - 💥 **A removed body leaves its entity where it was.** Destroy the entity too.
 - 💥 **The link only goes one way.** Moving the `Transform` doesn't move the body: move the body, and
   the entity follows.

@@ -10,12 +10,12 @@ All notable changes to klyph are recorded here. The format follows
 
 - `SceneBuilder.addPhysics`: a physics world per scene, new each time it enters, frozen under a
   pushed scene, and what `app.physics` returns while the scene is the topmost with one.
-- `PhysicsBody.of(body, world)`: a link that only that world moves.
 - `SceneBuilder.onPrepare`: an action that runs as a scene enters, before all of its `onEnter` actions.
 - `Scancode.SLASH`, `COMMA`, `PERIOD` and the other punctuation keys.
 - `CollisionLayers.minus`: `CollisionLayers.ALL - WALLS` for every layer but one.
 - Physics handles know their world and when their thing was removed: `isAlive` is `false` for a
   removed body's handle, even once a new body has its slot.
+- `PhysicsBody.of(body)` links to a body of any world, the app's or a scene's, and only that world moves the entity.
 
 ### Changed
 
@@ -23,6 +23,10 @@ All notable changes to klyph are recorded here. The format follows
 - Physics store calls throw `IllegalArgumentException` for a removed handle or one of another world;
   they used to act on whatever had taken the slot, and removing twice did nothing.
 - `Touch` is a class whose objects each `Touches` list reuses every step: keep its sides, not the touch.
+
+### Deprecated
+
+- `PhysicsBody.of(body, world)`: the world is not needed, as `PhysicsBody.of(body)` finds it from the handle.
 
 ## [1.4.0] - 2026-11-29
 

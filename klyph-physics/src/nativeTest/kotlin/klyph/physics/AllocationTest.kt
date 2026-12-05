@@ -68,19 +68,19 @@ class AllocationTest {
         val entities = World()
         val worlds = SceneWorlds(order, entities)
         val sceneWorld = SceneWorld { PhysicsWorld() }
-        worlds.enter(sceneWorld, appHasWorld = true)
+        worlds.enter(sceneWorld)
         val scene = checkNotNull(worlds.topOrNull())
         val app = Physics(PhysicsWorld())
         val resources = Resources()
         resources.insert(worlds)
         resources.insert(app)
-        // Crates in both worlds, linked to entities: bound in the scene's, plain in the app's.
+        // Crates in both worlds, linked to entities the same way.
         repeat(100) {
             val x = 20f * (it % 10)
             val y = 20f * (it / 10)
             val inScene = entities.create()
             entities.add(inScene, Transform, Transform(x, y))
-            entities.add(inScene, PhysicsBody, PhysicsBody.of(scene.world.rigidBody(Shape.box(10f, 10f), x, y), scene.world))
+            entities.add(inScene, PhysicsBody, PhysicsBody.of(scene.world.rigidBody(Shape.box(10f, 10f), x, y)))
             val inApp = entities.create()
             entities.add(inApp, Transform, Transform(x, y))
             entities.add(inApp, PhysicsBody, PhysicsBody.of(app.world.rigidBody(Shape.box(10f, 10f), x, y)))
@@ -90,7 +90,7 @@ class AllocationTest {
         val objects = measure {
             repeat(300) {
                 if (physicsOf(level, resources) === scene) found++
-                sceneWorld.step(entities, dt, appHasWorld = true)
+                sceneWorld.step(entities, dt)
                 app.step(entities, dt)
             }
         }
