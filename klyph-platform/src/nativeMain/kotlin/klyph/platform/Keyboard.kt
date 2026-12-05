@@ -63,13 +63,17 @@ import sdl3.SDL_SCANCODE_7
 import sdl3.SDL_SCANCODE_8
 import sdl3.SDL_SCANCODE_9
 import sdl3.SDL_SCANCODE_A
+import sdl3.SDL_SCANCODE_APOSTROPHE
 import sdl3.SDL_SCANCODE_B
+import sdl3.SDL_SCANCODE_BACKSLASH
 import sdl3.SDL_SCANCODE_BACKSPACE
 import sdl3.SDL_SCANCODE_C
+import sdl3.SDL_SCANCODE_COMMA
 import sdl3.SDL_SCANCODE_COUNT
 import sdl3.SDL_SCANCODE_D
 import sdl3.SDL_SCANCODE_DOWN
 import sdl3.SDL_SCANCODE_E
+import sdl3.SDL_SCANCODE_EQUALS
 import sdl3.SDL_SCANCODE_ESCAPE
 import sdl3.SDL_SCANCODE_F
 import sdl3.SDL_SCANCODE_F1
@@ -85,6 +89,7 @@ import sdl3.SDL_SCANCODE_F10
 import sdl3.SDL_SCANCODE_F11
 import sdl3.SDL_SCANCODE_F12
 import sdl3.SDL_SCANCODE_G
+import sdl3.SDL_SCANCODE_GRAVE
 import sdl3.SDL_SCANCODE_H
 import sdl3.SDL_SCANCODE_I
 import sdl3.SDL_SCANCODE_J
@@ -93,19 +98,25 @@ import sdl3.SDL_SCANCODE_L
 import sdl3.SDL_SCANCODE_LALT
 import sdl3.SDL_SCANCODE_LCTRL
 import sdl3.SDL_SCANCODE_LEFT
+import sdl3.SDL_SCANCODE_LEFTBRACKET
 import sdl3.SDL_SCANCODE_LSHIFT
 import sdl3.SDL_SCANCODE_M
+import sdl3.SDL_SCANCODE_MINUS
 import sdl3.SDL_SCANCODE_N
 import sdl3.SDL_SCANCODE_O
 import sdl3.SDL_SCANCODE_P
+import sdl3.SDL_SCANCODE_PERIOD
 import sdl3.SDL_SCANCODE_Q
 import sdl3.SDL_SCANCODE_R
 import sdl3.SDL_SCANCODE_RALT
 import sdl3.SDL_SCANCODE_RCTRL
 import sdl3.SDL_SCANCODE_RETURN
 import sdl3.SDL_SCANCODE_RIGHT
+import sdl3.SDL_SCANCODE_RIGHTBRACKET
 import sdl3.SDL_SCANCODE_RSHIFT
 import sdl3.SDL_SCANCODE_S
+import sdl3.SDL_SCANCODE_SEMICOLON
+import sdl3.SDL_SCANCODE_SLASH
 import sdl3.SDL_SCANCODE_SPACE
 import sdl3.SDL_SCANCODE_T
 import sdl3.SDL_SCANCODE_TAB
@@ -343,6 +354,29 @@ public value class Scancode(public val code: UInt) {
         public val DIGIT_8: Scancode = Scancode(SDL_SCANCODE_8)
         /** The key where 9 sits on the main row of a US layout. */
         public val DIGIT_9: Scancode = Scancode(SDL_SCANCODE_9)
+
+        /** The minus (hyphen) key, right of 0 on a US layout. Like every scancode, it names a position, not a label. */
+        public val MINUS: Scancode = Scancode(SDL_SCANCODE_MINUS)
+        /** The equals key, right of the minus key on a US layout. Like every scancode, it names a position, not a label. */
+        public val EQUALS: Scancode = Scancode(SDL_SCANCODE_EQUALS)
+        /** The left bracket key, right of P on a US layout. Like every scancode, it names a position, not a label. */
+        public val LEFT_BRACKET: Scancode = Scancode(SDL_SCANCODE_LEFTBRACKET)
+        /** The right bracket key, right of the left bracket on a US layout. Like every scancode, it names a position, not a label. */
+        public val RIGHT_BRACKET: Scancode = Scancode(SDL_SCANCODE_RIGHTBRACKET)
+        /** The backslash key, right of the right bracket on a US layout. Like every scancode, it names a position, not a label. */
+        public val BACKSLASH: Scancode = Scancode(SDL_SCANCODE_BACKSLASH)
+        /** The semicolon key, right of L on a US layout. Like every scancode, it names a position, not a label. */
+        public val SEMICOLON: Scancode = Scancode(SDL_SCANCODE_SEMICOLON)
+        /** The apostrophe (quote) key, right of the semicolon on a US layout. Like every scancode, it names a position, not a label. */
+        public val APOSTROPHE: Scancode = Scancode(SDL_SCANCODE_APOSTROPHE)
+        /** The grave (backtick) key, top left of a US layout. Like every scancode, it names a position, not a label. */
+        public val GRAVE: Scancode = Scancode(SDL_SCANCODE_GRAVE)
+        /** The comma key, right of M on a US layout. Like every scancode, it names a position, not a label. */
+        public val COMMA: Scancode = Scancode(SDL_SCANCODE_COMMA)
+        /** The period key, right of the comma on a US layout. Like every scancode, it names a position, not a label. */
+        public val PERIOD: Scancode = Scancode(SDL_SCANCODE_PERIOD)
+        /** The slash key, right of the period on a US layout. Like every scancode, it names a position, not a label. */
+        public val SLASH: Scancode = Scancode(SDL_SCANCODE_SLASH)
 
         /** The F1 function key. */
         public val F1: Scancode = Scancode(SDL_SCANCODE_F1)

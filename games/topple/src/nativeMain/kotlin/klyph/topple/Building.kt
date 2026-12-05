@@ -43,7 +43,7 @@ fun buildRound(app: App, game: Game, level: Level): Round {
     val commands = app.commands
     for (wall in level.walls) commands.spawnWall(game.art, wall)
     for (banner in level.banners) commands.spawnProp(game.art.banner, banner.x, banner.bottom + 1f, Tuning.LAYER_BANNERS)
-    val bodies = level.pieces.map { piece -> commands.spawnPiece(game.art, world, piece).also { round.pieceKinds[it] = piece.kind } }
+    val bodies = level.pieces.map { piece -> commands.spawnPiece(game.art, world, piece) }
     for (spot in level.bolts) commands.spawnBolt(game.art, world, bodies[spot.first], bodies[spot.second], spot)
     for (spot in level.goblins) commands.spawnGoblin(game.art, world, spot)
     return round
@@ -96,7 +96,7 @@ private fun Commands.spawnPiece(art: Art, world: PhysicsWorld, piece: Piece): Ri
         add(Sprite, Sprite(art.pieceOf(kind), kind.width, kind.height, layer = Tuning.LAYER_BLOCKS))
         // After every physics step the entity's Transform is put where the body is, turned with it,
         // and Interpolated draws it between the last two steps, so it moves smoothly at any frame rate.
-        add(PhysicsBody, PhysicsBody.of(body, world))
+        add(PhysicsBody, PhysicsBody.of(body))
         add(Interpolated, Interpolated)
         add(Block, Block(kind, body))
     }
@@ -147,7 +147,7 @@ private fun Commands.spawnGoblin(art: Art, world: PhysicsWorld, spot: GoblinSpot
         add(Transform, transform)
         add(Collider, collider)
         add(Sprite, Sprite(art.goblin, Tuning.GOBLIN_WIDTH, Tuning.GOBLIN_HEIGHT, layer = Tuning.LAYER_GOBLINS))
-        add(PhysicsBody, PhysicsBody.of(body, world))
+        add(PhysicsBody, PhysicsBody.of(body))
         add(Interpolated, Interpolated)
         add(Goblin, Goblin(body, transform.y))
     }
@@ -170,7 +170,7 @@ fun Commands.spawnShot(art: Art, world: PhysicsWorld, angle: Float, speed: Float
         add(Transform, transform)
         add(Collider, collider)
         add(Sprite, Sprite(art.shot, Tuning.SHOT_SIZE, Tuning.SHOT_SIZE, layer = Tuning.LAYER_SHOT))
-        add(PhysicsBody, PhysicsBody.of(body, world))
+        add(PhysicsBody, PhysicsBody.of(body))
         add(Interpolated, Interpolated)
         add(Shot, Shot(body))
     }

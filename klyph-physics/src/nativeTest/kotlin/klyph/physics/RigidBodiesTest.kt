@@ -5,6 +5,7 @@ import kotlin.math.cos
 import kotlin.math.sin
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -137,14 +138,17 @@ class RigidBodiesTest {
     }
 
     @Test
-    fun aRemovedBodysHandleIsReused() {
+    fun aRemovedBodysSlotIsReusedUnderANewHandle() {
         val bodies = PhysicsWorld().rigidBodies
         val a = bodies.add(0f, 0f)
         val b = bodies.add(1f, 1f)
         bodies.remove(a)
         assertFalse(bodies.isAlive(a))
         assertEquals(1, bodies.size)
-        assertEquals(a, bodies.add(2f, 2f))
+        val c = bodies.add(2f, 2f)
+        assertEquals(a.index, c.index)
+        assertNotEquals(a, c)
+        assertFalse(bodies.isAlive(a))
         assertTrue(bodies.isAlive(b))
     }
 
@@ -191,7 +195,8 @@ class RigidBodiesTest {
         assertTrue(world.joints.isAlive(other))
         // The next body takes wheel's slot, is not pulled to the old anchor, and collides with the crate.
         val newcomer = world.rigidBody(Shape.circle(15f), 110f, 100f)
-        assertEquals(wheel, newcomer)
+        assertEquals(wheel.index, newcomer.index)
+        assertNotEquals(wheel, newcomer, "a new handle for the slot")
         repeat(30) { world.step(dt) }
         val dx = bodies.xOf(newcomer) - bodies.xOf(crate)
         val dy = bodies.yOf(newcomer) - bodies.yOf(crate)
@@ -212,7 +217,8 @@ class RigidBodiesTest {
         assertFalse(world.attachments.isAlive(tie))
         assertTrue(world.attachments.isAlive(kept))
         val newcomer = world.rigidBody(Shape.box(20f, 20f), 200f, 100f)
-        assertEquals(crate, newcomer)
+        assertEquals(crate.index, newcomer.index)
+        assertNotEquals(crate, newcomer, "a new handle for the slot")
         repeat(10) { world.step(dt) }
         assertEquals(200f, bodies.xOf(newcomer), 0.01f, "new body is not pulled to the old attachment")
     }
@@ -255,7 +261,8 @@ class RigidBodiesTest {
 
         bodies.remove(b)
         val c = world.rigidBody(Shape.box(20f, 20f), 203f, 180f, material = sticky)
-        assertEquals(b, c, "c reuses b's slot")
+        assertEquals(b.index, c.index, "c reuses b's slot")
+        assertNotEquals(b, c, "a new handle for the slot")
         world.step(dt)
 
         assertEquals(203f, bodies.xOf(c), 0.05f, "newcomer should not be pulled back to the removed body's friction anchor")

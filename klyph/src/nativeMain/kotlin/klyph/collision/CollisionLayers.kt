@@ -28,6 +28,14 @@ public value class CollisionLayers(
     public operator fun plus(other: CollisionLayers): CollisionLayers = CollisionLayers(bits or other.bits)
 
     /**
+     * Returns the set of layers that are in this set but not in [other], such as
+     * `CollisionLayers.ALL - walls` for every layer but one.
+     *
+     * @sample samples.collision.CollisionLayerSets.collisionLayers
+     */
+    public operator fun minus(other: CollisionLayers): CollisionLayers = CollisionLayers(bits and other.bits.inv())
+
+    /**
      * Returns `true` if this set and [other] have at least one layer in common. With a single
      * layer as [other], that is whether the layer is in this set.
      *

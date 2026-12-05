@@ -565,7 +565,7 @@ class Match(val game: Game, val table: Table) {
         val entity = app.commands.spawn {
             add(Transform, Transform(Playfield.PLUNGER_X, Playfield.SERVE_Y))
             add(Sprite, Sprite(game.art.ball, width = 2f * radius + 1f, height = 2f * radius + 1f, layer = Tuning.LAYER_BALL))
-            add(PhysicsBody, PhysicsBody.of(body, world))
+            add(PhysicsBody, PhysicsBody.of(body))
             add(Interpolated, Interpolated)
         }
         balls += Ball(body, entity)

@@ -7,14 +7,16 @@ import kotlin.math.sqrt
  * pulls its particle and the point of its body together, the XPBD way, as softly as its compliance
  * says, so the particle is dragged along by the body and the body is tugged by the particle, moving
  * and turning it. 0 is a firm hold. Each is an [Attachment] handle; a removed one's slot is reused,
- * and removing its particle or body removes the attachment.
+ * and removing its particle or body removes the attachment. Every call here that takes an
+ * [Attachment], a [Particle] or a [RigidBody] throws [IllegalArgumentException] when what it names
+ * has been removed or belongs to another world. [isAlive] says which.
  *
  * [toString] gives how many there are, for example `Attachments(size=2)`.
  *
  * @sample samples.physics.AttachmentSamples.attach
  */
 public class Attachments internal constructor(private val particles: Particles, private val bodies: RigidBodies) {
-    private val slots = Slots()
+    internal val slots = Slots(bodies.generations.world)
 
     init {
         particles.register(
@@ -54,23 +56,24 @@ public class Attachments internal constructor(private val particles: Particles, 
 
     /** Calls [action] with every attachment, in slot order. [action] may remove the one it is given. */
     public inline fun forEach(action: (Attachment) -> Unit) {
-        for (a in 0 until end) if (isAliveAt(a)) action(Attachment(a))
+        for (a in 0 until end) if (isAliveAt(a)) action(handle(a))
     }
 
     /**
      * Holds [particle] to [body] at the point where the particle is now, as softly as [compliance], and
      * returns the attachment's handle.
      *
-     * @throws IllegalArgumentException if [particle] or [body] is gone, or [compliance] is negative.
+     * @throws IllegalArgumentException if [particle] or [body] was removed or belongs to another world, or
+     * [compliance] is negative.
      *
      * @sample samples.physics.AttachmentSamples.attach
      */
     public fun attach(particle: Particle, body: RigidBody, compliance: Float = 0f): Attachment =
-        Attachment(attach(particle.index, body.index, compliance))
+        handle(attach(particles.slotOf(particle), bodies.slotOf(body), compliance))
 
     internal fun attach(p: Int, b: Int, compliance: Float = 0f): Int {
-        require(particles.isAliveAt(p)) { "Particle ${Particle(p)} is not in the world." }
-        require(bodies.isAlive(b)) { "Body ${RigidBody(b)} is not in the world." }
+        require(particles.isAliveAt(p)) { "Particle ${particles.handle(p)} is not in the world." }
+        require(bodies.isAlive(b)) { "Body ${bodies.handle(b)} is not in the world." }
         require(compliance >= 0f) { "Compliance $compliance is negative." }
         bodies.wake(b)
         val a = slots.take()
@@ -96,9 +99,13 @@ public class Attachments internal constructor(private val particles: Particles, 
         return a
     }
 
-    /** Lets go: [attachment] no longer holds its particle. Removing one that is gone does nothing. */
+    /**
+     * Lets go: [attachment] no longer holds its particle.
+     *
+     * @throws IllegalArgumentException if [attachment] was already removed or belongs to another world.
+     */
     public fun remove(attachment: Attachment) {
-        slots.remove(attachment.index)
+        slots.remove(slotOf(attachment))
     }
 
     internal fun remove(a: Int) {
@@ -109,31 +116,50 @@ public class Attachments internal constructor(private val particles: Particles, 
         slots.clear()
     }
 
-    /** Returns `true` if [attachment] is still there. */
-    public fun isAlive(attachment: Attachment): Boolean = slots.isAlive(attachment.index)
+    /**
+     * Returns `true` if [attachment] is still there: made in this world and not removed. A handle kept
+     * after it went returns `false`, even once a new attachment has the slot.
+     */
+    public fun isAlive(attachment: Attachment): Boolean = slots.isCurrent(attachment.bits)
 
     internal fun isAlive(a: Int): Boolean = slots.isAlive(a)
 
     @PublishedApi
     internal fun isAliveAt(a: Int): Boolean = slots.isAlive(a)
 
-    /** Returns the particle [attachment] holds. */
-    public fun particleOf(attachment: Attachment): Particle = Particle(particle[attachment.index])
+    /**
+     * Returns the particle [attachment] holds.
+     *
+     * @throws IllegalArgumentException if [attachment] was removed or belongs to another world.
+     */
+    public fun particleOf(attachment: Attachment): Particle = particles.handle(particle[slotOf(attachment)])
 
     internal fun particle(a: Int): Int = particle[a]
 
-    /** Returns the rigid body [attachment] ties its particle to. */
-    public fun bodyOf(attachment: Attachment): RigidBody = RigidBody(body[attachment.index])
+    /**
+     * Returns the rigid body [attachment] ties its particle to.
+     *
+     * @throws IllegalArgumentException if [attachment] was removed or belongs to another world.
+     */
+    public fun bodyOf(attachment: Attachment): RigidBody = bodies.handle(body[slotOf(attachment)])
 
     internal fun body(a: Int): Int = body[a]
 
-    /** Returns where [attachment] holds its particle, the point on its body, in the world now, across. */
-    public fun pointXOf(attachment: Attachment): Float = pointX(attachment.index)
+    /**
+     * Returns where [attachment] holds its particle, the point on its body, in the world now, across.
+     *
+     * @throws IllegalArgumentException if [attachment] was removed or belongs to another world.
+     */
+    public fun pointXOf(attachment: Attachment): Float = pointX(slotOf(attachment))
 
     internal fun pointX(a: Int): Float = bodies.worldX(body[a], localX[a], localY[a])
 
-    /** Returns where [attachment] holds its particle in the world now, down. */
-    public fun pointYOf(attachment: Attachment): Float = pointY(attachment.index)
+    /**
+     * Returns where [attachment] holds its particle in the world now, down.
+     *
+     * @throws IllegalArgumentException if [attachment] was removed or belongs to another world.
+     */
+    public fun pointYOf(attachment: Attachment): Float = pointY(slotOf(attachment))
 
     override fun toString(): String = "Attachments(size=$size)"
 
@@ -173,3 +199,20 @@ public class Attachments internal constructor(private val particles: Particles, 
         bodies.shove(b, -change * nx, -change * ny, rx, ry)
     }
 }
+
+/** Returns the handle of the attachment in slot [a] now. */
+@PublishedApi
+internal fun Attachments.handle(a: Int): Attachment = Attachment(slots.bits(a))
+
+/**
+ * Returns [attachment]'s slot, after checking that it is an attachment of this world that has not
+ * been removed: the check every public call that takes an attachment makes.
+ *
+ * @throws IllegalArgumentException if [attachment] was removed or belongs to another world.
+ */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun Attachments.slotOf(attachment: Attachment): Int {
+    require(slots.isCurrent(attachment.bits)) { slots.problem(attachment, attachment.bits) }
+    return attachment.index
+}
+

@@ -13,7 +13,7 @@ import kotlin.math.sqrt
  * screen in one frame drags a body along quickly, but never yanks one particle out of it.
  *
  * [toString] gives what it holds and where the hand is, for example
- * `Grab(particle=Particle(4), target=(120.0, 80.0))`.
+ * `Grab(particle=Particle(slot=4, generation=0), target=(120.0, 80.0))`.
  *
  * @sample samples.physics.WorldSamples.grab
  */
@@ -54,10 +54,10 @@ public class Grab internal constructor(private val world: PhysicsWorld) {
     }
 
     /** The particle held, or `null` when the hand holds no particle. */
-    public val particleOrNull: Particle? get() = if (particle >= 0) Particle(particle) else null
+    public val particleOrNull: Particle? get() = if (particle >= 0) world.particles.handle(particle) else null
 
     /** The rigid body held, or `null` when the hand holds no body. */
-    public val bodyOrNull: RigidBody? get() = if (body >= 0) RigidBody(body) else null
+    public val bodyOrNull: RigidBody? get() = if (body >= 0) world.rigidBodies.handle(body) else null
 
     // Where on [body] it's held, from its centre of mass in its own frame, and how soft the hold is.
     private var localX = 0f

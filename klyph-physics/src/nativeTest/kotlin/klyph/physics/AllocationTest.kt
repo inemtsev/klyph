@@ -8,6 +8,7 @@ import klyph.scene.buildScene
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -68,33 +69,51 @@ class AllocationTest {
         val entities = World()
         val worlds = SceneWorlds(order, entities)
         val sceneWorld = SceneWorld { PhysicsWorld() }
-        worlds.enter(sceneWorld, appHasWorld = true)
+        worlds.enter(sceneWorld)
         val scene = checkNotNull(worlds.topOrNull())
         val app = Physics(PhysicsWorld())
         val resources = Resources()
         resources.insert(worlds)
         resources.insert(app)
-        // Crates in both worlds, linked to entities: bound in the scene's, plain in the app's.
+        // Crates in both worlds, linked to entities the same way.
+        val sceneCrates = ArrayList<RigidBody>()
+        val appCrates = ArrayList<RigidBody>()
         repeat(100) {
             val x = 20f * (it % 10)
             val y = 20f * (it / 10)
             val inScene = entities.create()
             entities.add(inScene, Transform, Transform(x, y))
-            entities.add(inScene, PhysicsBody, PhysicsBody.of(scene.world.rigidBody(Shape.box(10f, 10f), x, y), scene.world))
+            val sceneCrate = scene.world.rigidBody(Shape.box(10f, 10f), x, y)
+            sceneCrates += sceneCrate
+            entities.add(inScene, PhysicsBody, PhysicsBody.of(sceneCrate))
             val inApp = entities.create()
             entities.add(inApp, Transform, Transform(x, y))
-            entities.add(inApp, PhysicsBody, PhysicsBody.of(app.world.rigidBody(Shape.box(10f, 10f), x, y)))
+            val appCrate = app.world.rigidBody(Shape.box(10f, 10f), x, y)
+            appCrates += appCrate
+            entities.add(inApp, PhysicsBody, PhysicsBody.of(appCrate))
         }
         val dt = (1.0 / 60).seconds
         var found = 0
+        var linked = 0
         val objects = measure {
             repeat(300) {
                 if (physicsOf(level, resources) === scene) found++
-                sceneWorld.step(entities, dt, appHasWorld = true)
+                sceneWorld.step(entities, dt)
                 app.step(entities, dt)
+                for (i in 0 until sceneCrates.size) {
+                    if (scene.entityOrNull(sceneCrates[i]) != null) linked++
+                    if (app.entityOrNull(appCrates[i]) != null) linked++
+                    if (app.entityOrNull(sceneCrates[i]) != null) linked--
+                }
             }
         }
         assertTrue(found > 0)
+        assertTrue(linked > 0)
+        // Every crate found its entity, and none in the other world.
+        assertEquals(200, sceneCrates.indices.sumOf { i ->
+            listOf(scene.entityOrNull(sceneCrates[i]), app.entityOrNull(appCrates[i]), app.entityOrNull(sceneCrates[i]))
+                .let { (a, b, c) -> (if (a != null) 1 else 0) + (if (b != null) 1 else 0) - (if (c != null) 1 else 0) }
+        })
         assertTrue(objects < 20, "300 steps of the bridge allocated $objects objects")
     }
 
@@ -170,6 +189,39 @@ class AllocationTest {
         world.joints.distance(arm, knot, 510f, 100f, 100f, 330f)
         val objects = measure { repeat(200) { world.step(1f / 60f) } }
         assertTrue(objects < 20, "200 steps allocated $objects objects")
+    }
+
+    @Test
+    fun readingTouchesAndTheStoresAllocatesNothing() {
+        val world = PhysicsWorld()
+        world.solids = SolidGrid(40, 30, 16f).apply { for (c in 0 until columns) fill(c, 29) }
+        val bodies = world.rigidBodies
+        // crates that bounce, so touches begin and end all the time
+        repeat(30) {
+            world.rigidBody(Shape.box(12f, 12f), 40f + it * 18f, 300f + (it % 5) * 20f, material = Material(restitution = 0.9f))
+        }
+        val drop = world.particles.add(300f, 100f)
+        var read = 0f
+        var seen = 0
+        val lists = arrayOf(world.events.contactsBegun, world.events.contactsEnded)
+        val objects = measure {
+            repeat(200) {
+                world.step(1f / 60f)
+                for (touches in lists) {
+                    for (i in 0 until touches.size) {
+                        val touch = touches[i]
+                        if (touch.a.kind != TouchKind.RIGID_BODY) continue
+                        val body = touch.a.toRigidBody()
+                        if (bodies.isAlive(body)) read += bodies.xOf(body) + bodies.velocityYOf(body) + bodies.angleOf(body)
+                        if (touches.has(touch.a, touch.b) && touch.involves(TouchSide.SOLIDS)) seen++
+                    }
+                }
+                read += world.particles.yOf(drop) + world.velocityYOf(drop)
+            }
+        }
+        assertTrue(seen > 0, "crates touched the floor")
+        assertTrue(read.isFinite())
+        assertTrue(objects < 20, "200 steps of reading touches and the stores allocated $objects objects")
     }
 
     @Test

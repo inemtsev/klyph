@@ -3,6 +3,7 @@ package klyph.physics
 import klyph.math.Vec2
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration
@@ -58,7 +59,8 @@ class PhysicsWorldTest {
         world.particles.remove(gone)
         repeat(10) { world.step(dt) }
         assertEquals(5f, world.particles.yOf(pinned))
-        assertEquals(7f, world.particles.yOf(gone))
+        assertFalse(world.particles.isAlive(gone))
+        assertEquals(7f, world.particles.y(gone.index), "its slot was left where it was")
     }
 
     @Test
@@ -71,11 +73,11 @@ class PhysicsWorldTest {
                     val p = world.particles.add(random.nextFloat() * 100f, random.nextFloat() * 100f, mass = 0.5f + random.nextFloat())
                     world.setVelocity(p, random.nextFloat() * 400f - 200f, -random.nextFloat() * 300f)
                 }
-                if (step % 7 == 0 && world.particles.size > 0) world.particles.remove(Particle(random.nextInt(world.particles.end)))
+                if (step % 7 == 0 && world.particles.size > 0) world.particles.removeAt(random.nextInt(world.particles.end))
                 world.step(dt)
             }
             val ps = world.particles
-            return FloatArray(ps.end * 2) { i -> if (i % 2 == 0) ps.xOf(Particle(i / 2)) else ps.yOf(Particle(i / 2)) }
+            return FloatArray(ps.end * 2) { i -> if (i % 2 == 0) ps.x(i / 2) else ps.y(i / 2) }
         }
         val a = run()
         val b = run()
@@ -107,8 +109,9 @@ class PhysicsWorldTest {
         }
         assertTrue(inSeconds.particles.size > 0)
         inSeconds.particles.forEach { p ->
-            assertEquals(inSeconds.particles.xOf(p).toRawBits(), asDuration.particles.xOf(p).toRawBits(), "x of $p")
-            assertEquals(inSeconds.particles.yOf(p).toRawBits(), asDuration.particles.yOf(p).toRawBits(), "y of $p")
+            // the same slot in the other world, whose handles are its own
+            assertEquals(inSeconds.particles.xOf(p).toRawBits(), asDuration.particles.x(p.index).toRawBits(), "x of $p")
+            assertEquals(inSeconds.particles.yOf(p).toRawBits(), asDuration.particles.y(p.index).toRawBits(), "y of $p")
         }
     }
 

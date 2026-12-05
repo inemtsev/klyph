@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -165,7 +166,8 @@ class GrabTest {
         bodies.remove(box)
         assertNull(world.hand.bodyOrNull)
         val reused = world.rigidBody(Shape.box(20f, 20f), 200f, 200f)
-        assertEquals(box, reused)
+        assertEquals(box.index, reused.index)
+        assertNotEquals(box, reused, "a new handle for the slot")
         world.moveGrab(400f, 400f)
         repeat(10) { world.step(dt) }
         assertEquals(200f, bodies.xOf(reused), 0.01f)

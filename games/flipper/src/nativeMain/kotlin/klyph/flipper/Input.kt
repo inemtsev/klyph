@@ -21,12 +21,6 @@ class Controls {
     override fun toString(): String = "Controls(left=$isLeftHeld, right=$isRightHeld, plunger=$isPlungerHeld)"
 }
 
-/**
- * The slash key. klyph's `Scancode` names letters, arrows and modifiers but not the punctuation
- * keys, so this one is made from SDL's number for it, 56.
- */
-private val SLASH = Scancode(56u)
-
 /** Returns `true` while Left Shift, Z or a gamepad's left shoulder is held. */
 fun isLeftFlipperHeld(input: Input): Boolean =
     input.keyboard.isDown(Scancode.LEFT_SHIFT) || input.keyboard.isDown(Scancode.Z) ||
@@ -34,7 +28,7 @@ fun isLeftFlipperHeld(input: Input): Boolean =
 
 /** Returns `true` while Right Shift, / or a gamepad's right shoulder is held. */
 fun isRightFlipperHeld(input: Input): Boolean =
-    input.keyboard.isDown(Scancode.RIGHT_SHIFT) || input.keyboard.isDown(SLASH) ||
+    input.keyboard.isDown(Scancode.RIGHT_SHIFT) || input.keyboard.isDown(Scancode.SLASH) ||
         input.gamepads.isDown(GamepadButton.RIGHT_SHOULDER)
 
 /** Returns `true` while Space, Down or a gamepad's south button is held. */

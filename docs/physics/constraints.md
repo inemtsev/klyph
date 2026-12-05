@@ -72,8 +72,9 @@ tests check all of them. ✅
 
 ## 💥 Gotchas
 
-- 💥 **A reused handle inherits nothing.** `particles.remove` lets go of every rule, attachment and
-  joint that held the particle, so the next one to get its handle starts free.
+- 💥 **A reused slot inherits nothing.** `particles.remove` lets go of every rule, attachment and
+  joint that held the particle, so the next one to take its slot starts free. Its handle is new,
+  too: the old one stays dead, and the stores refuse it.
 - 💥 **Two static ends = nothing happens.** A rule between two particles that can't move is skipped.
 - 💥 **A ring needs a direction, but either one works.** The area store remembers which way the ring
   runs when you add it.

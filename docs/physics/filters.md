@@ -31,7 +31,7 @@ val e = world.events
 for (i in 0 until e.sensorsEntered.size) e.sensorsEntered[i].a   // the sensor
 for (i in 0 until e.contactsBegun.size) {
     val touch = e.contactsBegun[i]
-    touch.a.kind; touch.a.toRigidBody()        // TouchKind.RIGID_BODY, a handle
+    touch.a.kind; touch.a.toRigidBody()        // TouchKind.RIGID_BODY, the body's handle
     touch.b.kind; touch.b == TouchSide.SOLIDS  // or SOFT_BODY, PARTICLE, SOLIDS
 }
 e.contactsBegun.has(TouchSide.of(ball), TouchSide.SOLIDS)   // did the ball land?
@@ -59,14 +59,19 @@ sensor by falling asleep in it.
 substeps and contact points it had: rigid bodies, soft bodies and the level, in any pair. At the end
 of the step it's compared with last step's set. What's new has **begun**, what's gone has **ended**,
 so each comes once. A pair touches if it pushed, or is within a quarter of a unit. Without that
-slop, two boxes standing side by side would touch and stop touching every few steps.
+slop, two boxes standing side by side would touch and stop touching every few steps. The sets hold
+slots, two bits of kind and 29 of slot a side, so a pair is one `Long`; the handles, with their
+generations and world numbers, are put on only when the step lists its touches. Each list keeps
+its `Touch` objects and fills them in again every step, so reading touches allocates nothing:
+keep a touch's sides, which are values, and not the touch.
 
 **Sleeping touches.** A sleeping body isn't looked at, so its contacts aren't found. A pair where
 everything is asleep or static is carried over from the step before, so a stack falling asleep ends
-nothing. A body that's removed ends its touches in the next step.
+nothing. A body that's removed ends its touches in the next step, under its own handle, written
+down as it was removed; a body that takes its slot before then begins its own.
 
 **Joints.** A weld that pulls harder than its `breakForce` breaks, is removed, and goes in
-`brokenJointCount` and `brokenJointAt`.
+`brokenJointCount` and `brokenJointAt`, as the handle the game made it with.
 
 </details>
 

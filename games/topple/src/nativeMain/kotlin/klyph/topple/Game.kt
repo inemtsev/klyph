@@ -5,7 +5,6 @@ import klyph.app.Assets
 import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.entity.Entity
-import klyph.physics.RigidBody
 import klyph.platform.SamplerAddress
 import klyph.platform.SamplerFilter
 import klyph.render.TextureRegion
@@ -242,9 +241,6 @@ class Round(val game: Game, val level: Level) {
 
     /** The stone in the air, or `null` while none is. */
     var shot: Entity? = null
-
-    /** What each piece's body is made of, so a hit can sound like stone or wood. */
-    val pieceKinds = HashMap<RigidBody, PieceKind>()
 
     /** The hardest a bolt pulled while the level settled at its start, and since the last throw began. */
     var restingBoltForce = 0f

@@ -2,6 +2,7 @@ package klyph.physics
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -42,7 +43,8 @@ class EventsTest {
         events.recordFloor(a.index, tag = 1)
         particles.remove(a)
         val c = particles.add(0f, 0f)
-        assertEquals(a, c)
+        assertEquals(a.index, c.index)
+        assertNotEquals(a, c, "a new handle for the slot")
         assertFalse(events.isOnFloor(c))
         assertEquals(SolidTags.NONE, events.floorTagsOf(c))
     }

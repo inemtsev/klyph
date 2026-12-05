@@ -28,7 +28,7 @@ class AppSamples {
         val crate = physics.world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
         val entity = entities.create()
         entities.add(entity, Transform, Transform())
-        entities.add(entity, PhysicsBody, PhysicsBody.of(crate, physics.world))
+        entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
 
         repeat(30) { physics.step(entities, 1.seconds / 60) }
 
@@ -44,10 +44,29 @@ class AppSamples {
         val world = PhysicsWorld()
         val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
         val drop = world.particles.add(x = 0f, y = 0f)
-        // One link type for rigid bodies, soft bodies and particles. Given the world, only that
-        // world moves the entity, so it stays put while another world steps.
-        assertPrints(PhysicsBody.of(crate, world), "PhysicsBody(RigidBody(0))")
-        assertPrints(PhysicsBody.of(drop, world), "PhysicsBody(Particle(0))")
+        // One link type for rigid bodies, soft bodies and particles. The handle knows its world, so
+        // only the world that steps the body moves the entity, and it stays put while another steps.
+        assertPrints(PhysicsBody.of(crate), "PhysicsBody(RigidBody(slot=0, generation=0))")
+        assertPrints(PhysicsBody.of(drop), "PhysicsBody(Particle(slot=0, generation=0))")
+    }
+
+    @Sample
+    fun entityOrNull() {
+        val physics = Physics(PhysicsWorld())
+        val entities = World()
+        val crate = physics.world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
+        val entity = entities.create()
+        entities.add(entity, Transform, Transform())
+        entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
+
+        // Found once a step has moved the entity to its crate.
+        assertTrue(physics.entityOrNull(crate) == null)
+        physics.step(entities, 1.seconds / 60)
+        assertTrue(physics.entityOrNull(crate) == entity)
+
+        // A removed crate has no entity, even before the next step.
+        physics.world.rigidBodies.remove(crate)
+        assertTrue(physics.entityOrNull(crate) == null)
     }
 
     @Sample
@@ -71,7 +90,7 @@ class AppSamples {
                 app.resources.insert(Ball(ball))
                 app.commands.spawn {
                     add(Transform, Transform())
-                    add(PhysicsBody, PhysicsBody.of(ball, world))
+                    add(PhysicsBody, PhysicsBody.of(ball))
                 }
             }
         }

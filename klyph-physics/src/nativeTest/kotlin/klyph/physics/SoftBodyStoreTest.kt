@@ -4,6 +4,7 @@ import klyph.math.Vec2
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
@@ -113,7 +114,11 @@ class SoftBodyStoreTest {
         assertEquals(2 * bodies.ringOf(b).size, world.constraints.linkCount)
         assertEquals(1, world.constraints.areaCount)
         assertTrue(bodies.isFinite(b))
-        assertEquals(a, world.softBody(dome(), 200f, 0f), "the handle is reused")
+        val c = world.softBody(dome(), 200f, 0f)
+        assertEquals(a.index, c.index, "the slot is reused")
+        assertNotEquals(a, c, "under a new handle")
+        assertFalse(bodies.isAlive(a))
+        assertFailsWith<IllegalArgumentException> { bodies.centerXOf(a) }
     }
 
     @Test

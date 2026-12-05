@@ -57,7 +57,9 @@
     <ID>CyclomaticComplexMethod:SolidEdges.kt:SolidEdges$private fun build</ID>
     <ID>CyclomaticComplexMethod:Solids.kt:SolidGrid$private fun isBuried: Boolean</ID>
     <ID>CyclomaticComplexMethod:Strands.kt:public fun PhysicsWorld.cloth: Cloth</ID>
+    <ID>LargeClass:Joints.kt:Joints</ID>
     <ID>LargeClass:RigidContacts.kt:RigidContacts</ID>
+    <ID>LargeClass:RigidBodies.kt:RigidBodies</ID>
     <ID>LongMethod:Narrowphase.kt:Narrowphase$private fun clip</ID>
     <ID>LongMethod:Queries.kt:Queries$private fun rayShape: Boolean</ID>
     <ID>LongMethod:RigidContacts.kt:RigidContacts$@Suppress("NOTHING_TO_INLINE") // a call costs more than the copying: see the performance page private inline fun keep</ID>
