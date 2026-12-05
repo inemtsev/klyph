@@ -12,6 +12,7 @@ All notable changes to klyph are recorded here. The format follows
   pushed scene, and what `app.physics` returns while the scene is the topmost with one.
 - `PhysicsBody.of(body, world)`: a link that only that world moves.
 - `SceneBuilder.onPrepare`: an action that runs as a scene enters, before all of its `onEnter` actions.
+- `Scancode.SLASH`, `COMMA`, `PERIOD` and the other punctuation keys.
 
 ### Changed
 
