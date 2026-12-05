@@ -46,8 +46,8 @@ class AppSamples {
         val drop = world.particles.add(x = 0f, y = 0f)
         // One link type for rigid bodies, soft bodies and particles. Given the world, only that
         // world moves the entity, so it stays put while another world steps.
-        assertPrints(PhysicsBody.of(crate, world), "PhysicsBody(RigidBody(0))")
-        assertPrints(PhysicsBody.of(drop, world), "PhysicsBody(Particle(0))")
+        assertPrints(PhysicsBody.of(crate, world), "PhysicsBody(RigidBody(slot=0, generation=0))")
+        assertPrints(PhysicsBody.of(drop, world), "PhysicsBody(Particle(slot=0, generation=0))")
     }
 
     @Sample

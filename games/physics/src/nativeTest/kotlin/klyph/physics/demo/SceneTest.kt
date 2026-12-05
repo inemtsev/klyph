@@ -1,6 +1,5 @@
 package klyph.physics.demo
 
-import klyph.physics.Particle
 import klyph.physics.PhysicsWorld
 import klyph.physics.Ring
 import klyph.physics.SoftBody
@@ -130,21 +129,23 @@ class SceneTest {
     }
 
     @Test
-    fun theFountainReusesItsHandlesSoItsStoreStopsGrowing() {
+    fun theFountainReusesItsSlotsSoItsStoreStopsGrowing() {
         val run = FountainScene.create() as FountainScene.Run
         val ps = run.world.particles
-        // Every handle ever handed out: a particle is added before a step and lives through it, so
-        // looking after every step sees them all. How many there are is how big the store has grown.
-        val handles = HashSet<Particle>()
+        // Every slot ever used: a particle is added before a step and lives through it, so looking
+        // after every step sees them all. How many there are is how big the store has grown. A handle
+        // names its slot and the slot's generation, and only the slot, the part before the comma in
+        // `Particle(slot=3, generation=1)`, is reused.
+        val slots = HashSet<String>()
         fun step() {
             run.step(dt)
-            ps.forEach { handles += it }
+            ps.forEach { slots += it.toString().substringBefore(',') }
         }
         repeat(600) { step() }
-        val end = handles.size
+        val end = slots.size
         assertTrue(ps.size in 100..end, "about a second and a half of particles alive: ${ps.size}")
         repeat(600) { step() }
-        assertTrue(handles.size <= end + FountainScene.PER_STEP * 10, "the store stopped growing: ${handles.size} after $end")
+        assertTrue(slots.size <= end + FountainScene.PER_STEP * 10, "the store stopped growing: ${slots.size} after $end")
         ps.forEach { p -> assertTrue(ps.xOf(p).isFinite() && ps.yOf(p).isFinite()) }
     }
 

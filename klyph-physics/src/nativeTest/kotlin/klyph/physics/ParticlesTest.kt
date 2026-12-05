@@ -3,6 +3,7 @@ package klyph.physics
 import klyph.math.Vec2
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
@@ -42,7 +43,8 @@ class ParticlesTest {
         assertFalse(particles.isAlive(a))
         assertEquals(1, particles.size)
         val c = particles.add(5f, 5f)
-        assertEquals(a, c, "the free handle is reused")
+        assertEquals(a.index, c.index, "the free handle is reused")
+        assertNotEquals(a, c, "a new handle for the slot")
         assertTrue(particles.isAlive(c))
         assertEquals(5f, particles.xOf(c))
         assertEquals(2, particles.end, "no new slot was needed")
@@ -50,10 +52,11 @@ class ParticlesTest {
     }
 
     @Test
-    fun removingADeadParticleTwiceDoesNotHandItOutTwice() {
+    fun removingAParticleTwiceThrowsAndDoesNotHandItOutTwice() {
         val a = particles.add(0f, 0f)
         particles.remove(a)
-        particles.remove(a)
+        val e = assertFailsWith<IllegalArgumentException> { particles.remove(a) }
+        assertEquals("$a was removed.", e.message)
         val b = particles.add(0f, 0f)
         val c = particles.add(0f, 0f)
         assertTrue(b != c)

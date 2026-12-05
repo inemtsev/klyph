@@ -14,10 +14,15 @@ All notable changes to klyph are recorded here. The format follows
 - `SceneBuilder.onPrepare`: an action that runs as a scene enters, before all of its `onEnter` actions.
 - `Scancode.SLASH`, `COMMA`, `PERIOD` and the other punctuation keys.
 - `CollisionLayers.minus`: `CollisionLayers.ALL - WALLS` for every layer but one.
+- Physics handles know their world and when their thing was removed: `isAlive` is `false` for a
+  removed body's handle, even once a new body has its slot.
 
 ### Changed
 
 - A scene's builder takes several `onEnter` and `onExit` actions and runs them in order; a second one used to throw.
+- Physics store calls throw `IllegalArgumentException` for a removed handle or one of another world;
+  they used to act on whatever had taken the slot, and removing twice did nothing.
+- `Touch` is a class whose objects each `Touches` list reuses every step: keep its sides, not the touch.
 
 ## [1.4.0] - 2026-11-29
 

@@ -15,17 +15,25 @@ package klyph.physics
  *
  * **Joints.** [brokenJointCount] and [brokenJointAt] list the joints that broke.
  *
+ * Every touch and joint carries the handles the game holds: a body removed since the step before
+ * ends its touches under its own handle, and a new body in its slot begins its own.
+ *
  * **Particles on floors.** Which particles stood on a floor, and the [Solid.tags] of those floors. It
  * keeps this step and the one before apart, because "can I jump?" asks about before you left the
  * ground. A floor is any solid that pushed the particle up: a surface flatter than 60 degrees. Walls
- * and ceilings push too, but aren't floors and report no tags.
+ * and ceilings push too, but aren't floors and report no tags. The functions that take a [Particle]
+ * throw [IllegalArgumentException] when it was removed or belongs to another world.
  *
  * [toString] gives how many touches of each kind the last step reported, for example
  * `Events(contactsBegun=2, contactsEnded=0, sensorsEntered=1, sensorsExited=0, brokenJoints=0)`.
  *
  * @sample samples.physics.EventSamples.contactsBegun
  */
-public class Events internal constructor(private val particles: Particles, private val bodies: RigidBodies = RigidBodies()) {
+public class Events internal constructor(
+    private val particles: Particles,
+    private val bodies: RigidBodies = RigidBodies(),
+    private val softBodies: SoftBodies? = null,
+) {
     /** Things that started touching in the last step. */
     public val contactsBegun: Touches = Touches()
 
@@ -38,15 +46,16 @@ public class Events internal constructor(private val particles: Particles, priva
     /** Things that left a sensor, or were removed while in it, in the last step. */
     public val sensorsExited: Touches = Touches()
 
-    private var broken = IntArray(4)
+    // the handles of the joints that broke, as the game holds them
+    private var broken = LongArray(4)
 
     /** Number of joints that broke in the last step. */
     public var brokenJointCount: Int = 0
         private set
 
     /**
-     * Returns the joint at [index] of those that broke in the last step. It has been removed, so its
-     * slot may be handed out again.
+     * Returns the joint at [index] of those that broke in the last step. It has been removed, so
+     * [Joints.isAlive] returns `false` for it, and it is equal to the handle the joint was made with.
      *
      * @throws IndexOutOfBoundsException if [index] is not in `0 until brokenJointCount`.
      *
@@ -87,9 +96,13 @@ public class Events internal constructor(private val particles: Particles, priva
     private var sensing = TouchPairs()
     private var sensedBefore = TouchPairs()
 
-    // touches and sensor overlaps ended because one of their sides was removed before the next step
-    private val removedTouches = TouchPairs()
-    private val removedSensing = TouchPairs()
+    // touches and sensor overlaps ended because one of their sides was removed before the next step,
+    // as pairs of sides made while the removed thing still had its handle
+    private val removed = TouchPairs()
+    private var removedTouches = LongArray(8)
+    private var removedTouchCount = 0
+    private var removedSensing = LongArray(8)
+    private var removedSensingCount = 0
 
     init {
         particles.register(
@@ -113,9 +126,42 @@ public class Events internal constructor(private val particles: Particles, priva
      * so the next step still reports them as ended while a newcomer reusing the slot begins fresh.
      */
     internal fun letGo(kind: TouchKind, index: Int) {
-        touching.removeInvolving(kind.ordinal, index, removedTouches)
-        sensing.removeInvolving(kind.ordinal, index, removedSensing)
+        touching.removeInvolving(kind.ordinal, index, removed)
+        for (i in 0 until removed.count) removedTouches = addPair(removedTouches, removedTouchCount++, removed.key(i))
+        removed.clear()
+        sensing.removeInvolving(kind.ordinal, index, removed)
+        for (i in 0 until removed.count) removedSensing = addPair(removedSensing, removedSensingCount++, removed.key(i))
+        removed.clear()
         lastTouch = -1L
+    }
+
+    /**
+     * Writes the two sides of touch [key], with the handles of what is in their slots now, as pair
+     * [n] of [pairs], and returns [pairs], grown if it had to.
+     */
+    private fun addPair(pairs: LongArray, n: Int, key: Long): LongArray {
+        val into = if (2 * n + 2 > pairs.size) pairs.copyOf(pairs.size * 2) else pairs
+        into[2 * n] = sideA(key).packed
+        into[2 * n + 1] = sideB(key).packed
+        return into
+    }
+
+    /** Returns the first side of touch [key] with the handle of what is in its slot now. */
+    private fun sideA(key: Long): TouchSide = side(TouchPairs.kindA(key), TouchPairs.a(key))
+
+    /** Returns the second side of touch [key] with the handle of what is in its slot now. */
+    private fun sideB(key: Long): TouchSide = side(TouchPairs.kindB(key), TouchPairs.b(key))
+
+    private fun side(kind: Int, slot: Int): TouchSide = when (kind) {
+        RIGID_BODY -> TouchSide.of(TouchKind.RIGID_BODY, bodies.generations.bits(slot))
+        SOFT_BODY -> TouchSide.of(TouchKind.SOFT_BODY, softBodies?.slots?.bits(slot) ?: slot.toLong())
+        PARTICLE -> TouchSide.of(TouchKind.PARTICLE, particles.generations.bits(slot))
+        else -> TouchSide.SOLIDS
+    }
+
+    /** Adds touch [key] to [touches], with the handles of what is in its slots now. */
+    private fun publish(touches: Touches, key: Long) {
+        touches.add(sideA(key), sideB(key))
     }
 
     /** Drops every touch and sensor overlap of [kind] when its whole store is cleared. */
@@ -125,46 +171,80 @@ public class Events internal constructor(private val particles: Particles, priva
         touchedBefore.removeInvolving(k, -1)
         sensing.removeInvolving(k, -1)
         sensedBefore.removeInvolving(k, -1)
-        removedTouches.removeInvolving(k, -1)
-        removedSensing.removeInvolving(k, -1)
+        removedTouchCount = dropKind(removedTouches, removedTouchCount, kind)
+        removedSensingCount = dropKind(removedSensing, removedSensingCount, kind)
         lastTouch = -1L
+    }
+
+    /** Drops the pairs of [pairs], [count] of them, with a side of [kind], and returns how many are left. */
+    private fun dropKind(pairs: LongArray, count: Int, kind: TouchKind): Int {
+        var kept = 0
+        for (i in 0 until count) {
+            val a = TouchSide(pairs[2 * i])
+            val b = TouchSide(pairs[2 * i + 1])
+            if (a.kind == kind || b.kind == kind) continue
+            pairs[2 * kept] = a.packed
+            pairs[2 * kept + 1] = b.packed
+            kept++
+        }
+        return kept
     }
 
     /**
      * Returns `true` if [particle] stood on a floor at any time during the last step.
      *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     *
      * @sample samples.physics.EventSamples.isOnFloor
      */
-    public fun isOnFloor(particle: Particle): Boolean = particles.contact[particle.index] and NOW != 0
+    public fun isOnFloor(particle: Particle): Boolean = particles.contact[particles.slotOf(particle)] and NOW != 0
 
-    /** Returns `true` if [particle] stood on a floor during the step before the last, for coyote time. */
-    public fun wasOnFloor(particle: Particle): Boolean = particles.contact[particle.index] and BEFORE != 0
+    /**
+     * Returns `true` if [particle] stood on a floor during the step before the last, for coyote time.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun wasOnFloor(particle: Particle): Boolean = particles.contact[particles.slotOf(particle)] and BEFORE != 0
 
-    /** Returns the tags of every floor [particle] stood on during the last step, together; [SolidTags.NONE] for none. */
-    public fun floorTagsOf(particle: Particle): SolidTags = SolidTags(particles.floorTag[particle.index])
+    /**
+     * Returns the tags of every floor [particle] stood on during the last step, together; [SolidTags.NONE] for none.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun floorTagsOf(particle: Particle): SolidTags = SolidTags(particles.floorTag[particles.slotOf(particle)])
 
     /**
      * Returns `true` if [particle] was pushed out of anything during the last step: a solid, a body or
      * another particle, floor or not.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
      */
-    public fun isTouching(particle: Particle): Boolean = particles.contact[particle.index] and TOUCHING != 0
+    public fun isTouching(particle: Particle): Boolean = particles.contact[particles.slotOf(particle)] and TOUCHING != 0
 
     /**
      * Returns the unit normal of [particle]'s last contact, across, pointing away from what it
      * touched: (0, -1) on a flat floor. It means something only while [isTouching].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
      */
-    public fun contactNormalXOf(particle: Particle): Float = particles.contactNx[particle.index]
+    public fun contactNormalXOf(particle: Particle): Float = particles.contactNx[particles.slotOf(particle)]
 
-    /** Returns the unit normal of [particle]'s last contact, down: see [contactNormalXOf]. */
-    public fun contactNormalYOf(particle: Particle): Float = particles.contactNy[particle.index]
+    /**
+     * Returns the unit normal of [particle]'s last contact, down: see [contactNormalXOf].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun contactNormalYOf(particle: Particle): Float = particles.contactNy[particles.slotOf(particle)]
 
     /**
      * Returns the particle [particle] last touched, or the first particle of the edge it touched, or
      * `null` when it last touched a solid or a rigid body.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
      */
     public fun touchedParticleOrNull(particle: Particle): Particle? {
-        val a = particles.contactA[particle.index]
-        return if (a < 0) null else Particle(a)
+        val a = particles.contactA[particles.slotOf(particle)]
+        return if (a < 0) null else particles.handle(a)
     }
 
     override fun toString(): String =
@@ -217,14 +297,14 @@ public class Events internal constructor(private val particles: Particles, priva
             val key = touchedBefore.key(i)
             if (!touching.contains(key) && isFrozen(key)) touching.add(key)
         }
-        for (i in 0 until touching.count) if (!touchedBefore.contains(touching.key(i))) contactsBegun.add(touching.key(i))
-        for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) contactsEnded.add(touchedBefore.key(i))
-        for (i in 0 until removedTouches.count) contactsEnded.add(removedTouches.key(i))
-        removedTouches.clear()
-        for (i in 0 until sensing.count) if (!sensedBefore.contains(sensing.key(i))) sensorsEntered.add(sensing.key(i))
-        for (i in 0 until sensedBefore.count) if (!sensing.contains(sensedBefore.key(i))) sensorsExited.add(sensedBefore.key(i))
-        for (i in 0 until removedSensing.count) sensorsExited.add(removedSensing.key(i))
-        removedSensing.clear()
+        for (i in 0 until touching.count) if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i))
+        for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) publish(contactsEnded, touchedBefore.key(i))
+        for (i in 0 until removedTouchCount) contactsEnded.add(TouchSide(removedTouches[2 * i]), TouchSide(removedTouches[2 * i + 1]))
+        removedTouchCount = 0
+        for (i in 0 until sensing.count) if (!sensedBefore.contains(sensing.key(i))) publish(sensorsEntered, sensing.key(i))
+        for (i in 0 until sensedBefore.count) if (!sensing.contains(sensedBefore.key(i))) publish(sensorsExited, sensedBefore.key(i))
+        for (i in 0 until removedSensingCount) sensorsExited.add(TouchSide(removedSensing[2 * i]), TouchSide(removedSensing[2 * i + 1]))
+        removedSensingCount = 0
     }
 
     /**
@@ -261,10 +341,10 @@ public class Events internal constructor(private val particles: Particles, priva
         sensing.add(TouchPairs.key(TouchKind.RIGID_BODY.ordinal, sensor, kind.ordinal, other))
     }
 
-    /** Records that joint [j] broke. */
-    internal fun jointBroke(j: Int) {
+    /** Records that the joint whose handle has [bits] broke. */
+    internal fun jointBroke(bits: Long) {
         if (brokenJointCount == broken.size) broken = broken.copyOf(brokenJointCount * 2)
-        broken[brokenJointCount++] = j
+        broken[brokenJointCount++] = bits
     }
 
     /** Records that a floor carrying [tag] pushed particle [p]. */
@@ -283,5 +363,10 @@ public class Events internal constructor(private val particles: Particles, priva
         const val NOW = 1
         const val BEFORE = 2
         const val TOUCHING = 4
+
+        // TouchKind's ordinals, as constants for [side]
+        private const val RIGID_BODY = 0
+        private const val SOFT_BODY = 1
+        private const val PARTICLE = 2
     }
 }

@@ -85,8 +85,10 @@ val world = physics.world
 The world's stores hold everything in it: `world.particles`, `world.rigidBodies`,
 `world.softBodies`, `world.constraints`, `world.joints` and `world.attachments`. Adding a thing
 returns a value-class handle such as `RigidBody` or `Particle`, and the store reads and changes
-it: `rigidBodies.xOf(crate)`, `rigidBodies.setVelocity(crate, vx, vy)`. A removed thing's slot
-is reused, so check `isAlive` before using a handle kept across removals.
+it: `rigidBodies.xOf(crate)`, `rigidBodies.setVelocity(crate, vx, vy)`. A handle names one thing
+in one world: once the thing is removed, `isAlive` returns `false` for it and the stores throw
+when given it, even after a new thing has taken its place, and a handle of another world is
+refused the same way.
 
 ## Rigid bodies
 

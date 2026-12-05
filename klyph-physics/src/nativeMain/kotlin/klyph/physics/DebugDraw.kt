@@ -103,9 +103,11 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
      * Fills every shape of [body] of [world] in [color] and outlines it, with a spoke on each round
      * shape so its turning shows; with details, also marks its centre of mass. A sleeping body is drawn
      * faded, half way to the background.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun rigidBody(canvas: Canvas, world: PhysicsWorld, body: RigidBody, color: Color) {
-        rigidBody(canvas, world, body.index, color)
+        rigidBody(canvas, world, world.rigidBodies.slotOf(body), color)
     }
 
     internal fun rigidBody(canvas: Canvas, world: PhysicsWorld, body: Int, color: Color) {
@@ -136,7 +138,8 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
      * Draws where [a] and [b] of [world] overlap, shape by shape, as the narrowphase finds it, in
      * [color]: each point as a dot on each surface, joined, and a line along the normal. Unlike
      * [contacts], it shows bodies that pass through each other, such as a kinematic body and a
-     * static one, which never push and so have no contacts.
+     * static one, which never push and so have no contacts. It draws nothing when either body was
+     * removed or belongs to another world.
      */
     public fun overlap(canvas: Canvas, world: PhysicsWorld, a: RigidBody, b: RigidBody, color: Color = CONTACT) {
         val bodies = world.rigidBodies
@@ -252,9 +255,13 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
         rect(canvas, x - size / 2f, y - size / 2f, size, size, color, layer)
     }
 
-    /** Fills [body] of [world] in [color] and outlines it; with details, also marks every particle. */
+    /**
+     * Fills [body] of [world] in [color] and outlines it; with details, also marks every particle.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun softBody(canvas: Canvas, world: PhysicsWorld, body: SoftBody, color: Color) {
-        softBody(canvas, world, body.index, color)
+        softBody(canvas, world, world.softBodies.slotOf(body), color)
     }
 
     internal fun softBody(canvas: Canvas, world: PhysicsWorld, body: Int, color: Color) {

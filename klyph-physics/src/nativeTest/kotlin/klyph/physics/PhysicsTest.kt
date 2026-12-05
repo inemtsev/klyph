@@ -128,7 +128,7 @@ class PhysicsTest {
     }
 
     @Test
-    fun aLinkMadeWithAWorldStaysWhenThePhysicsSwapsItsWorld() {
+    fun theOldWorldsLinksStayWhenThePhysicsSwapsItsWorld() {
         val physics = Physics(PhysicsWorld())
         val old = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
         val bound = linked(PhysicsBody.of(old, physics.world))
@@ -139,7 +139,8 @@ class PhysicsTest {
         repeat(3) { physics.step(entities, dt) }
         assertEquals(100f, transform(bound).x)
         assertEquals(y, transform(bound).y)
-        assertEquals(300f, transform(unbound).x, "a link without a world follows the slot in the new one")
+        assertEquals(100f, transform(unbound).x, "the handle is the old world's, so the new body in its slot is not followed")
+        assertEquals(y, transform(unbound).y)
     }
 
     @Test

@@ -122,15 +122,16 @@ internal enum class UnboundLinks {
  * off centre, as a hammer's are. A soft body's place is the middle of its ring. A soft body has
  * no one angle, so it turns as its first ring point goes round the middle, from where that was when
  * the link was first followed. A particle does not turn. A body that has been removed leaves its
- * entity where it was.
+ * entity where it was, even once a new body has taken its slot.
  *
- * [toString] names the body, for example `PhysicsBody(RigidBody(3))`.
+ * [toString] names the body, for example `PhysicsBody(RigidBody(slot=3, generation=0))`.
  *
  * @sample samples.physics.AppSamples.physicsBody
  */
 public class PhysicsBody private constructor(
     private val kind: Int,
-    private val index: Int,
+    /** The bits of the body's handle, which name its slot, its generation and its world. */
+    private val bits: Long,
     /** The world the body is in, or `null` for a link made without one. */
     internal val world: PhysicsWorld?,
 ) {
@@ -141,17 +142,19 @@ public class PhysicsBody private constructor(
         when (kind) {
             RIGID -> {
                 val bodies = world.rigidBodies
-                if (!bodies.isAlive(index)) return
-                transform.x = bodies.originX(index)
-                transform.y = bodies.originY(index)
-                transform.rotation = bodies.angle(index)
+                if (!bodies.generations.isCurrent(bits, bodies.end)) return
+                val b = HandleBits.index(bits)
+                transform.x = bodies.originX(b)
+                transform.y = bodies.originY(b)
+                transform.rotation = bodies.angle(b)
             }
             SOFT -> {
                 val bodies = world.softBodies
-                if (!bodies.isAlive(index)) return
-                val x = bodies.centerX(index)
-                val y = bodies.centerY(index)
-                val first = bodies.particle(index, 0)
+                if (!bodies.slots.isCurrent(bits)) return
+                val b = HandleBits.index(bits)
+                val x = bodies.centerX(b)
+                val y = bodies.centerY(b)
+                val first = bodies.particle(b, 0)
                 val angle = atan2(world.particles.y(first) - y, world.particles.x(first) - x)
                 if (startAngle.isNaN()) startAngle = angle
                 transform.x = x
@@ -160,18 +163,19 @@ public class PhysicsBody private constructor(
             }
             else -> {
                 val particles = world.particles
-                if (!particles.isAlive(index)) return
-                transform.x = particles.x(index)
-                transform.y = particles.y(index)
+                if (!particles.generations.isCurrent(bits, particles.end)) return
+                val p = HandleBits.index(bits)
+                transform.x = particles.x(p)
+                transform.y = particles.y(p)
             }
         }
     }
 
     override fun toString(): String {
         val body = when (kind) {
-            RIGID -> RigidBody(index).toString()
-            SOFT -> SoftBody(index).toString()
-            else -> Particle(index).toString()
+            RIGID -> RigidBody(bits).toString()
+            SOFT -> SoftBody(bits).toString()
+            else -> Particle(bits).toString()
         }
         return "PhysicsBody($body)"
     }
@@ -188,37 +192,37 @@ public class PhysicsBody private constructor(
          *
          * @sample samples.physics.AppSamples.physicsBody
          */
-        public fun of(body: RigidBody, world: PhysicsWorld): PhysicsBody = PhysicsBody(RIGID, body.index, world)
+        public fun of(body: RigidBody, world: PhysicsWorld): PhysicsBody = PhysicsBody(RIGID, body.bits, world)
 
         /**
          * Returns a link that follows [body]: its shapes' origin and its angle. A scene's world
          * never moves it; for one, give the world.
          */
-        public fun of(body: RigidBody): PhysicsBody = PhysicsBody(RIGID, body.index, null)
+        public fun of(body: RigidBody): PhysicsBody = PhysicsBody(RIGID, body.bits, null)
 
         /**
          * Returns a link that follows [body] of [world]: the middle of its ring, and how far it has
          * turned. Only the [Physics] that steps [world] moves it.
          */
-        public fun of(body: SoftBody, world: PhysicsWorld): PhysicsBody = PhysicsBody(SOFT, body.index, world)
+        public fun of(body: SoftBody, world: PhysicsWorld): PhysicsBody = PhysicsBody(SOFT, body.bits, world)
 
         /**
          * Returns a link that follows [body]: the middle of its ring, and how far it has turned.
          * A scene's world never moves it; for one, give the world.
          */
-        public fun of(body: SoftBody): PhysicsBody = PhysicsBody(SOFT, body.index, null)
+        public fun of(body: SoftBody): PhysicsBody = PhysicsBody(SOFT, body.bits, null)
 
         /**
          * Returns a link that follows [particle] of [world]: its place. Only the [Physics] that steps
          * [world] moves it.
          */
-        public fun of(particle: Particle, world: PhysicsWorld): PhysicsBody = PhysicsBody(PARTICLE, particle.index, world)
+        public fun of(particle: Particle, world: PhysicsWorld): PhysicsBody = PhysicsBody(PARTICLE, particle.bits, world)
 
         /**
          * Returns a link that follows [particle]: its place. A scene's world never moves it; for one,
          * give the world.
          */
-        public fun of(particle: Particle): PhysicsBody = PhysicsBody(PARTICLE, particle.index, null)
+        public fun of(particle: Particle): PhysicsBody = PhysicsBody(PARTICLE, particle.bits, null)
 
         private const val TWO_PI = (2.0 * PI).toFloat()
 

@@ -173,6 +173,39 @@ class AllocationTest {
     }
 
     @Test
+    fun readingTouchesAndTheStoresAllocatesNothing() {
+        val world = PhysicsWorld()
+        world.solids = SolidGrid(40, 30, 16f).apply { for (c in 0 until columns) fill(c, 29) }
+        val bodies = world.rigidBodies
+        // crates that bounce, so touches begin and end all the time
+        repeat(30) {
+            world.rigidBody(Shape.box(12f, 12f), 40f + it * 18f, 300f + (it % 5) * 20f, material = Material(restitution = 0.9f))
+        }
+        val drop = world.particles.add(300f, 100f)
+        var read = 0f
+        var seen = 0
+        val lists = arrayOf(world.events.contactsBegun, world.events.contactsEnded)
+        val objects = measure {
+            repeat(200) {
+                world.step(1f / 60f)
+                for (touches in lists) {
+                    for (i in 0 until touches.size) {
+                        val touch = touches[i]
+                        if (touch.a.kind != TouchKind.RIGID_BODY) continue
+                        val body = touch.a.toRigidBody()
+                        if (bodies.isAlive(body)) read += bodies.xOf(body) + bodies.velocityYOf(body) + bodies.angleOf(body)
+                        if (touches.has(touch.a, touch.b) && touch.involves(TouchSide.SOLIDS)) seen++
+                    }
+                }
+                read += world.particles.yOf(drop) + world.velocityYOf(drop)
+            }
+        }
+        assertTrue(seen > 0, "crates touched the floor")
+        assertTrue(read.isFinite())
+        assertTrue(objects < 20, "200 steps of reading touches and the stores allocated $objects objects")
+    }
+
+    @Test
     fun buildingTheBroadphaseAllocatesNothingOnceItHasGrown() {
         val bp = Broadphase()
         val random = kotlin.random.Random(1)

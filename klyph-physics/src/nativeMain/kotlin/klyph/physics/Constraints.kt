@@ -17,7 +17,10 @@ import kotlin.math.sqrt
  * - **area**: keeps the area inside a ring of particles, so a squashed body bulges out elsewhere
  * - **bend**: keeps the angle three particles make at the middle one, so a rope or a sheet resists folding
  *
- * A constraint on a particle that has been removed is skipped. Removed constraints' slots are reused.
+ * A constraint on a particle that has been removed is removed with it. Removed constraints' slots
+ * are reused, but their handles are not: every call here that takes a [Link], [Pin], [Area], [Bend]
+ * or [Particle] throws [IllegalArgumentException] when what it names has been removed, or torn, or
+ * belongs to another world. [isAlive] says which.
  *
  * [toString] gives how many of each there are, for example `Constraints(links=40, pins=1, areas=0, bends=38)`.
  *
@@ -42,7 +45,7 @@ public class Constraints internal constructor(private val particles: Particles) 
     private var linkLambda = FloatArray(16)
     private var linkFlags = IntArray(16)
     private var linkTear = FloatArray(16)
-    private val links = Slots()
+    internal val links = Slots(particles.generations.world)
 
     // Pins.
     private var pinParticle = IntArray(8)
@@ -50,7 +53,7 @@ public class Constraints internal constructor(private val particles: Particles) 
     private var pinY = FloatArray(8)
     private var pinCompliance = FloatArray(8)
     private var pinLambda = FloatArray(8)
-    private val pins = Slots()
+    internal val pins = Slots(particles.generations.world)
 
     // Areas: each one is a run of `areaLength` particles in `ringParticles`, starting at `areaStart`.
     private var areaStart = IntArray(4)
@@ -59,7 +62,7 @@ public class Constraints internal constructor(private val particles: Particles) 
     private var areaCompliance = FloatArray(4)
     private var areaLambda = FloatArray(4)
     private var areaSign = FloatArray(4)
-    private val areas = Slots()
+    internal val areas = Slots(particles.generations.world)
     private var ringParticles = IntArray(64)
     private var ringUsed = 0
     private var scratchX = FloatArray(32)
@@ -72,7 +75,7 @@ public class Constraints internal constructor(private val particles: Particles) 
     private var bendRest = FloatArray(16)
     private var bendCompliance = FloatArray(16)
     private var bendLambda = FloatArray(16)
-    private val bends = Slots()
+    internal val bends = Slots(particles.generations.world)
 
     /** Number of links torn since the world began: see [setTear]. */
     public var tornCount: Int = 0
@@ -92,22 +95,83 @@ public class Constraints internal constructor(private val particles: Particles) 
 
     /** Calls [action] with every distance and rope constraint alive, in slot order. [action] may remove the one it is given. */
     public inline fun forEachLink(action: (Link) -> Unit) {
-        for (c in 0 until linkSlotEnd) if (isLinkAlive(c)) action(Link(c))
+        for (c in 0 until linkSlotEnd) if (isLinkAlive(c)) action(linkHandle(c))
     }
 
     /** Calls [action] with every pin, in slot order. [action] may remove the one it is given. */
     public inline fun forEachPin(action: (Pin) -> Unit) {
-        for (c in 0 until pinSlotEnd) if (isPinAlive(c)) action(Pin(c))
+        for (c in 0 until pinSlotEnd) if (isPinAlive(c)) action(pinHandle(c))
     }
 
     /** Calls [action] with every area constraint, in slot order. [action] may remove the one it is given. */
     public inline fun forEachArea(action: (Area) -> Unit) {
-        for (c in 0 until areaSlotEnd) if (isAreaAlive(c)) action(Area(c))
+        for (c in 0 until areaSlotEnd) if (isAreaAlive(c)) action(areaHandle(c))
     }
 
     /** Calls [action] with every bend, in slot order. [action] may remove the one it is given. */
     public inline fun forEachBend(action: (Bend) -> Unit) {
-        for (c in 0 until bendSlotEnd) if (isBendAlive(c)) action(Bend(c))
+        for (c in 0 until bendSlotEnd) if (isBendAlive(c)) action(bendHandle(c))
+    }
+
+    /** Returns the handle of the link in slot [c] now. */
+    @PublishedApi
+    internal fun linkHandle(c: Int): Link = Link(links.bits(c))
+
+    /** Returns the handle of the pin in slot [c] now. */
+    @PublishedApi
+    internal fun pinHandle(c: Int): Pin = Pin(pins.bits(c))
+
+    /** Returns the handle of the area in slot [c] now. */
+    @PublishedApi
+    internal fun areaHandle(c: Int): Area = Area(areas.bits(c))
+
+    /** Returns the handle of the bend in slot [c] now. */
+    @PublishedApi
+    internal fun bendHandle(c: Int): Bend = Bend(bends.bits(c))
+
+    /**
+     * Returns [link]'s slot, after checking that it is a link of this world that has not been removed
+     * or torn: the check every public call that takes a link makes.
+     *
+     * @throws IllegalArgumentException if [link] was removed or torn, or belongs to another world.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun slotOf(link: Link): Int {
+        require(links.isCurrent(link.bits)) { links.problem(link, link.bits) }
+        return link.index
+    }
+
+    /**
+     * Returns [pin]'s slot, after checking it as [slotOf] a link does.
+     *
+     * @throws IllegalArgumentException if [pin] was removed or belongs to another world.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun slotOf(pin: Pin): Int {
+        require(pins.isCurrent(pin.bits)) { pins.problem(pin, pin.bits) }
+        return pin.index
+    }
+
+    /**
+     * Returns [area]'s slot, after checking it as [slotOf] a link does.
+     *
+     * @throws IllegalArgumentException if [area] was removed or belongs to another world.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun slotOf(area: Area): Int {
+        require(areas.isCurrent(area.bits)) { areas.problem(area, area.bits) }
+        return area.index
+    }
+
+    /**
+     * Returns [bend]'s slot, after checking it as [slotOf] a link does.
+     *
+     * @throws IllegalArgumentException if [bend] was removed or broken, or belongs to another world.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun slotOf(bend: Bend): Int {
+        require(bends.isCurrent(bend.bits)) { bends.problem(bend, bend.bits) }
+        return bend.index
     }
 
     /**
@@ -115,13 +179,13 @@ public class Constraints internal constructor(private val particles: Particles) 
      * [rest], it is as far apart as they are now. [compliance] is how far it gives per unit of force; 0
      * is rigid.
      *
-     * @throws IllegalArgumentException if a particle is gone, [a] is [b], [compliance] is negative or not
-     * finite, or the rest length is not more than 0.
+     * @throws IllegalArgumentException if [a] or [b] was removed or belongs to another world, [a] is [b],
+     * [compliance] is negative or not finite, or the rest length is not more than 0.
      *
      * @sample samples.physics.ConstraintSamples.distance
      */
     public fun distance(a: Particle, b: Particle, compliance: Float = 0f, rest: Float = Float.NaN): Link =
-        Link(distance(a.index, b.index, compliance, rest))
+        linkHandle(distance(particles.slotOf(a), particles.slotOf(b), compliance, rest))
 
     internal fun distance(a: Int, b: Int, compliance: Float = 0f, rest: Float = Float.NaN): Int =
         addLink(a, b, compliance, rest, 0)
@@ -131,37 +195,58 @@ public class Constraints internal constructor(private val particles: Particles) 
      * only pulls, so closer than [rest] it goes slack.
      *
      * @throws IllegalArgumentException as [distance] does.
+     * @throws IllegalArgumentException if [a] or [b] was removed or belongs to another world.
      *
      * @sample samples.physics.ConstraintSamples.rope
      */
     public fun rope(a: Particle, b: Particle, compliance: Float = 0f, rest: Float = Float.NaN): Link =
-        Link(rope(a.index, b.index, compliance, rest))
+        linkHandle(rope(particles.slotOf(a), particles.slotOf(b), compliance, rest))
 
     internal fun rope(a: Int, b: Int, compliance: Float = 0f, rest: Float = Float.NaN): Int =
         addLink(a, b, compliance, rest, ROPE)
 
-    /** Returns `true` if [link] is a rope: it only pulls, and goes slack when its ends come closer. */
-    public fun isRope(link: Link): Boolean = isRope(link.index)
+    /**
+     * Returns `true` if [link] is a rope: it only pulls, and goes slack when its ends come closer.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun isRope(link: Link): Boolean = isRope(slotOf(link))
 
     internal fun isRope(link: Int): Boolean = linkFlags[link] and ROPE != 0
 
-    /** Returns [link]'s first particle. */
-    public fun firstParticleOf(link: Link): Particle = Particle(linkA[link.index])
+    /**
+     * Returns [link]'s first particle.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun firstParticleOf(link: Link): Particle = particles.handle(linkA[slotOf(link)])
 
     internal fun linkA(link: Int): Int = linkA[link]
 
-    /** Returns [link]'s second particle. */
-    public fun secondParticleOf(link: Link): Particle = Particle(linkB[link.index])
+    /**
+     * Returns [link]'s second particle.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun secondParticleOf(link: Link): Particle = particles.handle(linkB[slotOf(link)])
 
     internal fun linkB(link: Int): Int = linkB[link]
 
-    /** Returns how long [link] wants to be. */
-    public fun restLengthOf(link: Link): Float = linkRest[link.index]
+    /**
+     * Returns how long [link] wants to be.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun restLengthOf(link: Link): Float = linkRest[slotOf(link)]
 
     internal fun restLength(link: Int): Float = linkRest[link]
 
-    /** Returns how far [link] is from its rest length right now, as a share of it: 0 at rest, 0.1 stretched by a tenth. */
-    public fun strainOf(link: Link): Float = strain(link.index)
+    /**
+     * Returns how far [link] is from its rest length right now, as a share of it: 0 at rest, 0.1 stretched by a tenth.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun strainOf(link: Link): Float = strain(slotOf(link))
 
     internal fun strain(link: Int): Float = currentDistance(linkA[link], linkB[link]) / linkRest[link] - 1f
 
@@ -184,11 +269,12 @@ public class Constraints internal constructor(private val particles: Particles) 
      * or cloth comes apart cleanly instead of hanging on by its bends.
      *
      * @throws IllegalArgumentException if [stretch] is neither 0 nor more than 1.
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
      *
      * @sample samples.physics.ConstraintSamples.setTear
      */
     public fun setTear(link: Link, stretch: Float) {
-        setTear(link.index, stretch)
+        setTear(slotOf(link), stretch)
     }
 
     internal fun setTear(link: Int, stretch: Float) {
@@ -196,20 +282,25 @@ public class Constraints internal constructor(private val particles: Particles) 
         linkTear[link] = stretch
     }
 
-    /** Returns the stretch [link] breaks at, or 0 when it never does. */
-    public fun tearOf(link: Link): Float = linkTear[link.index]
+    /**
+     * Returns the stretch [link] breaks at, or 0 when it never does.
+     *
+     * @throws IllegalArgumentException if [link] was removed or belongs to another world.
+     */
+    public fun tearOf(link: Link): Float = linkTear[slotOf(link)]
 
     internal fun tearAt(link: Int): Float = linkTear[link]
 
     /**
      * Holds [particle] at ([x], [y]), by default where it is now, and returns the pin's handle.
      *
-     * @throws IllegalArgumentException if [particle] is gone or [compliance] is negative or not finite.
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world, or
+     * [compliance] is negative or not finite.
      *
      * @sample samples.physics.ConstraintSamples.pin
      */
     public fun pin(particle: Particle, x: Float = particles.xOf(particle), y: Float = particles.yOf(particle), compliance: Float = 0f): Pin =
-        Pin(pin(particle.index, x, y, compliance))
+        pinHandle(pin(particles.slotOf(particle), x, y, compliance))
 
     internal fun pin(p: Int, x: Float = particles.x[p], y: Float = particles.y[p], compliance: Float = 0f): Int {
         requireParticle(p)
@@ -227,10 +318,12 @@ public class Constraints internal constructor(private val particles: Particles) 
     /**
      * Moves the point [pin] holds its particle at to ([x], [y]).
      *
+     * @throws IllegalArgumentException if [pin] was removed or belongs to another world.
+     *
      * @sample samples.physics.ConstraintSamples.pin
      */
     public fun movePin(pin: Pin, x: Float, y: Float) {
-        movePin(pin.index, x, y)
+        movePin(slotOf(pin), x, y)
     }
 
     internal fun movePin(pin: Int, x: Float, y: Float) {
@@ -238,18 +331,30 @@ public class Constraints internal constructor(private val particles: Particles) 
         pinY[pin] = y
     }
 
-    /** Returns the particle [pin] holds. */
-    public fun particleOf(pin: Pin): Particle = Particle(pinParticle[pin.index])
+    /**
+     * Returns the particle [pin] holds.
+     *
+     * @throws IllegalArgumentException if [pin] was removed or belongs to another world.
+     */
+    public fun particleOf(pin: Pin): Particle = particles.handle(pinParticle[slotOf(pin)])
 
     internal fun pinnedParticle(pin: Int): Int = pinParticle[pin]
 
-    /** Returns where [pin] holds its particle, across. */
-    public fun xOf(pin: Pin): Float = pinX[pin.index]
+    /**
+     * Returns where [pin] holds its particle, across.
+     *
+     * @throws IllegalArgumentException if [pin] was removed or belongs to another world.
+     */
+    public fun xOf(pin: Pin): Float = pinX[slotOf(pin)]
 
     internal fun pinX(pin: Int): Float = pinX[pin]
 
-    /** Returns where [pin] holds its particle, down. */
-    public fun yOf(pin: Pin): Float = pinY[pin.index]
+    /**
+     * Returns where [pin] holds its particle, down.
+     *
+     * @throws IllegalArgumentException if [pin] was removed or belongs to another world.
+     */
+    public fun yOf(pin: Pin): Float = pinY[slotOf(pin)]
 
     internal fun pinY(pin: Int): Float = pinY[pin]
 
@@ -270,13 +375,13 @@ public class Constraints internal constructor(private val particles: Particles) 
      * Keeps the area inside the closed ring of particles [ring], in order, at [rest], and returns its
      * handle. Without a [rest], it is the area the ring has now. The list is copied.
      *
-     * @throws IllegalArgumentException if [ring] has fewer than 3 particles, one of them is gone, or
-     * [compliance] is negative or not finite.
+     * @throws IllegalArgumentException if [ring] has fewer than 3 particles, one of them was removed or
+     * belongs to another world, or [compliance] is negative or not finite.
      *
      * @sample samples.physics.ConstraintSamples.area
      */
     public fun area(ring: List<Particle>, compliance: Float = 0f, rest: Float = Float.NaN): Area =
-        Area(area(IntArray(ring.size) { ring[it].index }, compliance, rest))
+        areaHandle(area(IntArray(ring.size) { particles.slotOf(ring[it]) }, compliance, rest))
 
     internal fun area(ring: IntArray, compliance: Float = 0f, rest: Float = Float.NaN): Int {
         require(ring.size >= 3) { "Area ring of ${ring.size} particles has fewer than 3." }
@@ -301,13 +406,21 @@ public class Constraints internal constructor(private val particles: Particles) 
         return area
     }
 
-    /** Returns the area inside [area]'s ring right now, in units squared. */
-    public fun currentAreaOf(area: Area): Float = currentArea(area.index)
+    /**
+     * Returns the area inside [area]'s ring right now, in units squared.
+     *
+     * @throws IllegalArgumentException if [area] was removed or belongs to another world.
+     */
+    public fun currentAreaOf(area: Area): Float = currentArea(slotOf(area))
 
     internal fun currentArea(area: Int): Float = signedArea(area) * areaSign[area]
 
-    /** Returns the area [area] wants its ring to cover, in units squared. */
-    public fun restAreaOf(area: Area): Float = areaRest[area.index]
+    /**
+     * Returns the area [area] wants its ring to cover, in units squared.
+     *
+     * @throws IllegalArgumentException if [area] was removed or belongs to another world.
+     */
+    public fun restAreaOf(area: Area): Float = areaRest[slotOf(area)]
 
     internal fun restArea(area: Int): Float = areaRest[area]
 
@@ -320,8 +433,15 @@ public class Constraints internal constructor(private val particles: Particles) 
 
     internal val areaEnd: Int get() = areas.end
 
-    /** Returns the particles of [area]'s ring, in the order they were given, as a new list. */
-    public fun ringOf(area: Area): List<Particle> = List(areaLength[area.index]) { Particle(ringParticles[areaStart[area.index] + it]) }
+    /**
+     * Returns the particles of [area]'s ring, in the order they were given, as a new list.
+     *
+     * @throws IllegalArgumentException if [area] was removed or belongs to another world.
+     */
+    public fun ringOf(area: Area): List<Particle> {
+        val c = slotOf(area)
+        return List(areaLength[c]) { particles.handle(ringParticles[areaStart[c] + it]) }
+    }
 
     internal fun ringSize(area: Int): Int = areaLength[area]
 
@@ -344,19 +464,21 @@ public class Constraints internal constructor(private val particles: Particles) 
      * clockwise on screen (y grows down), so a bend can be held curled one way. Without a [rest], it is
      * the angle they make now. Its [compliance] is per radian: how far it turns per unit of torque.
      *
-     * @throws IllegalArgumentException if a particle is gone, two of them are the same, or [compliance]
-     * is negative or not finite.
+     * @throws IllegalArgumentException if [a], [b] or [c] was removed or belongs to another world, two of
+     * them are the same, or [compliance] is negative or not finite.
      *
      * @sample samples.physics.ConstraintSamples.bend
      */
     public fun bend(a: Particle, b: Particle, c: Particle, compliance: Float = 0f, rest: Float = Float.NaN): Bend =
-        Bend(bend(a.index, b.index, c.index, compliance, rest))
+        bendHandle(bend(particles.slotOf(a), particles.slotOf(b), particles.slotOf(c), compliance, rest))
 
     internal fun bend(a: Int, b: Int, c: Int, compliance: Float = 0f, rest: Float = Float.NaN): Int {
         requireParticle(a)
         requireParticle(b)
         requireParticle(c)
-        require(a != b && b != c && a != c) { "Bend particles ${Particle(a)}, ${Particle(b)} and ${Particle(c)} are not three different ones." }
+        require(a != b && b != c && a != c) {
+            "Bend particles ${particles.handle(a)}, ${particles.handle(b)} and ${particles.handle(c)} are not three different ones."
+        }
         requireCompliance(compliance)
         val bend = bends.take()
         if (bend == bendA.size) growBends()
@@ -369,19 +491,33 @@ public class Constraints internal constructor(private val particles: Particles) 
         return bend
     }
 
-    /** Returns the angle [bend]'s line turns at its middle particle right now, in radians from -π to π. */
-    public fun angleOf(bend: Bend): Float = bendAngle(bend.index)
+    /**
+     * Returns the angle [bend]'s line turns at its middle particle right now, in radians from -π to π.
+     *
+     * @throws IllegalArgumentException if [bend] was removed or belongs to another world.
+     */
+    public fun angleOf(bend: Bend): Float = bendAngle(slotOf(bend))
 
     internal fun bendAngle(bend: Int): Float = angle(bendA[bend], bendB[bend], bendC[bend])
 
-    /** Returns the angle [bend] wants at its middle particle, in radians. */
-    public fun restAngleOf(bend: Bend): Float = bendRest[bend.index]
+    /**
+     * Returns the angle [bend] wants at its middle particle, in radians.
+     *
+     * @throws IllegalArgumentException if [bend] was removed or belongs to another world.
+     */
+    public fun restAngleOf(bend: Bend): Float = bendRest[slotOf(bend)]
 
     internal fun restAngle(bend: Int): Float = bendRest[bend]
 
-    /** Returns [bend]'s three particles, first, middle and last, as a new list. */
-    public fun particlesOf(bend: Bend): List<Particle> =
-        listOf(Particle(bendA[bend.index]), Particle(bendB[bend.index]), Particle(bendC[bend.index]))
+    /**
+     * Returns [bend]'s three particles, first, middle and last, as a new list.
+     *
+     * @throws IllegalArgumentException if [bend] was removed or belongs to another world.
+     */
+    public fun particlesOf(bend: Bend): List<Particle> {
+        val c = slotOf(bend)
+        return listOf(particles.handle(bendA[c]), particles.handle(bendB[c]), particles.handle(bendC[c]))
+    }
 
     internal fun bendA(bend: Int): Int = bendA[bend]
 
@@ -402,36 +538,55 @@ public class Constraints internal constructor(private val particles: Particles) 
         bends.remove(bend)
     }
 
-    /** Returns `true` if [link] is still there: not removed and not torn. */
-    public fun isAlive(link: Link): Boolean = links.isAlive(link.index)
+    /**
+     * Returns `true` if [link] is still there: made in this world, not removed and not torn. A handle
+     * kept after it went returns `false`, even once a new link has the slot.
+     */
+    public fun isAlive(link: Link): Boolean = links.isCurrent(link.bits)
 
-    /** Returns `true` if [pin] is still there. */
-    public fun isAlive(pin: Pin): Boolean = pins.isAlive(pin.index)
+    /** Returns `true` if [pin] is still there: made in this world and not removed. */
+    public fun isAlive(pin: Pin): Boolean = pins.isCurrent(pin.bits)
 
-    /** Returns `true` if [area] is still there. */
-    public fun isAlive(area: Area): Boolean = areas.isAlive(area.index)
+    /** Returns `true` if [area] is still there: made in this world and not removed. */
+    public fun isAlive(area: Area): Boolean = areas.isCurrent(area.bits)
 
-    /** Returns `true` if [bend] is still there: not removed, and not broken with a torn link. */
-    public fun isAlive(bend: Bend): Boolean = bends.isAlive(bend.index)
+    /** Returns `true` if [bend] is still there: made in this world, not removed, and not broken with a torn link. */
+    public fun isAlive(bend: Bend): Boolean = bends.isCurrent(bend.bits)
 
-    /** Removes [link]. Removing one that is already gone does nothing. */
+    /**
+     * Removes [link].
+     *
+     * @throws IllegalArgumentException if [link] was already removed or torn, or belongs to another world.
+     */
     public fun remove(link: Link) {
-        links.remove(link.index)
+        links.remove(slotOf(link))
     }
 
-    /** Removes [pin], letting its particle go. Removing one that is already gone does nothing. */
+    /**
+     * Removes [pin], letting its particle go.
+     *
+     * @throws IllegalArgumentException if [pin] was already removed or belongs to another world.
+     */
     public fun remove(pin: Pin) {
-        pins.remove(pin.index)
+        pins.remove(slotOf(pin))
     }
 
-    /** Removes [area]. Its slot is reused, but the room its ring took is not. Removing one that is already gone does nothing. */
+    /**
+     * Removes [area]. Its slot is reused, but the room its ring took is not.
+     *
+     * @throws IllegalArgumentException if [area] was already removed or belongs to another world.
+     */
     public fun remove(area: Area) {
-        areas.remove(area.index)
+        areas.remove(slotOf(area))
     }
 
-    /** Removes [bend]. Removing one that is already gone does nothing. */
+    /**
+     * Removes [bend].
+     *
+     * @throws IllegalArgumentException if [bend] was already removed or broken, or belongs to another world.
+     */
     public fun remove(bend: Bend) {
-        bends.remove(bend.index)
+        bends.remove(slotOf(bend))
     }
 
     override fun toString(): String = "Constraints(links=$linkCount, pins=$pinCount, areas=$areaCount, bends=$bendCount)"
@@ -661,7 +816,7 @@ public class Constraints internal constructor(private val particles: Particles) 
     private fun addLink(a: Int, b: Int, compliance: Float, rest: Float, flags: Int): Int {
         requireParticle(a)
         requireParticle(b)
-        require(a != b) { "Link particle ${Particle(a)} is both of its ends." }
+        require(a != b) { "Link particle ${particles.handle(a)} is both of its ends." }
         val length = if (rest.isNaN()) currentDistance(a, b) else rest
         require(length > 0f && length.isFinite()) { "Rest length $length is not finite and more than 0." }
         requireCompliance(compliance)
@@ -677,7 +832,7 @@ public class Constraints internal constructor(private val particles: Particles) 
         return link
     }
 
-    private fun requireParticle(p: Int) = require(particles.isAliveAt(p)) { "Particle ${Particle(p)} is not in the world." }
+    private fun requireParticle(p: Int) = require(particles.isAliveAt(p)) { "Particle ${particles.handle(p)} is not in the world." }
 
     private fun requireCompliance(compliance: Float) =
         require(compliance >= 0f && compliance.isFinite()) { "Compliance $compliance is negative or not finite." }
@@ -730,11 +885,16 @@ public class Constraints internal constructor(private val particles: Particles) 
 /**
  * Which handles of a store are alive, with a free list so removed ones come back. [take] returns the
  * next handle, which is [end] - 1 when the store had to grow, so the caller grows its arrays then.
+ * Each slot's generation, in [generations], goes up when it is freed, so a handle to what was there
+ * before is told apart from one to what is there now.
  */
-internal class Slots {
+internal class Slots(world: Int = 0) {
     private var alive = BooleanArray(16)
     private var free = IntArray(16)
     private var freeCount = 0
+
+    /** The generation of each slot, and the world's number: see [bits] and [isCurrent]. */
+    val generations = Generations(world)
 
     var end = 0
         private set
@@ -750,16 +910,30 @@ internal class Slots {
 
     fun isAlive(slot: Int): Boolean = slot in 0 until end && alive[slot]
 
+    /** Returns the bits of the handle of what is in [slot] now. */
+    fun bits(slot: Int): Long = generations.bits(slot)
+
+    /** Whether [bits] is the handle of what is in its slot now, in this world. */
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end)
+
+    /** Returns why [handle], with [bits], is not current: see [Generations.problem]. */
+    fun problem(handle: Any, bits: Long): String = generations.problem(handle, bits)
+
     fun remove(slot: Int) {
         if (!isAlive(slot)) return
         alive[slot] = false
+        generations.bump(slot)
         if (freeCount == free.size) free = free.copyOf(free.size * 2)
         free[freeCount++] = slot
     }
 
     fun clear() {
+        generations.bumpAll(end)
         alive.fill(false, 0, end)
         end = 0
         freeCount = 0
     }
+
+    override fun toString(): String = "Slots(count=$count, end=$end)"
 }
