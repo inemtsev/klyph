@@ -153,7 +153,8 @@ last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity
 entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
 `originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body)` is moved only by the
 world whose number its handle carries, the app's or a scene's, and the deprecated `of(body, world)` drops
-the world), `SceneBuilder.addPhysics { }`
+the world; `Physics.entityOrNull(body)` reads the slot table, the internal `LinkedEntities`, that each
+`follow` fills as it moves the entities), `SceneBuilder.addPhysics { }`
 giving a scene its own world, made by an `onPrepare` action (`SceneBuilder.onPrepare` runs before every `onEnter`)
 and kept on an entity the scene owns, stepped by a FIXED_UPDATE scene system where it was added, so a
 pushed scene freezes it, and tracked by the internal `SceneWorlds` resource; `app.physics` is the topmost

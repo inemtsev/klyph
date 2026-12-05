@@ -3,6 +3,7 @@ package klyph.physics
 import klyph.app.App
 import klyph.app.Phase
 import klyph.entity.ComponentType
+import klyph.entity.Entity
 import klyph.entity.Transform
 import klyph.entity.World
 import klyph.scene.SceneBuilder
@@ -39,6 +40,17 @@ public class Physics(world: PhysicsWorld) {
     public var stepCount: Long = 0L
         private set
 
+    /** The entities each kind of body was last followed to, by slot. */
+    private val rigidEntities = LinkedEntities()
+    private val softEntities = LinkedEntities()
+    private val particleEntities = LinkedEntities()
+
+    /** The entity world given to the last [follow], whose entities the tables hold. */
+    private var followed: World? = null
+
+    /** Number of [follow] calls so far, which stamps each table entry with the follow that wrote it. */
+    private var follows = 0
+
     /**
      * Steps [world] by [dt], then moves the entities of [entities] linked to it to their bodies, as
      * [follow] does.
@@ -60,9 +72,59 @@ public class Physics(world: PhysicsWorld) {
     public fun follow(entities: World) {
         val world = world
         val number = world.number
-        entities.forEach(PhysicsBody, Transform) { _, body, transform ->
-            if (body.worldNumber == number) body.moveTo(world, transform)
+        if (follows == Int.MAX_VALUE) {
+            rigidEntities.forget()
+            softEntities.forget()
+            particleEntities.forget()
+            follows = 0
         }
+        val stamp = ++follows
+        followed = entities
+        entities.forEach(PhysicsBody, Transform) { entity, body, transform ->
+            if (body.worldNumber == number && body.moveTo(world, transform)) {
+                when (body.kind) {
+                    PhysicsBody.RIGID -> rigidEntities.put(body.bits, entity, stamp)
+                    PhysicsBody.SOFT -> softEntities.put(body.bits, entity, stamp)
+                    else -> particleEntities.put(body.bits, entity, stamp)
+                }
+            }
+        }
+    }
+
+    /**
+     * Returns the entity the last [follow] or [step] moved to [body], or `null` if none did. It is
+     * found in a table the follow fills as it moves the entities, so it allocates nothing and costs
+     * one array read: a contact's body becomes the piece it is drawn as, with no map kept by the game.
+     *
+     * Returns `null` for a body of another world than [world], for a body that has been removed, for
+     * an entity destroyed since, and for a link added since the last follow, which the next one finds.
+     * When two entities are linked to one body, the one the follow came to last is returned.
+     *
+     * @sample samples.physics.AppSamples.entityOrNull
+     */
+    public fun entityOrNull(body: RigidBody): Entity? {
+        val bodies = world.rigidBodies
+        if (!bodies.generations.isCurrent(body.bits, bodies.end)) return null
+        return rigidEntities.get(body.bits, follows, followed)
+    }
+
+    /**
+     * Returns the entity the last [follow] or [step] moved to [body], or `null` if none did, as the
+     * rigid body's [entityOrNull] does.
+     */
+    public fun entityOrNull(body: SoftBody): Entity? {
+        if (!world.softBodies.slots.isCurrent(body.bits)) return null
+        return softEntities.get(body.bits, follows, followed)
+    }
+
+    /**
+     * Returns the entity the last [follow] or [step] moved to [particle], or `null` if none did, as
+     * the rigid body's [entityOrNull] does.
+     */
+    public fun entityOrNull(particle: Particle): Entity? {
+        val particles = world.particles
+        if (!particles.generations.isCurrent(particle.bits, particles.end)) return null
+        return particleEntities.get(particle.bits, follows, followed)
     }
 
     override fun toString(): String = "Physics(steps=$stepCount, paused=$isPaused)"
@@ -87,9 +149,10 @@ public class Physics(world: PhysicsWorld) {
  * @sample samples.physics.AppSamples.physicsBody
  */
 public class PhysicsBody private constructor(
-    private val kind: Int,
+    /** What kind of body it follows: [RIGID], [SOFT] or [PARTICLE]. */
+    internal val kind: Int,
     /** The bits of the body's handle, which name its slot, its generation and its world. */
-    private val bits: Long,
+    internal val bits: Long,
 ) {
     /** The number of the world the body is in. */
     internal val worldNumber: Int get() = HandleBits.world(bits)
@@ -97,37 +160,43 @@ public class PhysicsBody private constructor(
     /** For a soft body: the angle its first ring point was at, seen from its middle, when first followed. */
     private var startAngle = Float.NaN
 
-    internal fun moveTo(world: PhysicsWorld, transform: Transform) {
-        when (kind) {
-            RIGID -> {
-                val bodies = world.rigidBodies
-                if (!bodies.generations.isCurrent(bits, bodies.end)) return
-                val b = HandleBits.index(bits)
-                transform.x = bodies.originX(b)
-                transform.y = bodies.originY(b)
-                transform.rotation = bodies.angle(b)
-            }
-            SOFT -> {
-                val bodies = world.softBodies
-                if (!bodies.slots.isCurrent(bits)) return
-                val b = HandleBits.index(bits)
-                val x = bodies.centerX(b)
-                val y = bodies.centerY(b)
-                val first = bodies.particle(b, 0)
-                val angle = atan2(world.particles.y(first) - y, world.particles.x(first) - x)
-                if (startAngle.isNaN()) startAngle = angle
-                transform.x = x
-                transform.y = y
-                transform.rotation = wrap(angle - startAngle)
-            }
-            else -> {
-                val particles = world.particles
-                if (!particles.generations.isCurrent(bits, particles.end)) return
-                val p = HandleBits.index(bits)
-                transform.x = particles.x(p)
-                transform.y = particles.y(p)
-            }
-        }
+    /** Moves [transform] to the body in [world], and returns `false`, moving nothing, if the body was removed. */
+    internal fun moveTo(world: PhysicsWorld, transform: Transform): Boolean = when (kind) {
+        RIGID -> moveToRigidBody(world.rigidBodies, transform)
+        SOFT -> moveToSoftBody(world, transform)
+        else -> moveToParticle(world.particles, transform)
+    }
+
+    private fun moveToRigidBody(bodies: RigidBodies, transform: Transform): Boolean {
+        if (!bodies.generations.isCurrent(bits, bodies.end)) return false
+        val b = HandleBits.index(bits)
+        transform.x = bodies.originX(b)
+        transform.y = bodies.originY(b)
+        transform.rotation = bodies.angle(b)
+        return true
+    }
+
+    private fun moveToSoftBody(world: PhysicsWorld, transform: Transform): Boolean {
+        val bodies = world.softBodies
+        if (!bodies.slots.isCurrent(bits)) return false
+        val b = HandleBits.index(bits)
+        val x = bodies.centerX(b)
+        val y = bodies.centerY(b)
+        val first = bodies.particle(b, 0)
+        val angle = atan2(world.particles.y(first) - y, world.particles.x(first) - x)
+        if (startAngle.isNaN()) startAngle = angle
+        transform.x = x
+        transform.y = y
+        transform.rotation = wrap(angle - startAngle)
+        return true
+    }
+
+    private fun moveToParticle(particles: Particles, transform: Transform): Boolean {
+        if (!particles.generations.isCurrent(bits, particles.end)) return false
+        val p = HandleBits.index(bits)
+        transform.x = particles.x(p)
+        transform.y = particles.y(p)
+        return true
     }
 
     override fun toString(): String {
@@ -141,9 +210,9 @@ public class PhysicsBody private constructor(
 
     /** Makes the links, and is the component type they are stored under. */
     public companion object : ComponentType<PhysicsBody>("PhysicsBody") {
-        private const val RIGID = 0
-        private const val SOFT = 1
-        private const val PARTICLE = 2
+        internal const val RIGID = 0
+        internal const val SOFT = 1
+        internal const val PARTICLE = 2
 
         /**
          * Returns a link that follows [body]: its shapes' origin and its angle. The [Physics] that
@@ -276,3 +345,57 @@ public val App.physicsOrNull: Physics?
 
 /** Returns the worlds of this app's scenes, made the first time a scene with a world enters. */
 private fun App.sceneWorlds(): SceneWorlds = resources.sceneWorlds { SceneWorlds(StackOrder(scenes), world) }
+
+/**
+ * The entities one kind of body was followed to, by slot: the handle's bits, the entity and the
+ * number of the follow that wrote them. An entity is stored only when it changes, so a follow that
+ * finds the same links as the last allocates nothing.
+ */
+internal class LinkedEntities {
+    private var bits = LongArray(0)
+    private var stamps = IntArray(0)
+    private var entities = arrayOfNulls<Entity>(0)
+
+    /** Writes down that the follow numbered [stamp] moved [entity] to the body of handle [bits]. */
+    fun put(bits: Long, entity: Entity, stamp: Int) {
+        val slot = HandleBits.index(bits)
+        if (slot >= stamps.size) grow(slot)
+        this.bits[slot] = bits
+        stamps[slot] = stamp
+        val old = entities[slot]
+        if (old == null || old.index != entity.index || old.generation != entity.generation) entities[slot] = entity
+    }
+
+    /**
+     * Returns the entity the follow numbered [stamp] moved to the body of handle [bits], if it is
+     * still alive in [entities], or `null`.
+     */
+    fun get(bits: Long, stamp: Int, entities: World?): Entity? {
+        val slot = HandleBits.index(bits)
+        val entity = if (isFollowed(slot, bits, stamp)) this.entities[slot] else null
+        // Returned as read from the array, already boxed: a non-null Entity returned as Entity? would be boxed anew.
+        return if (entity != null && entities != null && entities.isAlive(entity)) this.entities[slot] else null
+    }
+
+    /** Whether the follow numbered [stamp] wrote [slot], for the body of handle [bits]. */
+    private fun isFollowed(slot: Int, bits: Long, stamp: Int): Boolean =
+        slot < stamps.size && stamps[slot] == stamp && this.bits[slot] == bits
+
+    /** Forgets every entry, before the follow count starts again. */
+    fun forget() {
+        stamps.fill(0)
+    }
+
+    private fun grow(slot: Int) {
+        val size = maxOf(slot + 1, stamps.size * 2, MIN_SIZE)
+        bits = bits.copyOf(size)
+        stamps = stamps.copyOf(size)
+        entities = entities.copyOf(size)
+    }
+
+    override fun toString(): String = "LinkedEntities(slots=${stamps.size})"
+
+    private companion object {
+        const val MIN_SIZE = 16
+    }
+}

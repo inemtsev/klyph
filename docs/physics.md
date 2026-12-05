@@ -251,7 +251,9 @@ pairs that started and stopped touching, `sensorsEntered` and `sensorsExited` wh
 and left a sensor, and `brokenJointAt` the joints that broke. A body with
 `ContactResponse.SENSE` is a sensor: it pushes nothing and only notices. Each `Touch` names its
 two sides as `TouchSide` values, which compare with `TouchSide.of(handle)` and
-`TouchSide.SOLIDS`.
+`TouchSide.SOLIDS`. Each list reuses its `Touch` objects every step, so keep a touch's sides, not
+the touch. `physics.entityOrNull(body)` returns the entity linked to a body, so a contact leads to
+the piece it hit with no map of bodies kept by the game.
 
 <!-- snippet: events -->
 ```kotlin
@@ -267,6 +269,9 @@ addSystem(Phase.FIXED_UPDATE) { _ ->
     for (i in 0 until world.events.contactsBegun.size) {
         val touch = world.events.contactsBegun[i]
         if (touch.involves(TouchSide.SOLIDS)) println("Something landed: $touch")
+        // The entity drawn for a body, found in a table the step fills as it moves entities.
+        val crate = if (touch.a.kind == TouchKind.RIGID_BODY) physics.entityOrNull(touch.a.toRigidBody()) else null
+        if (crate != null) println("Crate $crate bumped into something")
     }
 }
 ```

@@ -60,6 +60,12 @@ addSystem(Phase.FIXED_UPDATE) { app -> /* read contacts and sensors: app.physics
 **Finding it again** 🔎: any system can say `app.physics.world`. It's the world of the topmost scene
 that has one, or else the app's.
 
+**From a body back to its entity** 🔙: `app.physics.entityOrNull(body)` returns the entity a step last
+moved to that body. Each step fills a table by slot as it moves the entities, so the lookup is one
+array read and allocates nothing. A contact's `touch.a.toRigidBody()` becomes the crate it hit, with
+no `HashMap<RigidBody, Crate>` to keep. It's `null` for a removed body, a destroyed entity, another
+world's body, and a link added since the last step.
+
 **A world per scene** 🎬: the same three lines go in a scene's builder, with `addPhysics { PhysicsWorld() }`
 in the middle. The step is one of the scene's systems, so a pushed pause menu freezes it and a pop
 goes on from the same step, with no `isPaused` to toggle. The world is made before any `onEnter`

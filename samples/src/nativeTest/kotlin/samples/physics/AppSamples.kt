@@ -51,6 +51,25 @@ class AppSamples {
     }
 
     @Sample
+    fun entityOrNull() {
+        val physics = Physics(PhysicsWorld())
+        val entities = World()
+        val crate = physics.world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
+        val entity = entities.create()
+        entities.add(entity, Transform, Transform())
+        entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
+
+        // Found once a step has moved the entity to its crate.
+        assertTrue(physics.entityOrNull(crate) == null)
+        physics.step(entities, 1.seconds / 60)
+        assertTrue(physics.entityOrNull(crate) == entity)
+
+        // A removed crate has no entity, even before the next step.
+        physics.world.rigidBodies.remove(crate)
+        assertTrue(physics.entityOrNull(crate) == null)
+    }
+
+    @Sample
     fun addPhysics() {
         val table = buildScene("table") {
             addSystem(Phase.FIXED_UPDATE) { app ->

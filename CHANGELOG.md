@@ -16,6 +16,7 @@ All notable changes to klyph are recorded here. The format follows
 - Physics handles know their world and when their thing was removed: `isAlive` is `false` for a
   removed body's handle, even once a new body has its slot.
 - `PhysicsBody.of(body)` links to a body of any world, the app's or a scene's, and only that world moves the entity.
+- `Physics.entityOrNull(body)`: the entity linked to a body, so a contact leads to the piece it hit.
 
 ### Changed
 

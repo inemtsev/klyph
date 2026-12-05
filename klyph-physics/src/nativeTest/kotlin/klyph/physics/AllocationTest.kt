@@ -8,6 +8,7 @@ import klyph.scene.buildScene
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.seconds
@@ -75,26 +76,44 @@ class AllocationTest {
         resources.insert(worlds)
         resources.insert(app)
         // Crates in both worlds, linked to entities the same way.
+        val sceneCrates = ArrayList<RigidBody>()
+        val appCrates = ArrayList<RigidBody>()
         repeat(100) {
             val x = 20f * (it % 10)
             val y = 20f * (it / 10)
             val inScene = entities.create()
             entities.add(inScene, Transform, Transform(x, y))
-            entities.add(inScene, PhysicsBody, PhysicsBody.of(scene.world.rigidBody(Shape.box(10f, 10f), x, y)))
+            val sceneCrate = scene.world.rigidBody(Shape.box(10f, 10f), x, y)
+            sceneCrates += sceneCrate
+            entities.add(inScene, PhysicsBody, PhysicsBody.of(sceneCrate))
             val inApp = entities.create()
             entities.add(inApp, Transform, Transform(x, y))
-            entities.add(inApp, PhysicsBody, PhysicsBody.of(app.world.rigidBody(Shape.box(10f, 10f), x, y)))
+            val appCrate = app.world.rigidBody(Shape.box(10f, 10f), x, y)
+            appCrates += appCrate
+            entities.add(inApp, PhysicsBody, PhysicsBody.of(appCrate))
         }
         val dt = (1.0 / 60).seconds
         var found = 0
+        var linked = 0
         val objects = measure {
             repeat(300) {
                 if (physicsOf(level, resources) === scene) found++
                 sceneWorld.step(entities, dt)
                 app.step(entities, dt)
+                for (i in 0 until sceneCrates.size) {
+                    if (scene.entityOrNull(sceneCrates[i]) != null) linked++
+                    if (app.entityOrNull(appCrates[i]) != null) linked++
+                    if (app.entityOrNull(sceneCrates[i]) != null) linked--
+                }
             }
         }
         assertTrue(found > 0)
+        assertTrue(linked > 0)
+        // Every crate found its entity, and none in the other world.
+        assertEquals(200, sceneCrates.indices.sumOf { i ->
+            listOf(scene.entityOrNull(sceneCrates[i]), app.entityOrNull(appCrates[i]), app.entityOrNull(sceneCrates[i]))
+                .let { (a, b, c) -> (if (a != null) 1 else 0) + (if (b != null) 1 else 0) - (if (c != null) 1 else 0) }
+        })
         assertTrue(objects < 20, "300 steps of the bridge allocated $objects objects")
     }
 
