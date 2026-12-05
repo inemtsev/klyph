@@ -77,7 +77,7 @@ private fun Round.playHits(app: App, body: RigidBody, speed: Float) {
         val touch = begun[i]
         if (!touch.involves(side) || speed < HIT_SOUND_SPEED) continue
         val other = if (touch.a == side) touch.b else touch.a
-        val isWood = other.kind == TouchKind.RIGID_BODY && pieceKinds[other.toRigidBody()]?.isWood == true
+        val isWood = other.kind == TouchKind.RIGID_BODY && blockOrNull(app, other.toRigidBody())?.kind?.isWood == true
         app.audio.play(if (isWood) game.sounds.hitWood else game.sounds.hitStone, volume = 0.8f)
     }
 }
@@ -92,23 +92,22 @@ private const val HIT_SOUND_SPEED = 60f
 fun Round.listenForThuds(app: App) {
     thudCooldown -= app.time.fixedDeltaSeconds
     if (thudCooldown > 0f) return
-    val body = fallingPieceOrNull(app) ?: return
-    val kind = pieceKinds.getValue(body)
+    val block = fallingPieceOrNull(app) ?: return
     val bodies = app.physics.world.rigidBodies
-    app.audio.play(if (kind.isWood) game.sounds.hitWood else game.sounds.hitStone, volume = 0.5f, pitch = 0.8f)
-    app.commands.spawnDust(game.art, bodies.xOf(body), bodies.yOf(body))
+    app.audio.play(if (block.kind.isWood) game.sounds.hitWood else game.sounds.hitStone, volume = 0.5f, pitch = 0.8f)
+    app.commands.spawnDust(game.art, bodies.xOf(block.body), bodies.yOf(block.body))
     shake = Tuning.SHAKE_SECONDS
     thudCooldown = Tuning.THUD_GAP_SECONDS
 }
 
 /** Returns the first piece that began to touch something in the last step faster than [Tuning.THUD_SPEED], or `null`. */
-private fun Round.fallingPieceOrNull(app: App): RigidBody? {
+private fun fallingPieceOrNull(app: App): Block? {
     val begun = app.physics.world.events.contactsBegun
     for (i in 0 until begun.size) {
         val touch = begun[i]
         val side = if (touch.a.kind == TouchKind.RIGID_BODY) touch.a else touch.b
-        val body = if (side.kind == TouchKind.RIGID_BODY) side.toRigidBody() else null
-        if (body != null && body in pieceKinds && speedOf(app, body) >= Tuning.THUD_SPEED) return body
+        val block = if (side.kind == TouchKind.RIGID_BODY) blockOrNull(app, side.toRigidBody()) else null
+        if (block != null && speedOf(app, block.body) >= Tuning.THUD_SPEED) return block
     }
     return null
 }
@@ -119,7 +118,6 @@ fun Round.clearFallen(app: App) {
     app.world.forEach(Block, Transform) { entity, block, transform ->
         if (transform.y < Tuning.FALLEN_Y || !bodies.isAlive(block.body)) return@forEach
         bodies.remove(block.body)
-        pieceKinds.remove(block.body)
         app.commands.destroy(entity)
     }
 }

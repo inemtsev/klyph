@@ -408,7 +408,7 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
         commands.spawn {
             add(Transform, Transform(x, y, rotation = angle))
             add(Sprite, sprite)
-            add(PhysicsBody, PhysicsBody.of(body, world))
+            add(PhysicsBody, PhysicsBody.of(body))
             add(Interpolated, Interpolated)
         }
     }
