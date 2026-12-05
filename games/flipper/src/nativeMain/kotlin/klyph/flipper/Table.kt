@@ -190,7 +190,7 @@ class Table(
          */
         val WALLS: CollisionLayers = CollisionLayers.of(1)
         val MOVING: CollisionLayers = CollisionLayers.of(2)
-        val MOVING_MASK = CollisionLayers(CollisionLayers.ALL.bits and WALLS.bits.inv())
+        val MOVING_MASK = CollisionLayers.ALL - WALLS
 
         // How each kind of surface bounces. Restitution mixes as the larger of the two, so the
         // ball's own low value lets each part decide.

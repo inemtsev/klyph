@@ -13,6 +13,7 @@ All notable changes to klyph are recorded here. The format follows
 - `PhysicsBody.of(body, world)`: a link that only that world moves.
 - `SceneBuilder.onPrepare`: an action that runs as a scene enters, before all of its `onEnter` actions.
 - `Scancode.SLASH`, `COMMA`, `PERIOD` and the other punctuation keys.
+- `CollisionLayers.minus`: `CollisionLayers.ALL - WALLS` for every layer but one.
 
 ### Changed
 

@@ -205,7 +205,7 @@ object SorterScene : Scene {
             val red = dropped % 2 == 0
             val layers = if (red) RED else BLUE
             // everything but the other colour's gate
-            val mask = CollisionLayers(CollisionLayers.ALL.bits and (if (red) RED_GATE else BLUE_GATE).bits.inv())
+            val mask = CollisionLayers.ALL - (if (red) RED_GATE else BLUE_GATE)
             items += when (dropped / 2 % 3) {
                 0 -> Item(TouchSide.of(world.rigidBody(Shape.circle(8f), x, y).also { bodies.setLayers(it, layers, mask) }), red)
                 1 -> Item(TouchSide.of(world.rigidBody(Shape.box(14f, 14f), x, y, angle = 0.3f).also { bodies.setLayers(it, layers, mask) }), red)

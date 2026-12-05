@@ -19,6 +19,8 @@ class CollisionLayerSets {
         assertTrue(enemyMask.intersects(bullet))
         assertFalse(enemyMask.intersects(enemy))
         assertTrue(CollisionLayers.ALL.intersects(enemy))
+        assertFalse((CollisionLayers.ALL - enemy).intersects(enemy))
+        assertPrints(enemyMask - bullet, "CollisionLayers(0)")
         assertPrints(CollisionLayers.NONE, "CollisionLayers()")
         assertFailsWith<IllegalArgumentException> { CollisionLayers.of(32) }
     }
