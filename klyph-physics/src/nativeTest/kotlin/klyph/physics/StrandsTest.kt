@@ -121,6 +121,17 @@ class StrandsTest {
     }
 
     @Test
+    fun aStrandsRestLengthInAnotherWorldThrows() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        val rope = world.rope(0f, 0f, 40f, 0f, segments = 4)
+        val other = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        other.rope(0f, 0f, 40f, 0f, segments = 4)
+        val e = assertFailsWith<IllegalArgumentException> { rope.restLength(other) }
+        assertTrue("another world" in e.message.orEmpty(), e.message)
+        assertFailsWith<IllegalArgumentException> { rope.length(other) }
+    }
+
+    @Test
     fun aClothPulledApartTearsCleanlyIntoTwo() {
         val world = PhysicsWorld()
         val columns = 20

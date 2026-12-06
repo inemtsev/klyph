@@ -53,8 +53,14 @@ public fun Strand.length(world: PhysicsWorld): Float {
  * @throws IllegalArgumentException if one of the strand's links belongs to another world.
  */
 public fun Strand.restLength(world: PhysicsWorld): Float {
+    val cs = world.constraints
+    val generations = cs.links.generations
     var sum = 0f
-    for (link in links) if (world.constraints.isAlive(link)) sum += world.constraints.restLengthOf(link)
+    for (link in links) {
+        // checked before liveness, which another world's link would fail too and be skipped
+        require(HandleBits.world(link.bits) == generations.world) { generations.problem(link, link.bits) }
+        if (cs.isAlive(link)) sum += cs.restLengthOf(link)
+    }
     return sum
 }
 
