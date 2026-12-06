@@ -108,6 +108,19 @@ class StrandsTest {
     }
 
     @Test
+    fun aTornStrandsRestLengthIsThatOfTheLinksThatStillHold() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        val rope = world.rope(0f, 0f, 40f, 0f, segments = 4)
+        val cs = world.constraints
+        assertEquals(40f, rope.restLength(world), 0.01f)
+        cs.setTear(rope.links[3], 1.5f)
+        cs.pin(rope.last, 200f, 0f)
+        repeat(3) { world.step(dt) }
+        assertFalse(cs.isAlive(rope.links[3]))
+        assertEquals(30f, rope.restLength(world), 0.01f)
+    }
+
+    @Test
     fun aClothPulledApartTearsCleanlyIntoTwo() {
         val world = PhysicsWorld()
         val columns = 20

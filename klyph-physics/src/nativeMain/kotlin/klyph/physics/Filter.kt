@@ -330,8 +330,9 @@ internal class TouchPairs {
         }
 
         /**
-         * Packs a touch: two bits of kind and 29 of handle a side, so its high and low 32 bits are each
-         * a [TouchSide]. The solids' handle is 0.
+         * Packs a touch: each side is a kind (two bits) and a handle slot (29 bits), the first side's in
+         * the high half and the second's in the low half of the key, with the kind above the slot in
+         * each. The solids' slot is 0.
          */
         fun key(kindA: Int, a: Int, kindB: Int, b: Int): Long =
             (kindA.toLong() shl 61) or ((a.toLong() and HANDLE) shl 32) or (kindB.toLong() shl 29) or (b.toLong() and HANDLE)

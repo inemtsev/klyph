@@ -36,10 +36,7 @@ class FiltersTest {
         val RED = CollisionLayers.of(1)
         val BLUE = CollisionLayers.of(2)
         val GATE = CollisionLayers.of(3)
-        val NOT_GATE = allBut(GATE)
-
-        /** Every layer but [layers]. */
-        fun allBut(layers: CollisionLayers) = CollisionLayers(CollisionLayers.ALL.bits and layers.bits.inv())
+        val NOT_GATE = CollisionLayers.ALL - GATE
     }
 
     /** A touch as `"a b"`, each side as its kind and handle. */
@@ -114,7 +111,7 @@ class FiltersTest {
     fun twoBlobsThatFilterEachOtherOutPassThrough() {
         val world = room()
         val below = world.softBody(TestBodies.dome(), 320f, floor)
-        world.softBodies.setLayers(below, BLUE, allBut(RED))
+        world.softBodies.setLayers(below, BLUE, CollisionLayers.ALL - RED)
         val above = world.softBody(TestBodies.dome(), 320f, floor - 120f)
         world.softBodies.setLayers(above, RED, CollisionLayers.ALL)
         steps(world, 2f)

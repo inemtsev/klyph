@@ -16,7 +16,7 @@
 ```kotlin
 val RED = CollisionLayers.of(1)
 val RED_GATE = CollisionLayers.of(3)
-val notRedGate = CollisionLayers(CollisionLayers.ALL.bits and RED_GATE.bits.inv())
+val notRedGate = CollisionLayers.ALL - RED_GATE
 
 world.rigidBodies.setLayers(gate, RED_GATE, CollisionLayers.ALL)
 world.rigidBodies.setLayers(ball, RED, notRedGate)   // passes the red gate
