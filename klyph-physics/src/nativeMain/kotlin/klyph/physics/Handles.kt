@@ -203,11 +203,14 @@ internal class Generations(val world: Int) {
         return HandleBits.pack(slot, generation[slot], world)
     }
 
-    /** Whether [bits] is the handle of what is in its slot now, a slot below [end] of this world's store. */
+    /**
+     * Whether [bits] is the handle of what is in its slot now, a slot below [end] of this world's store
+     * that [isLive] says holds something, as a removed slot whose generation came round again does not.
+     */
     @Suppress("NOTHING_TO_INLINE")
-    inline fun isCurrent(bits: Long, end: Int): Boolean {
+    inline fun isCurrent(bits: Long, end: Int, isLive: (slot: Int) -> Boolean): Boolean {
         val slot = HandleBits.index(bits)
-        return slot < end && slot < generation.size && bits == HandleBits.pack(slot, generation[slot], world)
+        return slot < end && slot < generation.size && bits == HandleBits.pack(slot, generation[slot], world) && isLive(slot)
     }
 
     /** Frees [slot]: every handle made before names a thing that is gone. */

@@ -243,8 +243,8 @@ public class Events internal constructor(
      * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
      */
     public fun touchedParticleOrNull(particle: Particle): Particle? {
-        val a = particles.contactA[particles.slotOf(particle)]
-        return if (a < 0) null else particles.handle(a)
+        val bits = particles.contactABits[particles.slotOf(particle)]
+        return if (bits < 0L) null else Particle(bits)
     }
 
     override fun toString(): String =

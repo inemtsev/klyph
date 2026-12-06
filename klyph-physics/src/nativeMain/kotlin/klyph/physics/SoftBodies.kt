@@ -41,6 +41,9 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         private set
     private var particleUsed = 0
     private var linkPool = IntArray(64)
+
+    /** The handle bits of each link in [linkPool], so [edgeOf] and [spokeOf] return the link made, not one rebuilt from its slot. */
+    private var linkBitsPool = LongArray(64)
     private var linkUsed = 0
 
     init {
@@ -153,9 +156,15 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         for (i in 0 until n) {
             val a = particlePool[particleUsed + i]
             val b = particlePool[particleUsed + (i + 1) % n]
-            linkPool[linkUsed + i] = cs.distance(a, b, tuning.edgeCompliance)
+            val link = cs.distance(a, b, tuning.edgeCompliance)
+            linkPool[linkUsed + i] = link
+            linkBitsPool[linkUsed + i] = cs.linkHandle(link).bits
         }
-        for (i in 0 until n) linkPool[linkUsed + n + i] = cs.distance(particlePool[particleUsed + i], core, tuning.spokeCompliance)
+        for (i in 0 until n) {
+            val link = cs.distance(particlePool[particleUsed + i], core, tuning.spokeCompliance)
+            linkPool[linkUsed + n + i] = link
+            linkBitsPool[linkUsed + n + i] = cs.linkHandle(link).bits
+        }
         areaOf[body] = cs.area(IntArray(n) { particlePool[particleUsed + it] }, tuning.areaCompliance)
         particleUsed += n + 1
         linkUsed += 2 * n
@@ -454,7 +463,7 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      */
     public fun edgeOf(body: SoftBody, index: Int): Link {
         val b = checkRingIndex(body, index)
-        return world.constraints.linkHandle(edge(b, index))
+        return Link(linkBitsPool[linkStart[b] + index])
     }
 
     internal fun edge(body: Int, i: Int): Int = linkPool[linkStart[body] + i]
@@ -467,7 +476,7 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      */
     public fun spokeOf(body: SoftBody, index: Int): Link {
         val b = checkRingIndex(body, index)
-        return world.constraints.linkHandle(spoke(b, index))
+        return Link(linkBitsPool[linkStart[b] + ringCounts[b] + index])
     }
 
     /** Returns [body]'s slot, after checking it and that [index] is one of its ring points. */
@@ -519,7 +528,11 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
 
     private fun ensurePools(particles: Int, links: Int) {
         if (particleUsed + particles > particlePool.size) particlePool = particlePool.copyOf(max(particlePool.size * 2, particleUsed + particles))
-        if (linkUsed + links > linkPool.size) linkPool = linkPool.copyOf(max(linkPool.size * 2, linkUsed + links))
+        if (linkUsed + links > linkPool.size) {
+            val size = max(linkPool.size * 2, linkUsed + links)
+            linkPool = linkPool.copyOf(size)
+            linkBitsPool = linkBitsPool.copyOf(size)
+        }
     }
 
     private fun grow() {

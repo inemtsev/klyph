@@ -62,7 +62,10 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
     internal var contactNy = FloatArray(initialCapacity)
     internal var contactGrip = FloatArray(initialCapacity)
     internal var contactHold = FloatArray(initialCapacity)
-    internal var contactA = IntArray(initialCapacity)
+    internal var contactA = IntArray(initialCapacity) { -1 }
+
+    /** The handle bits of the particle [contactA] names, as it was when touched, or -1: what [Events.touchedParticleOrNull] returns. */
+    internal var contactABits = LongArray(initialCapacity) { -1L }
     internal var contactB = IntArray(initialCapacity)
     internal var contactT = FloatArray(initialCapacity)
     internal var contactBody = IntArray(initialCapacity) { -1 }
@@ -127,6 +130,8 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         category[p] = CollisionLayers.DEFAULT.bits
         mask[p] = CollisionLayers.ALL.bits
         contactDepth[p] = 0f
+        contactA[p] = -1
+        contactABits[p] = -1L
         setMaterialAt(p, material)
         contact[p] = 0
         floorTag[p] = 0
@@ -158,6 +163,8 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         if (!isAliveAt(p)) return
         for (i in 0 until holders.size) holders[i].letGo(p)
         flags[p] = 0
+        contactA[p] = -1
+        contactABits[p] = -1L
         generations.bump(p)
         invMass[p] = 0f
         if (freeCount == free.size) free = free.copyOf(free.size * 2)
@@ -181,7 +188,10 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
      * Returns `true` if [particle] is still in the world: it was made by this world and has not been
      * removed. A handle kept after [remove] returns `false`, even once a new particle has the slot.
      */
-    public fun isAlive(particle: Particle): Boolean = generations.isCurrent(particle.bits, end)
+    public fun isAlive(particle: Particle): Boolean = isCurrent(particle.bits)
+
+    /** Whether [bits] is the handle of a live particle of this world. */
+    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { flags[it] and ALIVE != 0 }
 
     @PublishedApi
     internal fun isAliveAt(p: Int): Boolean = p in 0 until end && flags[p] and ALIVE != 0
@@ -458,6 +468,7 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         contactGrip[p] = grip
         contactHold[p] = hold
         contactA[p] = a
+        contactABits[p] = if (a >= 0) generations.bits(a) else -1L
         contactB[p] = b
         contactT[p] = t
         contactBody[p] = -1
@@ -599,6 +610,7 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         contactGrip = contactGrip.copyOf(size)
         contactHold = contactHold.copyOf(size)
         contactA = contactA.copyOf(size)
+        contactABits = contactABits.copyOf(size)
         contactB = contactB.copyOf(size)
         contactT = contactT.copyOf(size)
         contactBody = contactBody.copyOf(size)
@@ -632,7 +644,7 @@ internal fun Particles.handle(p: Int): Particle = Particle(generations.bits(p))
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun Particles.slotOf(particle: Particle): Int {
-    require(generations.isCurrent(particle.bits, end)) { generations.problem(particle, particle.bits) }
+    require(isCurrent(particle.bits)) { generations.problem(particle, particle.bits) }
     return particle.index
 }
 

@@ -104,7 +104,7 @@ public class Physics(world: PhysicsWorld) {
      */
     public fun entityOrNull(body: RigidBody): Entity? {
         val bodies = world.rigidBodies
-        if (!bodies.generations.isCurrent(body.bits, bodies.end)) return null
+        if (!bodies.isCurrent(body.bits)) return null
         return rigidEntities.get(body.bits, follows, followed)
     }
 
@@ -123,7 +123,7 @@ public class Physics(world: PhysicsWorld) {
      */
     public fun entityOrNull(particle: Particle): Entity? {
         val particles = world.particles
-        if (!particles.generations.isCurrent(particle.bits, particles.end)) return null
+        if (!particles.isCurrent(particle.bits)) return null
         return particleEntities.get(particle.bits, follows, followed)
     }
 
@@ -168,7 +168,7 @@ public class PhysicsBody private constructor(
     }
 
     private fun moveToRigidBody(bodies: RigidBodies, transform: Transform): Boolean {
-        if (!bodies.generations.isCurrent(bits, bodies.end)) return false
+        if (!bodies.isCurrent(bits)) return false
         val b = HandleBits.index(bits)
         transform.x = bodies.originX(b)
         transform.y = bodies.originY(b)
@@ -192,7 +192,7 @@ public class PhysicsBody private constructor(
     }
 
     private fun moveToParticle(particles: Particles, transform: Transform): Boolean {
-        if (!particles.generations.isCurrent(bits, particles.end)) return false
+        if (!particles.isCurrent(bits)) return false
         val p = HandleBits.index(bits)
         transform.x = particles.x(p)
         transform.y = particles.y(p)

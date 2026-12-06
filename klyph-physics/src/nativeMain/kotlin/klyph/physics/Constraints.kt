@@ -251,7 +251,6 @@ public class Constraints internal constructor(private val particles: Particles) 
     internal fun strain(link: Int): Float = currentDistance(linkA[link], linkB[link]) / linkRest[link] - 1f
 
     @PublishedApi
-
     internal fun isLinkAlive(link: Int): Boolean = links.isAlive(link)
 
     @PublishedApi
@@ -359,7 +358,6 @@ public class Constraints internal constructor(private val particles: Particles) 
     internal fun pinY(pin: Int): Float = pinY[pin]
 
     @PublishedApi
-
     internal fun isPinAlive(pin: Int): Boolean = pins.isAlive(pin)
 
     internal fun removePin(pin: Int) {
@@ -425,7 +423,6 @@ public class Constraints internal constructor(private val particles: Particles) 
     internal fun restArea(area: Int): Float = areaRest[area]
 
     @PublishedApi
-
     internal fun isAreaAlive(area: Int): Boolean = areas.isAlive(area)
 
     @PublishedApi
@@ -526,7 +523,6 @@ public class Constraints internal constructor(private val particles: Particles) 
     internal fun bendC(bend: Int): Int = bendC[bend]
 
     @PublishedApi
-
     internal fun isBendAlive(bend: Int): Boolean = bends.isAlive(bend)
 
     @PublishedApi
@@ -600,7 +596,6 @@ public class Constraints internal constructor(private val particles: Particles) 
         ringUsed = 0
     }
 
-    /** Forgets how hard every constraint has pushed: the start of a substep. */
     /** Removes every link, pin, area and bend that holds particle [p], so a particle that takes its slot next inherits none. */
     internal fun forgetParticle(p: Int) {
         forgetLinks(p)
@@ -629,6 +624,7 @@ public class Constraints internal constructor(private val particles: Particles) 
 
     private fun bendHolds(bend: Int, p: Int): Boolean = bendA(bend) == p || bendB(bend) == p || bendC(bend) == p
 
+    /** Forgets how hard every constraint has pushed: the start of a substep. */
     internal fun beginSubstep() {
         linkLambda.fill(0f, 0, links.end)
         pinLambda.fill(0f, 0, pins.end)
@@ -915,7 +911,7 @@ internal class Slots(world: Int = 0) {
 
     /** Whether [bits] is the handle of what is in its slot now, in this world. */
     @Suppress("NOTHING_TO_INLINE")
-    inline fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end)
+    inline fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { alive[it] }
 
     /** Returns why [handle], with [bits], is not current: see [Generations.problem]. */
     fun problem(handle: Any, bits: Long): String = generations.problem(handle, bits)

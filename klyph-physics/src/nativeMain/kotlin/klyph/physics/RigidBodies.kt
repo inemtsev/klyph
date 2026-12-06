@@ -448,6 +448,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     /**
      * Returns `true` if the world point ([x], [y]) is inside one of [body]'s shapes.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.contains
      */
     public fun contains(body: RigidBody, x: Float, y: Float): Boolean = contains(slotOf(body), x, y)
@@ -517,7 +519,10 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      *
      * @sample samples.physics.RigidBodySamples.remove
      */
-    public fun isAlive(body: RigidBody): Boolean = generations.isCurrent(body.bits, end)
+    public fun isAlive(body: RigidBody): Boolean = isCurrent(body.bits)
+
+    /** Whether [bits] is the handle of a live body of this world. */
+    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { alive[it] }
 
     internal fun isAlive(b: Int): Boolean = isAliveAt(b)
 
@@ -1007,7 +1012,7 @@ internal fun RigidBodies.handle(b: Int): RigidBody = RigidBody(generations.bits(
  */
 @Suppress("NOTHING_TO_INLINE")
 internal inline fun RigidBodies.slotOf(body: RigidBody): Int {
-    require(generations.isCurrent(body.bits, end)) { generations.problem(body, body.bits) }
+    require(isCurrent(body.bits)) { generations.problem(body, body.bits) }
     return body.index
 }
 

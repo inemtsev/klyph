@@ -1,12 +1,15 @@
 package klyph.physics
 
 import klyph.entity.Transform
+import klyph.math.Vec2
 import klyph.entity.World
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
@@ -165,11 +168,104 @@ class HandlesTest {
         assertTrue(kept.involves(TouchSide.of(box)) || kept.involves(TouchSide.SOLIDS))
         assertEquals(box, checkNotNull(side).toRigidBody(), "a side gives back the handle the game holds")
 
+        val second = world.rigidBody(Shape.box(10f, 10f), 100f, 130f)
+        var again = false
+        repeat(120) {
+            world.step(1f / 60f)
+            if (!again && world.events.contactsBegun.size > 0) {
+                again = true
+                assertSame(kept, world.events.contactsBegun[0], "the list reuses the one object")
+                assertTrue(kept.involves(TouchSide.of(second)), "it now holds the new contact")
+                assertFalse(kept.involves(TouchSide.of(box)), "and no longer the old one")
+                assertEquals(TouchSide.of(box), side, "a side saved earlier is a value and did not change")
+            }
+        }
+        assertTrue(again, "a later step began another contact")
+
         world.rigidBodies.remove(box)
         val next = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
         world.step(1f / 60f)
         assertTrue(world.events.contactsEnded.has(TouchSide.of(box), TouchSide.SOLIDS), "the removed box's touch ended")
         assertFalse(world.events.contactsEnded.involves(TouchSide.of(next)))
         assertNotEquals(TouchSide.of(box), TouchSide.of(next))
+    }
+
+    @Test
+    fun aTouchedParticleThatWasRemovedIsNotAliveEvenOnceANewParticleTakesItsSlot() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        val particles = world.particles
+        val p = particles.add(0f, 0f, radius = 5f, bodyCollision = BodyCollision.COLLIDE)
+        val q = particles.add(3f, 0f, radius = 5f, bodyCollision = BodyCollision.COLLIDE)
+        world.step(1f / 60f)
+        val events = world.events
+        val touched = events.touchedParticleOrNull(p) ?: events.touchedParticleOrNull(q)
+        assertNotNull(touched, "the two overlapping particles touched")
+        val toucher = if (touched == q) p else q
+        assertEquals(touched, events.touchedParticleOrNull(toucher))
+
+        particles.remove(touched)
+        val after = events.touchedParticleOrNull(toucher)
+        assertEquals(touched, after, "the handle kept is the one touched")
+        assertFalse(particles.isAlive(touched))
+        assertFailsWith<IllegalArgumentException> { particles.xOf(touched) }
+        assertFailsWith<IllegalArgumentException> { particles.remove(touched) }
+
+        val next = particles.add(50f, 0f)
+        assertEquals(touched.index, next.index, "the new particle took the slot")
+        val still = events.touchedParticleOrNull(toucher)
+        assertNotEquals(next, still)
+        assertFalse(particles.isAlive(checkNotNull(still)))
+        assertTrue(particles.isAlive(next))
+        assertNull(events.touchedParticleOrNull(next), "a new particle has touched nothing")
+        assertFailsWith<IllegalArgumentException> { particles.xOf(still) }
+    }
+
+    @Test
+    fun aSoftBodysEdgeAndSpokeHandlesStayDeadOnceRemovedAndNeverAliasANewLink() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        val cs = world.constraints
+        val body = world.softBody(TestBodies.dome(), 0f, 0f)
+        val edge = world.softBodies.edgeOf(body, 1)
+        val spoke = world.softBodies.spokeOf(body, 1)
+        assertTrue(cs.isAlive(edge))
+        assertTrue(cs.isAlive(spoke))
+
+        cs.remove(edge)
+        assertFalse(cs.isAlive(world.softBodies.edgeOf(body, 1)), "a removed edge reads dead")
+        val a = world.particles.add(0f, 0f)
+        val b = world.particles.add(10f, 0f)
+        val fresh = cs.distance(a, b)
+        assertEquals(edge.index, fresh.index, "the new link took the slot")
+        assertNotEquals(fresh, world.softBodies.edgeOf(body, 1))
+        assertFalse(cs.isAlive(world.softBodies.edgeOf(body, 1)))
+        assertTrue(cs.isAlive(fresh))
+        assertEquals(spoke, world.softBodies.spokeOf(body, 1), "an untouched spoke is the link made")
+        assertTrue(cs.isAlive(world.softBodies.spokeOf(body, 1)))
+    }
+
+    @Test
+    fun aDeadSlotIsNotAliveEvenWithItsCurrentGenerationInTheHandle() {
+        val world = PhysicsWorld()
+        val bodies = world.rigidBodies
+        val body = world.rigidBody(Shape.box(10f, 10f), 0f, 0f)
+        bodies.remove(body)
+        val rebuilt = RigidBody(bodies.generations.bits(body.index))
+        assertFalse(bodies.isAlive(rebuilt))
+        assertFailsWith<IllegalArgumentException> { bodies.remove(rebuilt) }
+        assertFailsWith<IllegalArgumentException> { bodies.xOf(rebuilt) }
+
+        val particles = world.particles
+        val p = particles.add(0f, 0f)
+        particles.remove(p)
+        val rebuiltParticle = Particle(particles.generations.bits(p.index))
+        assertFalse(particles.isAlive(rebuiltParticle))
+        assertFailsWith<IllegalArgumentException> { particles.remove(rebuiltParticle) }
+
+        val cs = world.constraints
+        val link = cs.distance(particles.add(0f, 0f), particles.add(5f, 0f))
+        cs.remove(link)
+        val rebuiltLink = cs.linkHandle(link.index)
+        assertFalse(cs.isAlive(rebuiltLink))
+        assertFailsWith<IllegalArgumentException> { cs.remove(rebuiltLink) }
     }
 }
