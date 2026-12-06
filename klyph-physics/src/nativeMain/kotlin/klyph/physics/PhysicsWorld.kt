@@ -16,6 +16,10 @@ import kotlin.time.DurationUnit
  * so a step touches plain arrays and allocates nothing. The same calls in the same order give the
  * same results, to the bit.
  *
+ * A handle belongs to the world that made it and names one thing: the stores reject, with an
+ * [IllegalArgumentException], a handle whose thing was removed, even when a new one has taken its
+ * slot, and a handle of another world. Their `isAlive` functions say whether a handle is still good.
+ *
  * [toString] gives how much is in it, for example
  * `PhysicsWorld(particles=120, rigidBodies=8, softBodies=2, steps=600)`.
  *
@@ -25,20 +29,23 @@ public class PhysicsWorld(
     /** How the world moves time: gravity, substeps, damping and sleep. */
     public val config: PhysicsConfig = PhysicsConfig(),
 ) {
+    /** This world's number, which its handles carry: see [WorldNumbers]. */
+    internal val number: Int = WorldNumbers.next()
+
     /** Every particle: loose ones, and those soft bodies, ropes and cloth are made of. */
-    public val particles: Particles = Particles()
+    public val particles: Particles = Particles(world = number)
 
     /** Distances, ropes, pins and areas between [particles]. */
     public val constraints: Constraints = Constraints(particles)
 
     /** Bodies that keep their shape and turn: see [RigidBodies]. */
-    public val rigidBodies: RigidBodies = RigidBodies()
+    public val rigidBodies: RigidBodies = RigidBodies(world = number)
 
     /** Soft bodies: groups of [particles] held together by [constraints]. */
     public val softBodies: SoftBodies = SoftBodies(this)
 
     /** What happened during the last step: which particles stood on a floor, and what it was tagged. */
-    public val events: Events = Events(particles, rigidBodies)
+    public val events: Events = Events(particles, rigidBodies, softBodies)
 
     /**
      * The level's walls, floors, slopes and moving solids, or `null` for none. Every particle is pushed
@@ -257,15 +264,27 @@ public class PhysicsWorld(
         targets: QueryTargets = QueryTargets.EVERYTHING,
     ): Int = queries.queryBox(left, top, right, bottom, found, targets)
 
-    /** Returns the velocity of [particle] across, in units per second, over the last substep. */
-    public fun velocityXOf(particle: Particle): Float = particles.movedX(particle.index) / substepLength
+    /**
+     * Returns the velocity of [particle] across, in units per second, over the last substep.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun velocityXOf(particle: Particle): Float = particles.movedX(particles.slotOf(particle)) / substepLength
 
-    /** Returns the velocity of [particle] down, in units per second, over the last substep. */
-    public fun velocityYOf(particle: Particle): Float = particles.movedY(particle.index) / substepLength
+    /**
+     * Returns the velocity of [particle] down, in units per second, over the last substep.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun velocityYOf(particle: Particle): Float = particles.movedY(particles.slotOf(particle)) / substepLength
 
-    /** Gives [particle] a velocity of ([vx], [vy]) units per second. */
+    /**
+     * Gives [particle] a velocity of ([vx], [vy]) units per second.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
     public fun setVelocity(particle: Particle, vx: Float, vy: Float) {
-        particles.setVelocity(particle.index, vx, vy, substepLength)
+        particles.setVelocity(particles.slotOf(particle), vx, vy, substepLength)
     }
 
     internal fun grabbed(): Int = hand.particle
@@ -421,7 +440,8 @@ public fun PhysicsWorld.rigidBody(
  * so each drags the other, as a rope tied to a crate does. Returns the handle in
  * [PhysicsWorld.attachments].
  *
- * @throws IllegalArgumentException if [particle] or [body] is gone, or [compliance] is negative.
+ * @throws IllegalArgumentException if [particle] or [body] was removed or belongs to another world, or
+ * [compliance] is negative.
  *
  * @sample samples.physics.AttachmentSamples.attach
  */

@@ -38,15 +38,17 @@ public enum class JointKind {
  *
  * Two bodies joined to each other don't collide with each other: a wheel can sit inside its axle box.
  *
- * Each joint is a [Joint] handle; a removed one's slot is reused. Removing a body or particle
- * removes every joint that holds it.
+ * Each joint is a [Joint] handle; a removed one's slot is reused, but its handle is not: every call
+ * here that takes a [Joint], a [RigidBody] or a [Particle] throws [IllegalArgumentException] when what
+ * it names has been removed, or broken, or belongs to another world. [isAlive] says which. Removing
+ * a body or particle removes every joint that holds it.
  *
  * [toString] gives how many joints there are, for example `Joints(size=12)`.
  *
  * @sample samples.physics.JointSamples.hinge
  */
 public class Joints internal constructor(private val particles: Particles, private val bodies: RigidBodies, private val events: Events? = null) {
-    private val slots = Slots()
+    internal val slots = Slots(bodies.generations.world)
 
     init {
         particles.register(
@@ -118,18 +120,39 @@ public class Joints internal constructor(private val particles: Particles, priva
 
     /** Calls [action] with every joint, in slot order. [action] may remove the joint it is given. */
     public inline fun forEach(action: (Joint) -> Unit) {
-        for (j in 0 until end) if (isAliveAt(j)) action(Joint(j))
+        for (j in 0 until end) if (isAliveAt(j)) action(handle(j))
+    }
+
+    /**
+     * Returns how a joint stores [end]: a body's slot, [WORLD], or a particle as [particle] encodes
+     * it, after checking a body or a particle as [slotOf] checks a joint.
+     *
+     * @throws IllegalArgumentException if [end] is a body or a particle that was removed or belongs
+     * to another world.
+     */
+    private fun codeOf(end: JointEnd): Int = when (end) {
+        is RigidBody -> bodies.slotOf(end)
+        is Particle -> particle(particles.slotOf(end))
+        TheWorld -> WORLD
+    }
+
+    /** Returns the end a joint stores as [code], with the handle of what is in its slot now: see [codeOf]. */
+    private fun decode(code: Int): JointEnd = when {
+        code >= 0 -> bodies.handle(code)
+        code == WORLD -> TheWorld
+        else -> particles.handle(particleOf(code))
     }
 
     /**
      * Holds [a] and [b] together at the world point ([x], [y]), free to turn about it, and returns the
      * joint's handle.
      *
-     * @throws IllegalArgumentException if an end is gone or [b] is [a].
+     * @throws IllegalArgumentException if [a], or [b] when it is a body or a particle, was removed or
+     * belongs to another world, or [b] is [a].
      *
      * @sample samples.physics.JointSamples.hinge
      */
-    public fun hinge(a: RigidBody, b: JointEnd, x: Float, y: Float): Joint = Joint(hinge(a.index, b.code, x, y))
+    public fun hinge(a: RigidBody, b: JointEnd, x: Float, y: Float): Joint = handle(hinge(bodies.slotOf(a), codeOf(b), x, y))
 
     internal fun hinge(a: Int, b: Int, x: Float, y: Float): Int = add(JointKind.HINGE, a, b, x, y, x, y)
 
@@ -138,12 +161,13 @@ public class Joints internal constructor(private val particles: Particles, priva
      * [y]), as the two lie now, and not turn against it, and returns the joint's handle: a bead on a
      * wire. Pass the arguments by name.
      *
-     * @throws IllegalArgumentException if an end is gone, [b] is [a], or the axis has no length.
+     * @throws IllegalArgumentException if [a], or [b] when it is a body or a particle, was removed or
+     * belongs to another world, [b] is [a], or the axis has no length.
      *
      * @sample samples.physics.JointSamples.slider
      */
     public fun slider(a: RigidBody, b: JointEnd, x: Float, y: Float, axisX: Float, axisY: Float): Joint =
-        Joint(slider(a.index, b.code, x, y, axisX, axisY))
+        handle(slider(bodies.slotOf(a), codeOf(b), x, y, axisX, axisY))
 
     internal fun slider(a: Int, b: Int, x: Float, y: Float, axisX: Float, axisY: Float): Int {
         val axis = sqrt(axisX * axisX + axisY * axisY)
@@ -164,13 +188,13 @@ public class Joints internal constructor(private val particles: Particles, priva
      * softly as [compliance], and returns the joint's handle. Pulled harder than [breakForce], it breaks:
      * it is removed, and [Events.brokenJointAt] reports it.
      *
-     * @throws IllegalArgumentException if an end is gone, [b] is [a], [compliance] is negative, or
-     * [breakForce] is not more than 0.
+     * @throws IllegalArgumentException if [a], or [b] when it is a body or a particle, was removed or
+     * belongs to another world, [b] is [a], [compliance] is negative, or [breakForce] is not more than 0.
      *
      * @sample samples.physics.JointSamples.weld
      */
     public fun weld(a: RigidBody, b: JointEnd, x: Float, y: Float, compliance: Float = 0f, breakForce: Float = Float.POSITIVE_INFINITY): Joint =
-        Joint(weld(a.index, b.code, x, y, compliance, breakForce))
+        handle(weld(bodies.slotOf(a), codeOf(b), x, y, compliance, breakForce))
 
     internal fun weld(a: Int, b: Int, x: Float, y: Float, compliance: Float = 0f, breakForce: Float = Float.POSITIVE_INFINITY): Int {
         requireCompliance(compliance)
@@ -185,12 +209,13 @@ public class Joints internal constructor(private val particles: Particles, priva
      * Holds the world point ([ax], [ay]) of [a] and ([bx], [by]) of [b] as far apart as they are now, as
      * softly as [compliance], and returns the joint's handle. Pass the points by name.
      *
-     * @throws IllegalArgumentException if an end is gone, [b] is [a], or [compliance] is negative.
+     * @throws IllegalArgumentException if [a], or [b] when it is a body or a particle, was removed or
+     * belongs to another world, [b] is [a], or [compliance] is negative.
      *
      * @sample samples.physics.JointSamples.distance
      */
     public fun distance(a: RigidBody, b: JointEnd, ax: Float, ay: Float, bx: Float, by: Float, compliance: Float = 0f): Joint =
-        Joint(distance(a.index, b.code, ax, ay, bx, by, compliance))
+        handle(distance(bodies.slotOf(a), codeOf(b), ax, ay, bx, by, compliance))
 
     internal fun distance(a: Int, b: Int, ax: Float, ay: Float, bx: Float, by: Float, compliance: Float = 0f): Int {
         requireCompliance(compliance)
@@ -206,15 +231,18 @@ public class Joints internal constructor(private val particles: Particles, priva
      * units), from [lower] to [upper].
      *
      * @throws IllegalArgumentException if [joint] is not a hinge or a slider, or [lower] is above [upper].
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
      *
      * @sample samples.physics.JointSamples.setLimits
      */
     public fun setLimits(joint: Joint, lower: Float, upper: Float) {
-        setLimits(joint.index, lower, upper)
+        setLimits(slotOf(joint), lower, upper)
     }
 
     internal fun setLimits(j: Int, lower: Float, upper: Float) {
-        require(kind[j] == JointKind.HINGE || kind[j] == JointKind.SLIDER) { "Joint ${Joint(j)} is a ${kind[j]}, and only a hinge or a slider has limits." }
+        require(kind[j] == JointKind.HINGE || kind[j] == JointKind.SLIDER) {
+            "Joint ${handle(j)} is a ${kind[j]}, and only a hinge or a slider has limits."
+        }
         require(lower <= upper) { "Lower limit $lower is above upper limit $upper." }
         wakeEnds(j)
         limited[j] = true
@@ -222,9 +250,13 @@ public class Joints internal constructor(private val particles: Particles, priva
         this.upper[j] = upper
     }
 
-    /** Takes away [joint]'s limits, so it turns or slides as far as it likes. */
+    /**
+     * Takes away [joint]'s limits, so it turns or slides as far as it likes.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
     public fun clearLimits(joint: Joint) {
-        clearLimits(joint.index)
+        clearLimits(slotOf(joint))
     }
 
     internal fun clearLimits(j: Int) {
@@ -239,24 +271,31 @@ public class Joints internal constructor(private val particles: Particles, priva
      * wheel hinged to [JointEnd.WORLD] turns at `-speed`, since the world turns against the wheel.
      *
      * @throws IllegalArgumentException if [joint] is not a hinge or a slider, or [maxTorque] is negative.
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
      *
      * @sample samples.physics.JointSamples.setMotor
      */
     public fun setMotor(joint: Joint, speed: Float, maxTorque: Float) {
-        setMotor(joint.index, speed, maxTorque)
+        setMotor(slotOf(joint), speed, maxTorque)
     }
 
     internal fun setMotor(j: Int, speed: Float, maxTorque: Float) {
-        require(kind[j] == JointKind.HINGE || kind[j] == JointKind.SLIDER) { "Joint ${Joint(j)} is a ${kind[j]}, and only a hinge or a slider has a motor." }
+        require(kind[j] == JointKind.HINGE || kind[j] == JointKind.SLIDER) {
+            "Joint ${handle(j)} is a ${kind[j]}, and only a hinge or a slider has a motor."
+        }
         require(maxTorque >= 0f) { "Motor torque $maxTorque is negative." }
         wakeEnds(j)
         motorSpeed[j] = speed
         motorMax[j] = maxTorque
     }
 
-    /** Removes [joint]; its two ends wake, as what held them is gone. Removing one that is gone does nothing. */
+    /**
+     * Removes [joint]; its two ends wake, as what held them is gone.
+     *
+     * @throws IllegalArgumentException if [joint] was already removed or broke, or belongs to another world.
+     */
     public fun remove(joint: Joint) {
-        remove(joint.index)
+        remove(slotOf(joint))
     }
 
     internal fun remove(j: Int) {
@@ -272,8 +311,11 @@ public class Joints internal constructor(private val particles: Particles, priva
         onBody.fill(0)
     }
 
-    /** Returns `true` if [joint] is still there: not removed and not broken. */
-    public fun isAlive(joint: Joint): Boolean = slots.isAlive(joint.index)
+    /**
+     * Returns `true` if [joint] is still there: made in this world, not removed and not broken. A
+     * handle kept after it went returns `false`, even once a new joint has the slot.
+     */
+    public fun isAlive(joint: Joint): Boolean = slots.isCurrent(joint.bits)
 
     internal fun isAlive(j: Int): Boolean = slots.isAlive(j)
 
@@ -291,33 +333,57 @@ public class Joints internal constructor(private val particles: Particles, priva
      */
     internal fun keepsAwake(j: Int): Boolean = motorMax[j] > 0f || endB[j] < WORLD
 
-    /** Returns what kind of joint [joint] is. */
-    public fun kindOf(joint: Joint): JointKind = kind[joint.index]!!
+    /**
+     * Returns what kind of joint [joint] is.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun kindOf(joint: Joint): JointKind = kind[slotOf(joint)]!!
 
     internal fun kind(j: Int): JointKind = kind[j]!!
 
-    /** Returns [joint]'s first end. */
-    public fun firstEndOf(joint: Joint): RigidBody = RigidBody(bodyA[joint.index])
+    /**
+     * Returns [joint]'s first end.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun firstEndOf(joint: Joint): RigidBody = bodies.handle(bodyA[slotOf(joint)])
 
     internal fun bodyA(j: Int): Int = bodyA[j]
 
-    /** Returns [joint]'s second end: a body, [JointEnd.WORLD], or a particle. */
-    public fun secondEndOf(joint: Joint): JointEnd = JointEnd.decode(endB[joint.index])
+    /**
+     * Returns [joint]'s second end: a body, [JointEnd.WORLD], or a particle.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun secondEndOf(joint: Joint): JointEnd = decode(endB[slotOf(joint)])
 
     internal fun endB(j: Int): Int = endB[j]
 
-    /** Returns where [joint] holds its first end in the world now, across. */
-    public fun firstAnchorXOf(joint: Joint): Float = anchorAX(joint.index)
+    /**
+     * Returns where [joint] holds its first end in the world now, across.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun firstAnchorXOf(joint: Joint): Float = anchorAX(slotOf(joint))
 
     internal fun anchorAX(j: Int): Float = bodies.worldX(bodyA[j], anchorAX[j], anchorAY[j])
 
-    /** Returns where [joint] holds its first end in the world now, down. */
-    public fun firstAnchorYOf(joint: Joint): Float = anchorAY(joint.index)
+    /**
+     * Returns where [joint] holds its first end in the world now, down.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun firstAnchorYOf(joint: Joint): Float = anchorAY(slotOf(joint))
 
     internal fun anchorAY(j: Int): Float = bodies.worldY(bodyA[j], anchorAX[j], anchorAY[j])
 
-    /** Returns where [joint] holds its second end in the world now, across. */
-    public fun secondAnchorXOf(joint: Joint): Float = anchorBX(joint.index)
+    /**
+     * Returns where [joint] holds its second end in the world now, across.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun secondAnchorXOf(joint: Joint): Float = anchorBX(slotOf(joint))
 
     internal fun anchorBX(j: Int): Float {
         val b = endB[j]
@@ -328,8 +394,12 @@ public class Joints internal constructor(private val particles: Particles, priva
         }
     }
 
-    /** Returns where [joint] holds its second end in the world now, down. */
-    public fun secondAnchorYOf(joint: Joint): Float = anchorBY(joint.index)
+    /**
+     * Returns where [joint] holds its second end in the world now, down.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun secondAnchorYOf(joint: Joint): Float = anchorBY(slotOf(joint))
 
     internal fun anchorBY(j: Int): Float {
         val b = endB[j]
@@ -344,14 +414,20 @@ public class Joints internal constructor(private val particles: Particles, priva
      * Returns how far hinge [joint]'s second end has turned against its first since it was made, in
      * radians, clockwise on screen.
      *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     *
      * @sample samples.physics.JointSamples.setMotor
      */
-    public fun angleOf(joint: Joint): Float = angle(joint.index)
+    public fun angleOf(joint: Joint): Float = angle(slotOf(joint))
 
     internal fun angle(j: Int): Float = angleOfB(endB[j]) - bodies.angle[bodyA[j]] - restAngle[j]
 
-    /** Returns how far slider [joint]'s second end has slid along its axis since it was made, in units. */
-    public fun positionOf(joint: Joint): Float = position(joint.index)
+    /**
+     * Returns how far slider [joint]'s second end has slid along its axis since it was made, in units.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun positionOf(joint: Joint): Float = position(slotOf(joint))
 
     internal fun position(j: Int): Float {
         val a = bodyA[j]
@@ -360,58 +436,94 @@ public class Joints internal constructor(private val particles: Particles, priva
         return (anchorBX(j) - anchorAX(j)) * ux + (anchorBY(j) - anchorAY(j)) * uy
     }
 
-    /** Returns `true` if hinge or slider [joint] has limits: see [setLimits]. */
-    public fun hasLimits(joint: Joint): Boolean = limited[joint.index]
+    /**
+     * Returns `true` if hinge or slider [joint] has limits: see [setLimits].
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun hasLimits(joint: Joint): Boolean = limited[slotOf(joint)]
 
     internal fun hasLimits(j: Int): Boolean = limited[j]
 
-    /** Returns [joint]'s lower limit: an angle in radians for a hinge, a distance for a slider. */
-    public fun lowerLimitOf(joint: Joint): Float = lower[joint.index]
+    /**
+     * Returns [joint]'s lower limit: an angle in radians for a hinge, a distance for a slider.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun lowerLimitOf(joint: Joint): Float = lower[slotOf(joint)]
 
     internal fun lowerLimit(j: Int): Float = lower[j]
 
-    /** Returns [joint]'s upper limit: an angle in radians for a hinge, a distance for a slider. */
-    public fun upperLimitOf(joint: Joint): Float = upper[joint.index]
+    /**
+     * Returns [joint]'s upper limit: an angle in radians for a hinge, a distance for a slider.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun upperLimitOf(joint: Joint): Float = upper[slotOf(joint)]
 
     internal fun upperLimit(j: Int): Float = upper[j]
 
-    /** Returns `true` if hinge or slider [joint] has a motor on: see [setMotor]. */
-    public fun hasMotor(joint: Joint): Boolean = motorMax[joint.index] > 0f
+    /**
+     * Returns `true` if hinge or slider [joint] has a motor on: see [setMotor].
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun hasMotor(joint: Joint): Boolean = motorMax[slotOf(joint)] > 0f
 
     internal fun hasMotor(j: Int): Boolean = motorMax[j] > 0f
 
-    /** Returns how fast [joint]'s motor drives it: radians a second for a hinge, units a second for a slider. */
-    public fun motorSpeedOf(joint: Joint): Float = motorSpeed[joint.index]
+    /**
+     * Returns how fast [joint]'s motor drives it: radians a second for a hinge, units a second for a slider.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun motorSpeedOf(joint: Joint): Float = motorSpeed[slotOf(joint)]
 
     internal fun motorSpeed(j: Int): Float = motorSpeed[j]
 
-    /** Returns the direction slider [joint] slides along in the world now, across: it turns with its first end. */
-    public fun axisXOf(joint: Joint): Float = axisX(joint.index)
+    /**
+     * Returns the direction slider [joint] slides along in the world now, across: it turns with its first end.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun axisXOf(joint: Joint): Float = axisX(slotOf(joint))
 
     internal fun axisX(j: Int): Float = bodies.cos[bodyA[j]] * axisX[j] - bodies.sin[bodyA[j]] * axisY[j]
 
-    /** Returns the direction slider [joint] slides along in the world now, down. */
-    public fun axisYOf(joint: Joint): Float = axisY(joint.index)
+    /**
+     * Returns the direction slider [joint] slides along in the world now, down.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun axisYOf(joint: Joint): Float = axisY(slotOf(joint))
 
     internal fun axisY(j: Int): Float = bodies.sin[bodyA[j]] * axisX[j] + bodies.cos[bodyA[j]] * axisY[j]
 
-    /** Returns the angle hinge [joint]'s two ends had when it was made: its second end's less its first's. */
-    public fun restAngleOf(joint: Joint): Float = restAngle[joint.index]
+    /**
+     * Returns the angle hinge [joint]'s two ends had when it was made: its second end's less its first's.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun restAngleOf(joint: Joint): Float = restAngle[slotOf(joint)]
 
     internal fun restAngle(j: Int): Float = restAngle[j]
 
-    /** Returns the force [joint] held its anchors together with over the last substep: 0 while its bodies sleep. */
-    public fun forceOf(joint: Joint): Float = force[joint.index]
+    /**
+     * Returns the force [joint] held its anchors together with over the last substep: 0 while its bodies sleep.
+     *
+     * @throws IllegalArgumentException if [joint] was removed or belongs to another world.
+     */
+    public fun forceOf(joint: Joint): Float = force[slotOf(joint)]
 
     internal fun force(j: Int): Float = force[j]
 
     private fun add(k: JointKind, a: Int, b: Int, ax: Float, ay: Float, bx: Float, by: Float): Int {
-        require(bodies.isAlive(a)) { "Body ${RigidBody(a)} is not in the world." }
-        require(b != a) { "Joint ends are both ${RigidBody(a)}." }
+        require(bodies.isAlive(a)) { "Body ${bodies.handle(a)} is not in the world." }
+        require(b != a) { "Joint ends are both ${bodies.handle(a)}." }
         when {
-            b >= 0 -> require(bodies.isAlive(b)) { "Body ${RigidBody(b)} is not in the world." }
+            b >= 0 -> require(bodies.isAlive(b)) { "Body ${bodies.handle(b)} is not in the world." }
             b == WORLD -> {}
-            else -> require(particles.isAliveAt(particleOf(b))) { "Particle ${Particle(particleOf(b))} is not in the world." }
+            else -> require(particles.isAliveAt(particleOf(b))) { "Particle ${particles.handle(particleOf(b))} is not in the world." }
         }
         bodies.wake(a)
         if (b >= 0) bodies.wake(b)
@@ -503,8 +615,10 @@ public class Joints internal constructor(private val particles: Particles, priva
             if (!slots.isAlive(j)) continue
             force[j] = abs(lambdaPoint[j]) / hh
             if (force[j] > breakForce[j]) {
+                // the handle the game holds, before removing it moves the slot on
+                val broken = slots.bits(j)
                 remove(j)
-                events?.jointBroke(j)
+                events?.jointBroke(broken)
             }
         }
     }
@@ -806,3 +920,20 @@ public class Joints internal constructor(private val particles: Particles, priva
         private const val TINY = 1e-6f
     }
 }
+
+/** Returns the handle of the joint in slot [j] now. */
+@PublishedApi
+internal fun Joints.handle(j: Int): Joint = Joint(slots.bits(j))
+
+/**
+ * Returns [joint]'s slot, after checking that it is a joint of this world that has not been removed
+ * or broken: the check every public call that takes a joint makes.
+ *
+ * @throws IllegalArgumentException if [joint] was removed or broke, or belongs to another world.
+ */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun Joints.slotOf(joint: Joint): Int {
+    require(slots.isCurrent(joint.bits)) { slots.problem(joint, joint.bits) }
+    return joint.index
+}
+

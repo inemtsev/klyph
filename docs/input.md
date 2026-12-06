@@ -56,7 +56,8 @@ A key has two names. A `Scancode` is the key's position, named after the key in 
 US keyboard. A `KeyCode` is the label the user's layout gives it. Use scancodes for controls that
 depend on where keys sit, such as movement on W, A, S and D, so they work on every layout. Use key
 codes when the letter matters, such as M for the map: on a French layout `KeyCode.A` is the key
-where Q sits on a US keyboard.
+where Q sits on a US keyboard. Punctuation has scancodes too, such as `Scancode.SLASH` for the key
+right of the period.
 
 <!-- snippet: keyboard -->
 ```kotlin

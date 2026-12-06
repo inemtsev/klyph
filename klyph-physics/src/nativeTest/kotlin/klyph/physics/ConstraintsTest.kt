@@ -5,6 +5,7 @@ import kotlin.math.abs
 import kotlin.math.sqrt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -179,19 +180,27 @@ class ConstraintsTest {
         assertFalse(cs.isAlive(area))
         assertTrue(cs.isAlive(other))
         val reused = ps.add(50f, 50f)
-        assertEquals(a, reused)
+        assertEquals(a.index, reused.index)
+        assertNotEquals(a, reused, "a new handle for the slot")
         solveOnce()
         assertEquals(50f, ps.xOf(reused), "the new particle inherits nothing")
     }
 
     @Test
-    fun aRemovedLinkHandleIsReused() {
+    fun aRemovedLinksSlotIsReusedUnderANewHandle() {
         val a = ps.add(0f, 0f)
         val b = ps.add(10f, 0f)
         val first = cs.distance(a, b)
         cs.remove(first)
         assertEquals(0, cs.linkCount)
-        assertEquals(first, cs.rope(a, b))
+        val rope = cs.rope(a, b)
+        assertEquals(first.index, rope.index)
+        assertNotEquals(first, rope)
+        assertFalse(cs.isAlive(first))
+        assertTrue(cs.isAlive(rope))
+        val e = assertFailsWith<IllegalArgumentException> { cs.isRope(first) }
+        assertEquals("$first was removed.", e.message)
+        assertTrue(cs.isRope(rope))
         assertEquals(1, cs.linkCount)
     }
 
@@ -240,7 +249,8 @@ class ConstraintsTest {
         assertFalse(world.attachments.isAlive(tie))
         assertTrue(world.attachments.isAlive(untouched))
         val reused = ps.add(50f, 50f)
-        assertEquals(grain, reused)
+        assertEquals(grain.index, reused.index)
+        assertNotEquals(grain, reused, "a new handle for the slot")
         repeat(5) { solveOnce() }
         assertEquals(50f, ps.xOf(reused), "the new particle is not pulled to the body")
     }

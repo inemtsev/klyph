@@ -17,12 +17,16 @@ import kotlin.math.sqrt
  * Its particles and constraints are ordinary ones: reach them with [particlesOf], [coreOf],
  * [edgeOf] and [spokeOf].
  *
+ * A removed body's slot is handed out again by the next [add], but its handle is not: every call
+ * here that takes a [SoftBody] throws [IllegalArgumentException] when the body has been removed or
+ * belongs to another world. [isAlive] says which.
+ *
  * [toString] gives how many soft bodies are alive, for example `SoftBodies(size=5)`.
  *
  * @sample samples.physics.SoftBodySamples.add
  */
 public class SoftBodies internal constructor(private val world: PhysicsWorld) {
-    private val slots = Slots()
+    internal val slots = Slots(world.number)
     internal var start = IntArray(8)
         private set
     internal var ringCounts = IntArray(8)
@@ -37,6 +41,9 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         private set
     private var particleUsed = 0
     private var linkPool = IntArray(64)
+
+    /** The handle bits of each link in [linkPool], so [edgeOf] and [spokeOf] return the link made, not one rebuilt from its slot. */
+    private var linkBitsPool = LongArray(64)
     private var linkUsed = 0
 
     init {
@@ -64,11 +71,14 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
 
     /** Calls [action] with every soft body alive, in slot order. [action] may remove the body it is given, but must not add any. */
     public inline fun forEach(action: (SoftBody) -> Unit) {
-        for (b in 0 until end) if (isAliveAt(b)) action(SoftBody(b))
+        for (b in 0 until end) if (isAliveAt(b)) action(handle(b))
     }
 
-    /** Returns `true` if [body] is still in the world. */
-    public fun isAlive(body: SoftBody): Boolean = slots.isAlive(body.index)
+    /**
+     * Returns `true` if [body] is still in the world: it was made by this world and has not been
+     * removed. A handle kept after [remove] returns `false`, even once a new body has the slot.
+     */
+    public fun isAlive(body: SoftBody): Boolean = slots.isCurrent(body.bits)
 
     internal fun isAlive(body: Int): Boolean = slots.isAlive(body)
 
@@ -92,7 +102,7 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         tuning: SoftBodyTuning = SoftBodyTuning(),
         particleMass: Float = 1f,
         material: Material = Material.DEFAULT,
-    ): SoftBody = SoftBody(addAt(shape, centerX, baseY, tuning, particleMass, material))
+    ): SoftBody = handle(addAt(shape, centerX, baseY, tuning, particleMass, material))
 
     internal fun addAt(
         shape: SoftBodyShape,
@@ -146,9 +156,15 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         for (i in 0 until n) {
             val a = particlePool[particleUsed + i]
             val b = particlePool[particleUsed + (i + 1) % n]
-            linkPool[linkUsed + i] = cs.distance(a, b, tuning.edgeCompliance)
+            val link = cs.distance(a, b, tuning.edgeCompliance)
+            linkPool[linkUsed + i] = link
+            linkBitsPool[linkUsed + i] = cs.linkHandle(link).bits
         }
-        for (i in 0 until n) linkPool[linkUsed + n + i] = cs.distance(particlePool[particleUsed + i], core, tuning.spokeCompliance)
+        for (i in 0 until n) {
+            val link = cs.distance(particlePool[particleUsed + i], core, tuning.spokeCompliance)
+            linkPool[linkUsed + n + i] = link
+            linkBitsPool[linkUsed + n + i] = cs.linkHandle(link).bits
+        }
         areaOf[body] = cs.area(IntArray(n) { particlePool[particleUsed + it] }, tuning.areaCompliance)
         particleUsed += n + 1
         linkUsed += 2 * n
@@ -157,10 +173,12 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
 
     /**
      * Removes [body], its particles and its constraints. Its slot is reused; the room it took in the pools
-     * is not. Removing one that is gone does nothing.
+     * is not. From then on [isAlive] returns `false` for [body], and the store rejects it.
+     *
+     * @throws IllegalArgumentException if [body] was already removed or belongs to another world.
      */
     public fun remove(body: SoftBody) {
-        remove(body.index)
+        remove(slotOf(body))
     }
 
     internal fun remove(body: Int) {
@@ -170,8 +188,13 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         slots.remove(body)
     }
 
-    /** Returns whether [body]'s skin is kept from passing through itself: see [setSelfCollision]. */
-    public fun selfCollisionOf(body: SoftBody): SelfCollision = if (selfCollision[body.index]) SelfCollision.COLLIDE else SelfCollision.PASS
+    /**
+     * Returns whether [body]'s skin is kept from passing through itself: see [setSelfCollision].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun selfCollisionOf(body: SoftBody): SelfCollision =
+        if (selfCollision[slotOf(body)]) SelfCollision.COLLIDE else SelfCollision.PASS
 
     internal fun hasSelfCollision(body: Int): Boolean = selfCollision[body]
 
@@ -179,16 +202,26 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      * Puts every particle of [body] on [layers], colliding with what is on a layer of [mask] and holds a
      * layer of [body]'s in its own mask: see [PhysicsLayers]. The layers say nothing about the solids:
      * see [setSolidCollision].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun setLayers(body: SoftBody, layers: CollisionLayers, mask: CollisionLayers) {
-        setFilter(body.index, layers.bits, mask.bits)
+        setFilter(slotOf(body), layers.bits, mask.bits)
     }
 
-    /** Returns the layers [body] is on: see [setLayers]. */
-    public fun layersOf(body: SoftBody): CollisionLayers = CollisionLayers(category(body.index))
+    /**
+     * Returns the layers [body] is on: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun layersOf(body: SoftBody): CollisionLayers = CollisionLayers(category(slotOf(body)))
 
-    /** Returns the layers [body] collides with: see [setLayers]. */
-    public fun maskOf(body: SoftBody): CollisionLayers = CollisionLayers(mask(body.index))
+    /**
+     * Returns the layers [body] collides with: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun maskOf(body: SoftBody): CollisionLayers = CollisionLayers(mask(slotOf(body)))
 
     internal fun setFilter(body: Int, category: Int, mask: Int) {
         for (i in 0..ringCount(body)) world.particles.setFilter(particle(body, i), category, mask)
@@ -201,16 +234,23 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      * solids. It is [SolidCollision.COLLIDE] by default; a [SolidCollision.PASS] body falls through the
      * level.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.SoftBodySamples.setSolidCollision
      */
     public fun setSolidCollision(body: SoftBody, solidCollision: SolidCollision) {
         val passes = solidCollision == SolidCollision.PASS
-        for (i in 0..ringCount(body.index)) world.particles.setPassesSolids(particle(body.index, i), passes)
+        val b = slotOf(body)
+        for (i in 0..ringCount(b)) world.particles.setPassesSolids(particle(b, i), passes)
     }
 
-    /** Returns whether [body] is kept out of the solids: see [setSolidCollision]. */
+    /**
+     * Returns whether [body] is kept out of the solids: see [setSolidCollision].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun solidCollisionOf(body: SoftBody): SolidCollision =
-        if (world.particles.passesSolidsAt(core(body.index))) SolidCollision.PASS else SolidCollision.COLLIDE
+        if (world.particles.passesSolidsAt(core(slotOf(body)))) SolidCollision.PASS else SolidCollision.COLLIDE
 
     internal fun mask(body: Int): Int = world.particles.mask[core(body)]
 
@@ -219,10 +259,12 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      * [SelfCollision.PASS] by default: a body that does not fold does not need it, and it costs a check
      * of every ring particle against every edge.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.SoftBodySamples.setSelfCollision
      */
     public fun setSelfCollision(body: SoftBody, selfCollision: SelfCollision) {
-        setSelfCollision(body.index, selfCollision == SelfCollision.COLLIDE)
+        setSelfCollision(slotOf(body), selfCollision == SelfCollision.COLLIDE)
     }
 
     internal fun setSelfCollision(body: Int, on: Boolean) {
@@ -232,35 +274,56 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
     /** How close [body]'s skin may come to itself with [hasSelfCollision] on: half its shortest edge at rest. */
     internal fun selfThickness(body: Int): Float = thickness[body]
 
-    /** Returns the particles of [body], its ring in order and then its core, as a new list. */
-    public fun particlesOf(body: SoftBody): List<Particle> = List(ringCounts[body.index] + 1) { Particle(particle(body.index, it)) }
+    /**
+     * Returns the particles of [body], its ring in order and then its core, as a new list.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun particlesOf(body: SoftBody): List<Particle> {
+        val b = slotOf(body)
+        return List(ringCounts[b] + 1) { world.particles.handle(particle(b, it)) }
+    }
 
     internal fun ringCount(body: Int): Int = ringCounts[body]
 
     internal fun particle(body: Int, i: Int): Int = particlePool[start[body] + i]
 
-    /** Returns [body]'s core: the particle in its middle. */
-    public fun coreOf(body: SoftBody): Particle = Particle(core(body.index))
+    /**
+     * Returns [body]'s core: the particle in its middle.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun coreOf(body: SoftBody): Particle = world.particles.handle(core(slotOf(body)))
 
     internal fun core(body: Int): Int = particle(body, ringCounts[body])
 
-    /** Returns how soft [body] was made. */
-    public fun tuningOf(body: SoftBody): SoftBodyTuning = tunings[body.index]!!
+    /**
+     * Returns how soft [body] was made.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun tuningOf(body: SoftBody): SoftBodyTuning = tunings[slotOf(body)]!!
 
     internal fun tuning(body: Int): SoftBodyTuning = tunings[body]!!
 
-    /** Returns [body]'s outline, for [Outline] and for drawing. It is the same object every time and reads the particles as they are. */
-    public fun ringOf(body: SoftBody): Ring = rings[body.index]!!
+    /**
+     * Returns [body]'s outline, for [Outline] and for drawing. It is the same object every time and reads the particles as they are.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun ringOf(body: SoftBody): Ring = rings[slotOf(body)]!!
 
     internal fun ring(body: Int): Ring = rings[body]!!
 
     /**
      * Moves [body], at rest, so its middle is at [centerX] and its bottom on [baseY].
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.SoftBodySamples.placeAt
      */
     public fun placeAt(body: SoftBody, centerX: Float, baseY: Float) {
-        placeAt(body.index, centerX, baseY)
+        placeAt(slotOf(body), centerX, baseY)
     }
 
     internal fun placeAt(body: Int, centerX: Float, baseY: Float) {
@@ -277,9 +340,11 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
     /**
      * Turns [body], at rest, [radians] about its middle: clockwise on screen, where y grows down. A body
      * is always made upright; this is how to set one down on a slope, or on its side.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun rotate(body: SoftBody, radians: Float) {
-        rotate(body.index, radians)
+        rotate(slotOf(body), radians)
     }
 
     internal fun rotate(body: Int, radians: Float) {
@@ -297,9 +362,13 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         }
     }
 
-    /** Makes every particle of [body] grip and bounce like [material]. */
+    /**
+     * Makes every particle of [body] grip and bounce like [material].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun setMaterial(body: SoftBody, material: Material) {
-        setMaterial(body.index, material)
+        setMaterial(slotOf(body), material)
     }
 
     internal fun setMaterial(body: Int, material: Material) {
@@ -309,10 +378,12 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
     /**
      * Adds ([vx], [vy]) units per second to the velocity of every particle of [body].
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.SoftBodySamples.addVelocity
      */
     public fun addVelocity(body: SoftBody, vx: Float, vy: Float) {
-        addVelocity(body.index, vx, vy)
+        addVelocity(slotOf(body), vx, vy)
     }
 
     internal fun addVelocity(body: Int, vx: Float, vy: Float) {
@@ -338,8 +409,12 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
 
     internal fun maxY(body: Int): Float = ringExtreme(body, 1f) { world.particles.y(it) }
 
-    /** Returns the area inside [body]'s ring, in units squared. */
-    public fun areaOf(body: SoftBody): Float = area(body.index)
+    /**
+     * Returns the area inside [body]'s ring, in units squared.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun areaOf(body: SoftBody): Float = area(slotOf(body))
 
     internal fun area(body: Int): Float = world.constraints.currentArea(areaOf[body])
 
@@ -384,10 +459,11 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      * Returns the edge link of [body] from ring point [index] to the next.
      *
      * @throws IndexOutOfBoundsException if [index] is not in `0 until` the ring's size.
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun edgeOf(body: SoftBody, index: Int): Link {
-        checkRingIndex(body, index)
-        return Link(edge(body.index, index))
+        val b = checkRingIndex(body, index)
+        return Link(linkBitsPool[linkStart[b] + index])
     }
 
     internal fun edge(body: Int, i: Int): Int = linkPool[linkStart[body] + i]
@@ -396,15 +472,19 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
      * Returns the spoke link of [body] from ring point [index] to the core.
      *
      * @throws IndexOutOfBoundsException if [index] is not in `0 until` the ring's size.
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun spokeOf(body: SoftBody, index: Int): Link {
-        checkRingIndex(body, index)
-        return Link(spoke(body.index, index))
+        val b = checkRingIndex(body, index)
+        return Link(linkBitsPool[linkStart[b] + ringCounts[b] + index])
     }
 
-    private fun checkRingIndex(body: SoftBody, index: Int) {
-        val n = ringCounts[body.index]
+    /** Returns [body]'s slot, after checking it and that [index] is one of its ring points. */
+    private fun checkRingIndex(body: SoftBody, index: Int): Int {
+        val b = slotOf(body)
+        val n = ringCounts[b]
         if (index !in 0 until n) throw IndexOutOfBoundsException("Index $index is out of bounds for size $n.")
+        return b
     }
 
     override fun toString(): String = "SoftBodies(size=$size)"
@@ -448,7 +528,11 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
 
     private fun ensurePools(particles: Int, links: Int) {
         if (particleUsed + particles > particlePool.size) particlePool = particlePool.copyOf(max(particlePool.size * 2, particleUsed + particles))
-        if (linkUsed + links > linkPool.size) linkPool = linkPool.copyOf(max(linkPool.size * 2, linkUsed + links))
+        if (linkUsed + links > linkPool.size) {
+            val size = max(linkPool.size * 2, linkUsed + links)
+            linkPool = linkPool.copyOf(size)
+            linkBitsPool = linkBitsPool.copyOf(size)
+        }
     }
 
     private fun grow() {
@@ -474,46 +558,113 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
     }
 }
 
-/** Returns the mean position of [body]'s ring particles, across. */
-public fun SoftBodies.centerXOf(body: SoftBody): Float = centerX(body.index)
+/** Returns the handle of the soft body in slot [b] now. */
+@PublishedApi
+internal fun SoftBodies.handle(b: Int): SoftBody = SoftBody(slots.bits(b))
 
-/** Returns the mean position of [body]'s ring particles, down. */
-public fun SoftBodies.centerYOf(body: SoftBody): Float = centerY(body.index)
+/**
+ * Returns [body]'s slot, after checking that it is a soft body of this world that has not been
+ * removed: the check every public call that takes a soft body makes.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun SoftBodies.slotOf(body: SoftBody): Int {
+    require(slots.isCurrent(body.bits)) { slots.problem(body, body.bits) }
+    return body.index
+}
 
-/** Returns the mean velocity of [body]'s ring particles across, in units per second. */
-public fun SoftBodies.meanVelocityXOf(body: SoftBody): Float = meanVelocityX(body.index)
 
-/** Returns the mean velocity of [body]'s ring particles down, in units per second. */
-public fun SoftBodies.meanVelocityYOf(body: SoftBody): Float = meanVelocityY(body.index)
+/**
+ * Returns the mean position of [body]'s ring particles, across.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.centerXOf(body: SoftBody): Float = centerX(slotOf(body))
 
-/** Returns the left edge of [body]'s ring. */
-public fun SoftBodies.minXOf(body: SoftBody): Float = minX(body.index)
+/**
+ * Returns the mean position of [body]'s ring particles, down.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.centerYOf(body: SoftBody): Float = centerY(slotOf(body))
 
-/** Returns the right edge of [body]'s ring. */
-public fun SoftBodies.maxXOf(body: SoftBody): Float = maxX(body.index)
+/**
+ * Returns the mean velocity of [body]'s ring particles across, in units per second.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.meanVelocityXOf(body: SoftBody): Float = meanVelocityX(slotOf(body))
 
-/** Returns the top edge of [body]'s ring. */
-public fun SoftBodies.minYOf(body: SoftBody): Float = minY(body.index)
+/**
+ * Returns the mean velocity of [body]'s ring particles down, in units per second.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.meanVelocityYOf(body: SoftBody): Float = meanVelocityY(slotOf(body))
 
-/** Returns the bottom edge of [body]'s ring. */
-public fun SoftBodies.maxYOf(body: SoftBody): Float = maxY(body.index)
+/**
+ * Returns the left edge of [body]'s ring.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.minXOf(body: SoftBody): Float = minX(slotOf(body))
 
-/** Returns the longest edge of [body]'s ring as a multiple of its rest length: 1 at rest, large when it is tearing. */
-public fun SoftBodies.maxEdgeStretchOf(body: SoftBody): Float = maxEdgeStretch(body.index)
+/**
+ * Returns the right edge of [body]'s ring.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.maxXOf(body: SoftBody): Float = maxX(slotOf(body))
 
-/** Returns `true` if every coordinate of [body]'s particles is a real number. */
-public fun SoftBodies.isFinite(body: SoftBody): Boolean = isFinite(body.index)
+/**
+ * Returns the top edge of [body]'s ring.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.minYOf(body: SoftBody): Float = minY(slotOf(body))
 
-/** Returns `true` if any particle of [body] stood on a floor during the last step. */
-public fun SoftBodies.isOnFloor(body: SoftBody): Boolean = isOnFloor(body.index)
+/**
+ * Returns the bottom edge of [body]'s ring.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.maxYOf(body: SoftBody): Float = maxY(slotOf(body))
 
-/** Returns how many particles of [body] stood on a floor during the last step. */
-public fun SoftBodies.floorContactCountOf(body: SoftBody): Int = floorContactCount(body.index)
+/**
+ * Returns the longest edge of [body]'s ring as a multiple of its rest length: 1 at rest, large when it is tearing.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.maxEdgeStretchOf(body: SoftBody): Float = maxEdgeStretch(slotOf(body))
+
+/**
+ * Returns `true` if every coordinate of [body]'s particles is a real number.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.isFinite(body: SoftBody): Boolean = isFinite(slotOf(body))
+
+/**
+ * Returns `true` if any particle of [body] stood on a floor during the last step.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.isOnFloor(body: SoftBody): Boolean = isOnFloor(slotOf(body))
+
+/**
+ * Returns how many particles of [body] stood on a floor during the last step.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+public fun SoftBodies.floorContactCountOf(body: SoftBody): Int = floorContactCount(slotOf(body))
 
 /**
  * Returns the tags of every floor a particle of [body] stood on during the last step, together;
  * [SolidTags.NONE] for none.
  *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ *
  * @sample samples.physics.SoftBodySamples.floorTagsOf
  */
-public fun SoftBodies.floorTagsOf(body: SoftBody): SolidTags = SolidTags(floorTags(body.index))
+public fun SoftBodies.floorTagsOf(body: SoftBody): SolidTags = SolidTags(floorTags(slotOf(body)))

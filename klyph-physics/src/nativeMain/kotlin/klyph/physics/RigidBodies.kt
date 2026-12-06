@@ -20,7 +20,9 @@ public enum class BodyKind {
 
 /**
  * Every rigid body in a [PhysicsWorld], as parallel arrays that a [RigidBody] handle indexes: bodies
- * that keep their shape and turn. A removed body's slot is handed out again by the next [add].
+ * that keep their shape and turn. A removed body's slot is handed out again by the next [add], but
+ * its handle is not: every call here that takes a [RigidBody] throws [IllegalArgumentException] when
+ * the body has been removed or belongs to another world. [isAlive] says which.
  *
  * A body has a position, the point it turns about (its centre of mass), and an angle in radians,
  * clockwise on screen since y grows down. Unlike a particle it keeps its velocity explicitly, linear
@@ -41,7 +43,10 @@ public enum class BodyKind {
  *
  * [toString] gives how many bodies are alive and asleep, for example `RigidBodies(size=40, asleep=12)`.
  */
-public class RigidBodies internal constructor(initialCapacity: Int = 16) {
+public class RigidBodies internal constructor(initialCapacity: Int = 16, world: Int = 0) {
+    /** The generation of each slot and the world's number, which make and check the handles. */
+    internal val generations = Generations(world)
+
     internal var x = FloatArray(initialCapacity)
     internal var y = FloatArray(initialCapacity)
     internal var angle = FloatArray(initialCapacity)
@@ -137,7 +142,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * @sample samples.physics.RigidBodySamples.forEach
      */
     public inline fun forEach(action: (RigidBody) -> Unit) {
-        for (b in 0 until end) if (isAliveAt(b)) action(RigidBody(b))
+        for (b in 0 until end) if (isAliveAt(b)) action(handle(b))
     }
 
     /**
@@ -152,7 +157,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * is not finite and more than 0.
      */
     public fun add(x: Float, y: Float, angle: Float = 0f, mass: Float = 1f, inertia: Float = 1f, kind: BodyKind = BodyKind.DYNAMIC): RigidBody =
-        RigidBody(addAt(x, y, angle, mass, inertia, kind))
+        handle(addAt(x, y, angle, mass, inertia, kind))
 
     internal fun addAt(x: Float, y: Float, angle: Float, mass: Float, inertia: Float, kind: BodyKind): Int {
         require(x.isFinite() && y.isFinite() && angle.isFinite()) { "Body position ($x, $y) or angle $angle is not finite." }
@@ -216,7 +221,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         density: Float = DENSITY,
         material: Material = Material.DEFAULT,
         kind: BodyKind = BodyKind.DYNAMIC,
-    ): RigidBody = RigidBody(addAt(shapes, x, y, angle, density, material, kind))
+    ): RigidBody = handle(addAt(shapes, x, y, angle, density, material, kind))
 
     internal fun addAt(
         shapes: List<Shape>,
@@ -254,14 +259,20 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * another body. It costs a few shape tests a substep for each bullet; use it for the few things that
      * need it.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.setMotion
      */
     public fun setMotion(body: RigidBody, motion: Motion) {
-        setBullet(body.index, motion == Motion.BULLET)
+        setBullet(slotOf(body), motion == Motion.BULLET)
     }
 
-    /** Returns how [body] moves: see [setMotion]. */
-    public fun motionOf(body: RigidBody): Motion = if (bullet[body.index]) Motion.BULLET else Motion.NORMAL
+    /**
+     * Returns how [body] moves: see [setMotion].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun motionOf(body: RigidBody): Motion = if (bullet[slotOf(body)]) Motion.BULLET else Motion.NORMAL
 
     internal fun setBullet(b: Int, isBullet: Boolean) {
         bullet[b] = isBullet
@@ -274,17 +285,27 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * [body]'s in its own mask; see [PhysicsLayers]. The layers say nothing about the solids: see
      * [setSolidCollision]. It wakes, as what it rested on may no longer hold it.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.setLayers
      */
     public fun setLayers(body: RigidBody, layers: CollisionLayers, mask: CollisionLayers) {
-        setFilter(body.index, layers.bits, mask.bits)
+        setFilter(slotOf(body), layers.bits, mask.bits)
     }
 
-    /** Returns the layers [body] is on: see [setLayers]. */
-    public fun layersOf(body: RigidBody): CollisionLayers = CollisionLayers(category[body.index])
+    /**
+     * Returns the layers [body] is on: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun layersOf(body: RigidBody): CollisionLayers = CollisionLayers(category[slotOf(body)])
 
-    /** Returns the layers [body] collides with: see [setLayers]. */
-    public fun maskOf(body: RigidBody): CollisionLayers = CollisionLayers(mask[body.index])
+    /**
+     * Returns the layers [body] collides with: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun maskOf(body: RigidBody): CollisionLayers = CollisionLayers(mask[slotOf(body)])
 
     internal fun setFilter(b: Int, category: Int, mask: Int) {
         this.category[b] = category
@@ -304,14 +325,20 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * collide with, but not the solids or other sensors, and raycasts pass through it. It moves as its
      * kind says, so a dynamic sensor falls; most are static, or kinematic to carry them about.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.setResponse
      */
     public fun setResponse(body: RigidBody, response: ContactResponse) {
-        setSensor(body.index, response == ContactResponse.SENSE)
+        setSensor(slotOf(body), response == ContactResponse.SENSE)
     }
 
-    /** Returns what [body] does to what it overlaps: see [setResponse]. */
-    public fun responseOf(body: RigidBody): ContactResponse = if (sensor[body.index]) ContactResponse.SENSE else ContactResponse.PUSH
+    /**
+     * Returns what [body] does to what it overlaps: see [setResponse].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun responseOf(body: RigidBody): ContactResponse = if (sensor[slotOf(body)]) ContactResponse.SENSE else ContactResponse.PUSH
 
     internal fun setSensor(b: Int, isSensor: Boolean) {
         sensor[b] = isSensor
@@ -326,15 +353,21 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * set back to [SolidCollision.COLLIDE] while a little way into a solid is pushed out; one sunk most
      * of the way in stays there. A change wakes it; setting the value it already has does nothing.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.setSolidCollision
      */
     public fun setSolidCollision(body: RigidBody, solidCollision: SolidCollision) {
-        setPassesSolids(body.index, solidCollision == SolidCollision.PASS)
+        setPassesSolids(slotOf(body), solidCollision == SolidCollision.PASS)
     }
 
-    /** Returns whether [body] is kept out of the solids: see [setSolidCollision]. */
+    /**
+     * Returns whether [body] is kept out of the solids: see [setSolidCollision].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun solidCollisionOf(body: RigidBody): SolidCollision =
-        if (passesSolids[body.index]) SolidCollision.PASS else SolidCollision.COLLIDE
+        if (passesSolids[slotOf(body)]) SolidCollision.PASS else SolidCollision.COLLIDE
 
     internal fun setPassesSolids(b: Int, passes: Boolean) {
         if (passesSolids[b] == passes) return
@@ -346,9 +379,13 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     @Suppress("NOTHING_TO_INLINE")
     internal inline fun filtered(p: Int, q: Int): Boolean = anyFiltered && !PhysicsLayers.collides(category[p], mask[p], category[q], mask[q])
 
-    /** Makes [body] grip and bounce like [material]. */
+    /**
+     * Makes [body] grip and bounce like [material].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun setMaterial(body: RigidBody, material: Material) {
-        setMaterial(body.index, material)
+        setMaterial(slotOf(body), material)
     }
 
     internal fun setMaterial(b: Int, material: Material) {
@@ -360,8 +397,10 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     /**
      * Returns the shapes [body] is made of, placed around its centre of mass: a point (sx, sy) of one is
      * in the world at [worldXOf] and [worldYOf] of it. A body made without shapes has none.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
-    public fun shapesOf(body: RigidBody): List<Shape> = shapes[body.index]!!.asList()
+    public fun shapesOf(body: RigidBody): List<Shape> = shapes[slotOf(body)]!!.asList()
 
     internal fun shapeCount(b: Int): Int = shapes[b]!!.size
 
@@ -371,33 +410,49 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * Returns where the point ([localX], [localY]) of [body], measured from its centre of mass in its own
      * frame, is in the world, across.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.worldXOf
      */
-    public fun worldXOf(body: RigidBody, localX: Float, localY: Float): Float = worldX(body.index, localX, localY)
+    public fun worldXOf(body: RigidBody, localX: Float, localY: Float): Float = worldX(slotOf(body), localX, localY)
 
     internal fun worldX(b: Int, localX: Float, localY: Float): Float = x[b] + cos[b] * localX - sin[b] * localY
 
-    /** Returns where the point ([localX], [localY]) of [body] is in the world, down: see [worldXOf]. */
-    public fun worldYOf(body: RigidBody, localX: Float, localY: Float): Float = worldY(body.index, localX, localY)
+    /**
+     * Returns where the point ([localX], [localY]) of [body] is in the world, down: see [worldXOf].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun worldYOf(body: RigidBody, localX: Float, localY: Float): Float = worldY(slotOf(body), localX, localY)
 
     internal fun worldY(b: Int, localX: Float, localY: Float): Float = y[b] + sin[b] * localX + cos[b] * localY
 
-    /** Returns where the world point ([worldX], [worldY]) is on [body], across, measured from its centre of mass in its own frame. */
-    public fun localXOf(body: RigidBody, worldX: Float, worldY: Float): Float = localX(body.index, worldX, worldY)
+    /**
+     * Returns where the world point ([worldX], [worldY]) is on [body], across, measured from its centre of mass in its own frame.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun localXOf(body: RigidBody, worldX: Float, worldY: Float): Float = localX(slotOf(body), worldX, worldY)
 
     internal fun localX(b: Int, wx: Float, wy: Float): Float = cos[b] * (wx - x[b]) + sin[b] * (wy - y[b])
 
-    /** Returns where the world point ([worldX], [worldY]) is on [body], down: see [localXOf]. */
-    public fun localYOf(body: RigidBody, worldX: Float, worldY: Float): Float = localY(body.index, worldX, worldY)
+    /**
+     * Returns where the world point ([worldX], [worldY]) is on [body], down: see [localXOf].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun localYOf(body: RigidBody, worldX: Float, worldY: Float): Float = localY(slotOf(body), worldX, worldY)
 
     internal fun localY(b: Int, wx: Float, wy: Float): Float = -sin[b] * (wx - x[b]) + cos[b] * (wy - y[b])
 
     /**
      * Returns `true` if the world point ([x], [y]) is inside one of [body]'s shapes.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.contains
      */
-    public fun contains(body: RigidBody, x: Float, y: Float): Boolean = contains(body.index, x, y)
+    public fun contains(body: RigidBody, x: Float, y: Float): Boolean = contains(slotOf(body), x, y)
 
     internal fun contains(b: Int, wx: Float, wy: Float): Boolean {
         val lx = localX(b, wx, wy)
@@ -408,11 +463,15 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
 
     /**
      * Removes [body] and every joint, attachment and grab that holds it, so that the body that takes its
-     * slot, which may be handed out again, inherits none. What rested on it wakes and falls. Removing a
-     * body that is gone does nothing.
+     * slot, which may be handed out again, inherits none. What rested on it wakes and falls. From then
+     * on [isAlive] returns `false` for [body], and the store rejects it.
+     *
+     * @throws IllegalArgumentException if [body] was already removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.remove
      */
     public fun remove(body: RigidBody) {
-        remove(body.index)
+        remove(slotOf(body))
     }
 
     // What holds on to these bodies, and must let go of one that is removed: its slot is handed out
@@ -431,15 +490,20 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         // a static or kinematic one may hold up any sleeping body
         if (kind[b] == DYNAMIC) wake(b) else wakeAll()
         alive[b] = false
+        generations.bump(b)
         invMass[b] = 0f
         invInertia[b] = 0f
         if (freeCount == free.size) free = free.copyOf(free.size * 2)
         free[freeCount++] = b
     }
 
-    /** Removes every body and every joint, attachment and grab that holds them. Slots start from 0 again. */
+    /**
+     * Removes every body and every joint, attachment and grab that holds them. Slots start from 0 again;
+     * every handle made before is rejected from then on.
+     */
     public fun clear() {
         for (i in 0 until holders.size) holders[i].letGoAll()
+        generations.bumpAll(end)
         alive.fill(false, 0, end)
         asleep.fill(false, 0, end)
         invMass.fill(0f, 0, end)
@@ -449,8 +513,16 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         freeCount = 0
     }
 
-    /** Returns `true` if [body] is still in the world. */
-    public fun isAlive(body: RigidBody): Boolean = isAliveAt(body.index)
+    /**
+     * Returns `true` if [body] is still in the world: it was made by this world and has not been
+     * removed. A handle kept after [remove] returns `false`, even once a new body has the slot.
+     *
+     * @sample samples.physics.RigidBodySamples.remove
+     */
+    public fun isAlive(body: RigidBody): Boolean = isCurrent(body.bits)
+
+    /** Whether [bits] is the handle of a live body of this world. */
+    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { alive[it] }
 
     internal fun isAlive(b: Int): Boolean = isAliveAt(b)
 
@@ -463,23 +535,39 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     @PublishedApi
     internal fun isAliveAt(b: Int): Boolean = b in 0 until end && alive[b]
 
-    /** Returns whether [body] is dynamic, kinematic or static. */
-    public fun kindOf(body: RigidBody): BodyKind = BodyKind.entries[kind[body.index]]
+    /**
+     * Returns whether [body] is dynamic, kinematic or static.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun kindOf(body: RigidBody): BodyKind = BodyKind.entries[kind[slotOf(body)]]
 
     internal fun kind(b: Int): BodyKind = BodyKind.entries[kind[b]]
 
-    /** Returns where [body]'s centre of mass is, across. */
-    public fun xOf(body: RigidBody): Float = x[body.index]
+    /**
+     * Returns where [body]'s centre of mass is, across.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun xOf(body: RigidBody): Float = x[slotOf(body)]
 
     internal fun x(b: Int): Float = x[b]
 
-    /** Returns where [body]'s centre of mass is, down. */
-    public fun yOf(body: RigidBody): Float = y[body.index]
+    /**
+     * Returns where [body]'s centre of mass is, down.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun yOf(body: RigidBody): Float = y[slotOf(body)]
 
     internal fun y(b: Int): Float = y[b]
 
-    /** Returns how far [body] is turned, in radians, clockwise on screen. It is not wrapped: two turns is 4π. */
-    public fun angleOf(body: RigidBody): Float = angle[body.index]
+    /**
+     * Returns how far [body] is turned, in radians, clockwise on screen. It is not wrapped: two turns is 4π.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun angleOf(body: RigidBody): Float = angle[slotOf(body)]
 
     internal fun angle(b: Int): Float = angle[b]
 
@@ -489,26 +577,40 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     /** Returns where body [b]'s shapes' origin is now, down: see [originX]. */
     internal fun originY(b: Int): Float = y[b] - (sin[b] * massCenterX[b] + cos[b] * massCenterY[b])
 
-    /** Returns how fast [body] moves across, in units per second. */
-    public fun velocityXOf(body: RigidBody): Float = vx[body.index]
+    /**
+     * Returns how fast [body] moves across, in units per second.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun velocityXOf(body: RigidBody): Float = vx[slotOf(body)]
 
     internal fun velocityX(b: Int): Float = vx[b]
 
-    /** Returns how fast [body] moves down, in units per second. */
-    public fun velocityYOf(body: RigidBody): Float = vy[body.index]
+    /**
+     * Returns how fast [body] moves down, in units per second.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun velocityYOf(body: RigidBody): Float = vy[slotOf(body)]
 
     internal fun velocityY(b: Int): Float = vy[b]
 
-    /** Returns how fast [body] turns, in radians per second, clockwise on screen. */
-    public fun angularVelocityOf(body: RigidBody): Float = omega[body.index]
+    /**
+     * Returns how fast [body] turns, in radians per second, clockwise on screen.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun angularVelocityOf(body: RigidBody): Float = omega[slotOf(body)]
 
     internal fun angularVelocity(b: Int): Float = omega[b]
 
     /**
      * Returns `true` if [body] is asleep: it and everything it touched were still for
      * [PhysicsConfig.timeToSleep], so it is not moved or solved until something wakes it. See [wake].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
-    public fun isAsleep(body: RigidBody): Boolean = asleep[body.index]
+    public fun isAsleep(body: RigidBody): Boolean = asleep[slotOf(body)]
 
     internal fun isAsleep(b: Int): Boolean = asleep[b]
 
@@ -518,10 +620,12 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * moved or joined, and when what holds it up is removed; call this when you change the world some
      * other way, such as removing a particle it rests on. Waking an awake body does nothing.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.wake
      */
     public fun wake(body: RigidBody) {
-        wake(body.index)
+        wake(slotOf(body))
     }
 
     internal fun wake(b: Int) {
@@ -591,23 +695,33 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         else -> false
     }
 
-    /** Returns one over [body]'s mass: 0 for a body nothing moves, a static or kinematic one. A sleeping body keeps its own. */
-    public fun inverseMassOf(body: RigidBody): Float = inverseMass(body.index)
+    /**
+     * Returns one over [body]'s mass: 0 for a body nothing moves, a static or kinematic one. A sleeping body keeps its own.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun inverseMassOf(body: RigidBody): Float = inverseMass(slotOf(body))
 
     internal fun inverseMass(b: Int): Float = if (asleep[b]) sleepingInvMass[b] else invMass[b]
 
-    /** Returns one over how hard [body] is to turn: 0 for a body nothing turns. A sleeping body keeps its own. */
-    public fun inverseInertiaOf(body: RigidBody): Float = inverseInertia(body.index)
+    /**
+     * Returns one over how hard [body] is to turn: 0 for a body nothing turns. A sleeping body keeps its own.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun inverseInertiaOf(body: RigidBody): Float = inverseInertia(slotOf(body))
 
     internal fun inverseInertia(b: Int): Float = if (asleep[b]) sleepingInvInertia[b] else invInertia[b]
 
     /**
      * Gives [body] a velocity of ([vx], [vy]) units per second, and wakes it. A static body stays still.
      *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
      * @sample samples.physics.RigidBodySamples.setVelocity
      */
     public fun setVelocity(body: RigidBody, vx: Float, vy: Float) {
-        setVelocity(body.index, vx, vy)
+        setVelocity(slotOf(body), vx, vy)
     }
 
     internal fun setVelocity(b: Int, vx: Float, vy: Float) {
@@ -617,9 +731,13 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         this.vy[b] = vy
     }
 
-    /** Sets how fast [body] turns, in radians per second, and wakes it. A static body stays still. */
+    /**
+     * Sets how fast [body] turns, in radians per second, and wakes it. A static body stays still.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
     public fun setAngularVelocity(body: RigidBody, omega: Float) {
-        setAngularVelocity(body.index, omega)
+        setAngularVelocity(slotOf(body), omega)
     }
 
     internal fun setAngularVelocity(b: Int, omega: Float) {
@@ -631,9 +749,11 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     /**
      * Puts [body] at ([x], [y]), turned by [angle], keeping its velocity: a teleport, not a move. What
      * rested on a moved static or kinematic body wakes.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun moveTo(body: RigidBody, x: Float, y: Float, angle: Float = angleOf(body)) {
-        moveTo(body.index, x, y, angle)
+        moveTo(slotOf(body), x, y, angle)
     }
 
     internal fun moveTo(b: Int, x: Float, y: Float, angle: Float = this.angle[b]) {
@@ -655,15 +775,16 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
      * again. Call it every step to have it follow a path exactly.
      *
      * @throws IllegalArgumentException if [body] is not [BodyKind.KINEMATIC].
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      *
      * @sample samples.physics.RigidBodySamples.moveKinematic
      */
     public fun moveKinematic(body: RigidBody, x: Float, y: Float, angle: Float = angleOf(body)) {
-        moveKinematic(body.index, x, y, angle)
+        moveKinematic(slotOf(body), x, y, angle)
     }
 
     internal fun moveKinematic(b: Int, x: Float, y: Float, angle: Float = this.angle[b]) {
-        require(kind[b] == KINEMATIC) { "Body ${RigidBody(b)} is ${kind(b)}, and only a kinematic body moves where it is told." }
+        require(kind[b] == KINEMATIC) { "Body ${handle(b)} is ${kind(b)}, and only a kinematic body moves where it is told." }
         targetX[b] = x
         targetY[b] = y
         targetAngle[b] = angle
@@ -673,15 +794,21 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
     /**
      * Returns how fast the world point ([x], [y]) of [body] moves across, in units per second: the body's
      * own velocity plus what its turning adds there.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
-    public fun pointVelocityXOf(body: RigidBody, x: Float, y: Float): Float = pointVelocityX(body.index, x, y)
+    public fun pointVelocityXOf(body: RigidBody, x: Float, y: Float): Float = pointVelocityX(slotOf(body), x, y)
 
     // Both take the whole point, as the public functions do; each reads only the coordinate it needs.
     @Suppress("UnusedParameter")
     internal fun pointVelocityX(b: Int, px: Float, py: Float): Float = vx[b] - omega[b] * (py - y[b])
 
-    /** Returns how fast the world point ([x], [y]) of [body] moves down: see [pointVelocityXOf]. */
-    public fun pointVelocityYOf(body: RigidBody, x: Float, y: Float): Float = pointVelocityY(body.index, x, y)
+    /**
+     * Returns how fast the world point ([x], [y]) of [body] moves down: see [pointVelocityXOf].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun pointVelocityYOf(body: RigidBody, x: Float, y: Float): Float = pointVelocityY(slotOf(body), x, y)
 
     @Suppress("UnusedParameter")
     internal fun pointVelocityY(b: Int, px: Float, py: Float): Float = vy[b] + omega[b] * (px - x[b])
@@ -872,6 +999,23 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16) {
         internal const val KINEMATIC = 2
     }
 }
+
+/** Returns the handle of the body in slot [b] now. */
+@PublishedApi
+internal fun RigidBodies.handle(b: Int): RigidBody = RigidBody(generations.bits(b))
+
+/**
+ * Returns [body]'s slot, after checking that it is a body of this world that has not been removed:
+ * the check every public call that takes a body makes, one array read and a compare.
+ *
+ * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+ */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun RigidBodies.slotOf(body: RigidBody): Int {
+    require(isCurrent(body.bits)) { generations.problem(body, body.bits) }
+    return body.index
+}
+
 
 /** Something that holds on to rigid bodies: joints, attachments, the hand, events, contacts. */
 internal interface RigidBodyHolder {

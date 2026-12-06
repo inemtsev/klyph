@@ -43,16 +43,18 @@ public enum class TouchKind {
 }
 
 /**
- * One side of a [Touch]: a rigid body, a soft body, a particle or the level, as [kind] says.
+ * One side of a [Touch]: a rigid body, a soft body, a particle or the level, as [kind] says. It is a
+ * value that is safe to keep, and two sides are equal when they name the same thing: a handle of a
+ * body that was removed is not equal to the side of the body that took its slot.
  *
- * [toString] gives the kind and the handle, for example `TouchSide(RigidBody(3))` or
- * `TouchSide(SOLIDS)`.
+ * [toString] gives the kind and the handle, for example `TouchSide(RigidBody(slot=3, generation=0))`
+ * or `TouchSide(SOLIDS)`.
  */
-public value class TouchSide internal constructor(internal val packed: Int) {
+public value class TouchSide internal constructor(internal val packed: Long) {
     /** What this side is. */
-    public val kind: TouchKind get() = TouchKind.entries[packed ushr KIND_SHIFT]
+    public val kind: TouchKind get() = TouchKind.entries[(packed ushr KIND_SHIFT).toInt()]
 
-    internal val index: Int get() = packed and INDEX_MASK
+    internal val bits: Long get() = packed and HandleBits.MASK
 
     /**
      * Returns this side as the rigid body it is.
@@ -61,7 +63,7 @@ public value class TouchSide internal constructor(internal val packed: Int) {
      */
     public fun toRigidBody(): RigidBody {
         check(kind == TouchKind.RIGID_BODY) { "Touch side $this is not a rigid body." }
-        return RigidBody(index)
+        return RigidBody(bits)
     }
 
     /**
@@ -71,7 +73,7 @@ public value class TouchSide internal constructor(internal val packed: Int) {
      */
     public fun toSoftBody(): SoftBody {
         check(kind == TouchKind.SOFT_BODY) { "Touch side $this is not a soft body." }
-        return SoftBody(index)
+        return SoftBody(bits)
     }
 
     /**
@@ -81,89 +83,114 @@ public value class TouchSide internal constructor(internal val packed: Int) {
      */
     public fun toParticle(): Particle {
         check(kind == TouchKind.PARTICLE) { "Touch side $this is not a particle." }
-        return Particle(index)
+        return Particle(bits)
     }
 
     override fun toString(): String = when (kind) {
-        TouchKind.RIGID_BODY -> "TouchSide(${RigidBody(index)})"
-        TouchKind.SOFT_BODY -> "TouchSide(${SoftBody(index)})"
-        TouchKind.PARTICLE -> "TouchSide(${Particle(index)})"
+        TouchKind.RIGID_BODY -> "TouchSide(${RigidBody(bits)})"
+        TouchKind.SOFT_BODY -> "TouchSide(${SoftBody(bits)})"
+        TouchKind.PARTICLE -> "TouchSide(${Particle(bits)})"
         TouchKind.SOLIDS -> "TouchSide(SOLIDS)"
     }
 
     /** Builds the side a body, a particle or the level is in a touch. */
     public companion object {
         /** The level as a side of a touch. */
-        public val SOLIDS: TouchSide = TouchSide(TouchKind.SOLIDS.ordinal shl KIND_SHIFT)
+        public val SOLIDS: TouchSide = TouchSide(TouchKind.SOLIDS.ordinal.toLong() shl KIND_SHIFT)
 
         /** Returns [body] as a side of a touch. */
-        public fun of(body: RigidBody): TouchSide = TouchSide((TouchKind.RIGID_BODY.ordinal shl KIND_SHIFT) or body.index)
+        public fun of(body: RigidBody): TouchSide = of(TouchKind.RIGID_BODY, body.bits)
 
         /** Returns [body] as a side of a touch. */
-        public fun of(body: SoftBody): TouchSide = TouchSide((TouchKind.SOFT_BODY.ordinal shl KIND_SHIFT) or body.index)
+        public fun of(body: SoftBody): TouchSide = of(TouchKind.SOFT_BODY, body.bits)
 
         /** Returns [particle] as a side of a touch. */
-        public fun of(particle: Particle): TouchSide = TouchSide((TouchKind.PARTICLE.ordinal shl KIND_SHIFT) or particle.index)
+        public fun of(particle: Particle): TouchSide = of(TouchKind.PARTICLE, particle.bits)
 
-        internal const val KIND_SHIFT: Int = 29
-        internal const val INDEX_MASK: Int = (1 shl KIND_SHIFT) - 1
+        /** Returns the side of [kind] whose handle has [bits]; the solids' are 0. */
+        internal fun of(kind: TouchKind, bits: Long): TouchSide = TouchSide((kind.ordinal.toLong() shl KIND_SHIFT) or bits)
+
+        /** Where a side keeps its kind: above the handle's bits, see [HandleBits]. */
+        internal const val KIND_SHIFT: Int = 62
     }
 }
 
 /**
- * One touch between two things, [a] and [b]. For a sensor's touch, [a] is the sensor.
+ * One touch between two things, [a] and [b]. For a sensor's touch, [a] is the sensor. Two touches
+ * are equal when their sides are.
  *
- * [toString] gives both sides, for example `Touch(TouchSide(RigidBody(3)), TouchSide(SOLIDS))`.
+ * The [Touches] list that holds it owns it and fills it in again at the next step, so a list allocates
+ * nothing once it has grown: read a touch in the step's systems, and do not keep it or put it in a set
+ * or a map. Its sides are values: keep [a] and [b] instead.
+ *
+ * [toString] gives both sides, for example
+ * `Touch(TouchSide(RigidBody(slot=3, generation=0)), TouchSide(SOLIDS))`.
+ *
+ * @sample samples.physics.EventSamples.contactsBegun
  */
-public value class Touch internal constructor(internal val key: Long) {
+public class Touch internal constructor() {
     /** The first side. */
-    public val a: TouchSide get() = TouchSide((key ushr 32).toInt())
+    public var a: TouchSide = TouchSide.SOLIDS
+        private set
 
     /** The second side. */
-    public val b: TouchSide get() = TouchSide(key.toInt())
+    public var b: TouchSide = TouchSide.SOLIDS
+        private set
 
     /** Returns `true` if [side] is either side of this touch. */
     public fun involves(side: TouchSide): Boolean = a == side || b == side
+
+    internal fun set(a: TouchSide, b: TouchSide) {
+        this.a = a
+        this.b = b
+    }
+
+    override fun equals(other: Any?): Boolean = other is Touch && a == other.a && b == other.b
+
+    override fun hashCode(): Int = 31 * a.hashCode() + b.hashCode()
 
     override fun toString(): String = "Touch($a, $b)"
 }
 
 /**
  * The touches of one kind that one step reported, filled in by [Events]. Read it in the step's
- * systems and do not keep it: the next step writes over it. Reading allocates nothing.
+ * systems and do not keep it: the next step writes over it, and over the [Touch] objects it holds.
+ * Reading allocates nothing.
  *
  * [toString] gives how many touches it holds, for example `Touches(size=2)`.
  *
  * @sample samples.physics.EventSamples.contactsBegun
  */
 public class Touches internal constructor() {
-    private var keys = LongArray(16)
+    private var touches = Array(16) { Touch() }
 
     /** Number of touches. */
     public var size: Int = 0
         private set
 
     /**
-     * Returns touch [index].
+     * Returns touch [index]: an object this list reuses, so read it now and keep its sides, not it.
      *
      * @throws IndexOutOfBoundsException if [index] is not in `0 until size`.
      */
     public operator fun get(index: Int): Touch {
         if (index !in 0 until size) throw IndexOutOfBoundsException("Index $index is out of bounds for size $size.")
-        return Touch(keys[index])
+        return touches[index]
     }
 
     /** Returns `true` if any touch has [side] on either side. */
     public fun involves(side: TouchSide): Boolean {
-        for (i in 0 until size) if (Touch(keys[i]).involves(side)) return true
+        for (i in 0 until size) if (touches[i].involves(side)) return true
         return false
     }
 
     /** Returns `true` if there is a touch between [a] and [b], either way round. */
     public fun has(a: TouchSide, b: TouchSide): Boolean {
-        val one = (a.packed.toLong() shl 32) or (b.packed.toLong() and 0xFFFFFFFFL)
-        val other = (b.packed.toLong() shl 32) or (a.packed.toLong() and 0xFFFFFFFFL)
-        for (i in 0 until size) if (keys[i] == one || keys[i] == other) return true
+        for (i in 0 until size) {
+            val touch = touches[i]
+            val forward = touch.a == a && touch.b == b
+            if (forward || touch.a == b && touch.b == a) return true
+        }
         return false
     }
 
@@ -173,9 +200,12 @@ public class Touches internal constructor() {
         size = 0
     }
 
-    internal fun add(key: Long) {
-        if (size == keys.size) keys = keys.copyOf(size * 2)
-        keys[size++] = key
+    internal fun add(a: TouchSide, b: TouchSide) {
+        if (size == touches.size) {
+            val old = touches
+            touches = Array(size * 2) { if (it < old.size) old[it] else Touch() }
+        }
+        touches[size++].set(a, b)
     }
 }
 
@@ -300,8 +330,9 @@ internal class TouchPairs {
         }
 
         /**
-         * Packs a touch: two bits of kind and 29 of handle a side, so its high and low 32 bits are each
-         * a [TouchSide]. The solids' handle is 0.
+         * Packs a touch: each side is a kind (two bits) and a handle slot (29 bits), the first side's in
+         * the high half and the second's in the low half of the key, with the kind above the slot in
+         * each. The solids' slot is 0.
          */
         fun key(kindA: Int, a: Int, kindB: Int, b: Int): Long =
             (kindA.toLong() shl 61) or ((a.toLong() and HANDLE) shl 32) or (kindB.toLong() shl 29) or (b.toLong() and HANDLE)

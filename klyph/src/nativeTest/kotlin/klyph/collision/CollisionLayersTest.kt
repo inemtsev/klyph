@@ -37,6 +37,16 @@ class CollisionLayersTest {
     }
 
     @Test
+    fun minusRemovesLayers() {
+        val set = CollisionLayers.of(1) + CollisionLayers.of(3)
+        assertEquals(CollisionLayers.of(3), set - CollisionLayers.of(1))
+        assertEquals(set, set - CollisionLayers.of(2))
+        assertEquals(CollisionLayers.NONE, set - set)
+        assertEquals(CollisionLayers.NONE, CollisionLayers.NONE - CollisionLayers.ALL)
+        assertEquals(-1 and 1.inv(), (CollisionLayers.ALL - CollisionLayers.of(0)).bits)
+    }
+
+    @Test
     fun intersectsMeansAnyLayerInCommon() {
         val set = CollisionLayers.of(1) + CollisionLayers.of(3)
         assertTrue(set.intersects(CollisionLayers.of(1)))

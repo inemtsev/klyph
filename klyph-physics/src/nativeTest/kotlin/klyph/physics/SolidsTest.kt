@@ -8,7 +8,7 @@ import kotlin.test.assertTrue
 class SolidsTest {
     private val particles = Particles()
     private val events = Events(particles)
-    private var p = Particle(-1)
+    private var p = Particle(-1L)
 
     /** Makes the only particle, at ([x], [y]) having come from ([fromX], [fromY]), [radius] wide. */
     private fun particle(x: Float, y: Float, fromX: Float = x, fromY: Float = y, radius: Float = 0f) {

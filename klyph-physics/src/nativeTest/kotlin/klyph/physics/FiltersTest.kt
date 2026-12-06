@@ -5,6 +5,7 @@ import klyph.math.Vec2
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertNotEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -35,10 +36,7 @@ class FiltersTest {
         val RED = CollisionLayers.of(1)
         val BLUE = CollisionLayers.of(2)
         val GATE = CollisionLayers.of(3)
-        val NOT_GATE = allBut(GATE)
-
-        /** Every layer but [layers]. */
-        fun allBut(layers: CollisionLayers) = CollisionLayers(CollisionLayers.ALL.bits and layers.bits.inv())
+        val NOT_GATE = CollisionLayers.ALL - GATE
     }
 
     /** A touch as `"a b"`, each side as its kind and handle. */
@@ -67,8 +65,8 @@ class FiltersTest {
             val c = world.rigidContacts
             for (k in 0 until c.count) {
                 if (c.bodyB(k) < 0) continue
-                val a = RigidBody(c.bodyA(k))
-                val b = RigidBody(c.bodyB(k))
+                val a = bodies.handle(c.bodyA(k))
+                val b = bodies.handle(c.bodyB(k))
                 contacts++
                 assertTrue(PhysicsLayers.collide(bodies.layersOf(a), bodies.maskOf(a), bodies.layersOf(b), bodies.maskOf(b)), "bodies $a and $b collided, but their layers say they don't")
             }
@@ -113,7 +111,7 @@ class FiltersTest {
     fun twoBlobsThatFilterEachOtherOutPassThrough() {
         val world = room()
         val below = world.softBody(TestBodies.dome(), 320f, floor)
-        world.softBodies.setLayers(below, BLUE, allBut(RED))
+        world.softBodies.setLayers(below, BLUE, CollisionLayers.ALL - RED)
         val above = world.softBody(TestBodies.dome(), 320f, floor - 120f)
         world.softBodies.setLayers(above, RED, CollisionLayers.ALL)
         steps(world, 2f)
@@ -306,13 +304,15 @@ class FiltersTest {
         world.rigidBodies.setSolidCollision(box, SolidCollision.PASS)
         world.rigidBodies.remove(box)
         val next = world.rigidBody(Shape.box(20f, 20f), 200f, 300f)
-        assertEquals(box, next, "the new box took the old one's slot")
+        assertEquals(box.index, next.index, "the new box took the old one's slot")
+        assertNotEquals(box, next, "a new handle for the slot")
         assertEquals(SolidCollision.COLLIDE, world.rigidBodies.solidCollisionOf(next))
         val drop = world.particles.add(300f, 300f)
         world.particles.setSolidCollision(drop, SolidCollision.PASS)
         world.particles.remove(drop)
         val nextDrop = world.particles.add(300f, 300f)
-        assertEquals(drop, nextDrop, "the new particle took the old one's slot")
+        assertEquals(drop.index, nextDrop.index, "the new particle took the old one's slot")
+        assertNotEquals(drop, nextDrop, "a new handle for the slot")
         assertEquals(SolidCollision.COLLIDE, world.particles.solidCollisionOf(nextDrop))
     }
 
@@ -531,9 +531,9 @@ class FiltersTest {
                 val a = c.bodyA(k)
                 val b = c.bodyB(k)
                 val key = if (b < 0) {
-                    "${TouchSide.of(RigidBody(a))} ${TouchSide.SOLIDS}"
+                    "${TouchSide.of(world.rigidBodies.handle(a))} ${TouchSide.SOLIDS}"
                 } else {
-                    "${TouchSide.of(RigidBody(minOf(a, b)))} ${TouchSide.of(RigidBody(maxOf(a, b)))}"
+                    "${TouchSide.of(world.rigidBodies.handle(minOf(a, b)))} ${TouchSide.of(world.rigidBodies.handle(maxOf(a, b)))}"
                 }
                 assertTrue(key in touching, "step $step: $key pushed, but the events don't say it touches")
             }
@@ -553,11 +553,14 @@ class FiltersTest {
 
         bodies.remove(b)
         val c = world.rigidBody(Shape.box(20f, 20f), 320f, floor - 30f)
-        assertEquals(b, c, "c reuses b's slot")
+        assertEquals(b.index, c.index, "c reuses b's slot")
+        assertNotEquals(b, c, "a new handle for the slot")
         world.step(dt)
 
         assertTrue(world.events.contactsEnded.has(TouchSide.of(a), TouchSide.of(b)), "removed body's touch ended")
         assertTrue(world.events.contactsBegun.has(TouchSide.of(a), TouchSide.of(c)), "newcomer's touch began")
+        assertFalse(world.events.contactsEnded.involves(TouchSide.of(c)), "the newcomer ended nothing")
+        assertFalse(world.events.contactsBegun.involves(TouchSide.of(b)), "the removed body began nothing")
     }
 
     @Test
@@ -571,7 +574,8 @@ class FiltersTest {
 
         bodies.remove(b)
         val c = world.rigidBody(Shape.box(20f, 20f), 320f, floor - 20f, kind = BodyKind.STATIC)
-        assertEquals(b, c, "c reuses b's slot")
+        assertEquals(b.index, c.index, "c reuses b's slot")
+        assertNotEquals(b, c, "a new handle for the slot")
         world.step(dt)
 
         assertTrue(world.events.sensorsExited.has(TouchSide.of(s), TouchSide.of(b)), "removed body exited sensor")
@@ -589,8 +593,10 @@ class FiltersTest {
         bodies.clear()
         val nextA = world.rigidBody(Shape.box(40f, 20f), 320f, floor - 10f, kind = BodyKind.STATIC)
         val nextB = world.rigidBody(Shape.box(20f, 20f), 320f, floor - 30f)
-        assertEquals(a, nextA)
-        assertEquals(b, nextB)
+        assertEquals(a.index, nextA.index)
+        assertNotEquals(a, nextA, "a new handle for the slot")
+        assertEquals(b.index, nextB.index)
+        assertNotEquals(b, nextB, "a new handle for the slot")
         world.step(dt)
 
         assertTrue(world.events.contactsBegun.has(TouchSide.of(nextA), TouchSide.of(nextB)))
@@ -606,7 +612,8 @@ class FiltersTest {
 
         world.softBodies.remove(first)
         val second = world.softBody(TestBodies.dome(), 320f, floor)
-        assertEquals(first, second, "second reuses first's slot")
+        assertEquals(first.index, second.index, "second reuses first's slot")
+        assertNotEquals(first, second, "a new handle for the slot")
         world.step(dt)
 
         assertTrue(world.events.contactsEnded.has(TouchSide.of(first), TouchSide.SOLIDS))
@@ -623,7 +630,8 @@ class FiltersTest {
 
         world.particles.remove(p)
         val q = world.particles.add(320f, floor - 20f, mass = Particles.STATIC, radius = 3f, bodyCollision = BodyCollision.COLLIDE)
-        assertEquals(p, q, "q reuses p's slot")
+        assertEquals(p.index, q.index, "q reuses p's slot")
+        assertNotEquals(p, q, "a new handle for the slot")
         world.step(dt)
 
         assertTrue(world.events.sensorsExited.has(TouchSide.of(s), TouchSide.of(p)))

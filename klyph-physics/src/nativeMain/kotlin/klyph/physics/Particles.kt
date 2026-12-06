@@ -6,8 +6,9 @@ import kotlin.math.sqrt
 
 /**
  * Every particle in a [PhysicsWorld], as parallel arrays that a [Particle] handle indexes. A removed
- * particle's slot is handed out again by the next [add], so hold on to handles only while their
- * particles are alive.
+ * particle's slot is handed out again by the next [add], but its handle is not: every call here that
+ * takes a [Particle] throws [IllegalArgumentException] when the particle has been removed or belongs
+ * to another world. [isAlive] says which.
  *
  * Velocity is implicit, as in Verlet integration: the difference between where a particle is and where
  * it was a substep ago. That's why the velocity setters move the previous position.
@@ -16,7 +17,10 @@ import kotlin.math.sqrt
  *
  * [toString] gives how many particles are alive, for example `Particles(size=120)`.
  */
-public class Particles internal constructor(initialCapacity: Int = 64) {
+public class Particles internal constructor(initialCapacity: Int = 64, world: Int = 0) {
+    /** The generation of each slot and the world's number, which make and check the handles. */
+    internal val generations = Generations(world)
+
     internal var x = FloatArray(initialCapacity)
     internal var y = FloatArray(initialCapacity)
     internal var prevX = FloatArray(initialCapacity)
@@ -58,7 +62,10 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
     internal var contactNy = FloatArray(initialCapacity)
     internal var contactGrip = FloatArray(initialCapacity)
     internal var contactHold = FloatArray(initialCapacity)
-    internal var contactA = IntArray(initialCapacity)
+    internal var contactA = IntArray(initialCapacity) { -1 }
+
+    /** The handle bits of the particle [contactA] names, as it was when touched, or -1: what [Events.touchedParticleOrNull] returns. */
+    internal var contactABits = LongArray(initialCapacity) { -1L }
     internal var contactB = IntArray(initialCapacity)
     internal var contactT = FloatArray(initialCapacity)
     internal var contactBody = IntArray(initialCapacity) { -1 }
@@ -81,7 +88,7 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
      * @sample samples.physics.ParticleSamples.forEach
      */
     public inline fun forEach(action: (Particle) -> Unit) {
-        for (p in 0 until end) if (isAliveAt(p)) action(Particle(p))
+        for (p in 0 until end) if (isAliveAt(p)) action(handle(p))
     }
 
     /**
@@ -123,19 +130,24 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
         category[p] = CollisionLayers.DEFAULT.bits
         mask[p] = CollisionLayers.ALL.bits
         contactDepth[p] = 0f
+        contactA[p] = -1
+        contactABits[p] = -1L
         setMaterialAt(p, material)
         contact[p] = 0
         floorTag[p] = 0
-        return Particle(p)
+        return handle(p)
     }
 
     /**
      * Removes [particle] and every constraint that holds it, so that the particle that takes its
-     * slot, which may be handed out again, inherits none. Removing a particle that is gone does
-     * nothing. A particle of a soft body is removed with it instead, by [SoftBodies.remove].
+     * slot, which may be handed out again, inherits none. From then on [isAlive] returns `false` for
+     * [particle], and the store rejects it. A particle of a soft body is removed with it instead, by
+     * [SoftBodies.remove].
+     *
+     * @throws IllegalArgumentException if [particle] was already removed or belongs to another world.
      */
     public fun remove(particle: Particle) {
-        removeAt(particle.index)
+        removeAt(slotOf(particle))
     }
 
     // What holds on to these particles, and must let go of one that is removed: its slot is handed
@@ -151,29 +163,46 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
         if (!isAliveAt(p)) return
         for (i in 0 until holders.size) holders[i].letGo(p)
         flags[p] = 0
+        contactA[p] = -1
+        contactABits[p] = -1L
+        generations.bump(p)
         invMass[p] = 0f
         if (freeCount == free.size) free = free.copyOf(free.size * 2)
         free[freeCount++] = p
     }
 
-    /** Removes every particle and everything that holds them. Slots start from 0 again. */
+    /**
+     * Removes every particle and everything that holds them. Slots start from 0 again; every handle
+     * made before is rejected from then on.
+     */
     public fun clear() {
         for (i in 0 until holders.size) holders[i].letGoAll()
+        generations.bumpAll(end)
         flags.fill(0, 0, end)
         invMass.fill(0f, 0, end)
         end = 0
         freeCount = 0
     }
 
-    /** Returns `true` if [particle] is still in the world. */
-    public fun isAlive(particle: Particle): Boolean = isAliveAt(particle.index)
+    /**
+     * Returns `true` if [particle] is still in the world: it was made by this world and has not been
+     * removed. A handle kept after [remove] returns `false`, even once a new particle has the slot.
+     */
+    public fun isAlive(particle: Particle): Boolean = isCurrent(particle.bits)
+
+    /** Whether [bits] is the handle of a live particle of this world. */
+    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { flags[it] and ALIVE != 0 }
 
     @PublishedApi
     internal fun isAliveAt(p: Int): Boolean = p in 0 until end && flags[p] and ALIVE != 0
 
-    /** Makes [particle] grip and bounce like [material]. */
+    /**
+     * Makes [particle] grip and bounce like [material].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
     public fun setMaterial(particle: Particle, material: Material) {
-        setMaterialAt(particle.index, material)
+        setMaterialAt(slotOf(particle), material)
     }
 
     internal fun setMaterialAt(p: Int, material: Material) {
@@ -187,15 +216,20 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
      * it goes as fast as it is thrown, and every substep it is swept from where it was to where it
      * went and stopped where it first meets a solid, so it cannot pass through a thin one.
      *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     *
      * @sample samples.physics.ParticleSamples.setMotion
      */
     public fun setMotion(particle: Particle, motion: Motion) {
-        val p = particle.index
-        flags[p] = if (motion == Motion.BULLET) flags[p] or BULLET else flags[p] and BULLET.inv()
+        setBullet(slotOf(particle), motion == Motion.BULLET)
     }
 
-    /** Returns how [particle] moves: see [setMotion]. */
-    public fun motionOf(particle: Particle): Motion = if (flags[particle.index] and BULLET != 0) Motion.BULLET else Motion.NORMAL
+    /**
+     * Returns how [particle] moves: see [setMotion].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun motionOf(particle: Particle): Motion = if (flags[slotOf(particle)] and BULLET != 0) Motion.BULLET else Motion.NORMAL
 
     internal fun isBulletAt(p: Int): Boolean = flags[p] and BULLET != 0
 
@@ -204,39 +238,56 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
      * layer of [particle]'s in its own mask; see [PhysicsLayers]. The layers say nothing about the solids: see
      * [setSolidCollision]. For a soft body's particles, set the whole body's with [SoftBodies.setLayers].
      *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     *
      * @sample samples.physics.ParticleSamples.setLayers
      */
     public fun setLayers(particle: Particle, layers: CollisionLayers, mask: CollisionLayers) {
-        val p = particle.index
-        category[p] = layers.bits
-        this.mask[p] = mask.bits
-        if (layers != CollisionLayers.DEFAULT || mask != CollisionLayers.ALL) anyFiltered = true
+        setFilter(slotOf(particle), layers.bits, mask.bits)
     }
 
-    /** Returns the layers [particle] is on: see [setLayers]. */
-    public fun layersOf(particle: Particle): CollisionLayers = CollisionLayers(category[particle.index])
+    /**
+     * Returns the layers [particle] is on: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun layersOf(particle: Particle): CollisionLayers = CollisionLayers(category[slotOf(particle)])
 
-    /** Returns the layers [particle] collides with: see [setLayers]. */
-    public fun maskOf(particle: Particle): CollisionLayers = CollisionLayers(mask[particle.index])
+    /**
+     * Returns the layers [particle] collides with: see [setLayers].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun maskOf(particle: Particle): CollisionLayers = CollisionLayers(mask[slotOf(particle)])
 
-    /** Returns whether [particle] collides with bodies and other particles: see [add]. */
+    /**
+     * Returns whether [particle] collides with bodies and other particles: see [add].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
     public fun bodyCollisionOf(particle: Particle): BodyCollision =
-        if (flags[particle.index] and COLLIDES != 0) BodyCollision.COLLIDE else BodyCollision.PASS
+        if (flags[slotOf(particle)] and COLLIDES != 0) BodyCollision.COLLIDE else BodyCollision.PASS
 
     /**
      * Sets whether [particle] is kept out of the solids, the [SolidGrid] and its moving solids. It is
      * [SolidCollision.COLLIDE] by default; a [SolidCollision.PASS] particle falls through the level.
      * For a soft body's particles, set the whole body's with [SoftBodies.setSolidCollision].
      *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     *
      * @sample samples.physics.ParticleSamples.setSolidCollision
      */
     public fun setSolidCollision(particle: Particle, solidCollision: SolidCollision) {
-        setPassesSolids(particle.index, solidCollision == SolidCollision.PASS)
+        setPassesSolids(slotOf(particle), solidCollision == SolidCollision.PASS)
     }
 
-    /** Returns whether [particle] is kept out of the solids: see [setSolidCollision]. */
+    /**
+     * Returns whether [particle] is kept out of the solids: see [setSolidCollision].
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
     public fun solidCollisionOf(particle: Particle): SolidCollision =
-        if (passesSolidsAt(particle.index)) SolidCollision.PASS else SolidCollision.COLLIDE
+        if (passesSolidsAt(slotOf(particle))) SolidCollision.PASS else SolidCollision.COLLIDE
 
     internal fun setPassesSolids(p: Int, passes: Boolean) {
         if (passes) {
@@ -251,31 +302,57 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
 
     internal fun collidesAt(p: Int): Boolean = flags[p] and COLLIDES != 0
 
-    /** Returns where [particle] is, across. */
-    public fun xOf(particle: Particle): Float = x[particle.index]
+    /**
+     * Returns where [particle] is, across.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun xOf(particle: Particle): Float = x[slotOf(particle)]
 
-    /** Returns where [particle] is, down. */
-    public fun yOf(particle: Particle): Float = y[particle.index]
+    /**
+     * Returns where [particle] is, down.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun yOf(particle: Particle): Float = y[slotOf(particle)]
 
-    /** Returns how far [particle] moved across in the last substep: its velocity per substep. */
-    public fun movedXOf(particle: Particle): Float = x[particle.index] - prevX[particle.index]
+    /**
+     * Returns how far [particle] moved across in the last substep: its velocity per substep.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun movedXOf(particle: Particle): Float = movedX(slotOf(particle))
 
-    /** Returns how far [particle] moved down in the last substep: its velocity per substep. */
-    public fun movedYOf(particle: Particle): Float = y[particle.index] - prevY[particle.index]
+    /**
+     * Returns how far [particle] moved down in the last substep: its velocity per substep.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun movedYOf(particle: Particle): Float = movedY(slotOf(particle))
 
-    /** Returns one over [particle]'s mass: 0 for a [STATIC] particle. */
-    public fun inverseMassOf(particle: Particle): Float = invMass[particle.index]
+    /**
+     * Returns one over [particle]'s mass: 0 for a [STATIC] particle.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun inverseMassOf(particle: Particle): Float = invMass[slotOf(particle)]
 
-    /** Returns how far [particle] keeps out of things: 0 for a point. */
-    public fun radiusOf(particle: Particle): Float = radius[particle.index]
+    /**
+     * Returns how far [particle] keeps out of things: 0 for a point.
+     *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     */
+    public fun radiusOf(particle: Particle): Float = radius[slotOf(particle)]
 
     /**
      * Moves [particle] to ([x], [y]) and keeps its velocity.
      *
+     * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+     *
      * @sample samples.physics.ParticleSamples.moveTo
      */
     public fun moveTo(particle: Particle, x: Float, y: Float) {
-        moveToAt(particle.index, x, y)
+        moveToAt(slotOf(particle), x, y)
     }
 
     internal fun moveToAt(p: Int, x: Float, y: Float) {
@@ -295,11 +372,17 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
 
     internal fun setMaterial(p: Int, material: Material) = setMaterialAt(p, material)
 
-    internal fun setBullet(p: Int, isBullet: Boolean) = setMotion(Particle(p), if (isBullet) Motion.BULLET else Motion.NORMAL)
+    internal fun setBullet(p: Int, isBullet: Boolean) {
+        flags[p] = if (isBullet) flags[p] or BULLET else flags[p] and BULLET.inv()
+    }
 
     internal fun isBullet(p: Int): Boolean = isBulletAt(p)
 
-    internal fun setFilter(p: Int, category: Int, mask: Int) = setLayers(Particle(p), CollisionLayers(category), CollisionLayers(mask))
+    internal fun setFilter(p: Int, category: Int, mask: Int) {
+        this.category[p] = category
+        this.mask[p] = mask
+        if (category != CollisionLayers.DEFAULT.bits || mask != CollisionLayers.ALL.bits) anyFiltered = true
+    }
 
     internal fun category(p: Int): Int = category[p]
 
@@ -385,6 +468,7 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
         contactGrip[p] = grip
         contactHold[p] = hold
         contactA[p] = a
+        contactABits[p] = if (a >= 0) generations.bits(a) else -1L
         contactB[p] = b
         contactT[p] = t
         contactBody[p] = -1
@@ -526,6 +610,7 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
         contactGrip = contactGrip.copyOf(size)
         contactHold = contactHold.copyOf(size)
         contactA = contactA.copyOf(size)
+        contactABits = contactABits.copyOf(size)
         contactB = contactB.copyOf(size)
         contactT = contactT.copyOf(size)
         contactBody = contactBody.copyOf(size)
@@ -546,6 +631,23 @@ public class Particles internal constructor(initialCapacity: Int = 64) {
         internal const val PASSES_SOLIDS = 8
     }
 }
+
+/** Returns the handle of the particle in slot [p] now. */
+@PublishedApi
+internal fun Particles.handle(p: Int): Particle = Particle(generations.bits(p))
+
+/**
+ * Returns [particle]'s slot, after checking that it is a particle of this world that has not been
+ * removed: the check every public call that takes a particle makes, one array read and a compare.
+ *
+ * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
+ */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun Particles.slotOf(particle: Particle): Int {
+    require(isCurrent(particle.bits)) { generations.problem(particle, particle.bits) }
+    return particle.index
+}
+
 
 /** Something that holds on to particles: constraints, soft bodies, attachments, joints, the hand, events. */
 internal interface ParticleHolder {

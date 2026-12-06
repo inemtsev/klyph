@@ -97,14 +97,14 @@ class PhysicsTest {
     }
 
     @Test
-    fun aLinkMadeWithAWorldIsMovedOnlyByThatWorld() {
+    fun aLinkIsMovedOnlyByItsBodysWorld() {
         val first = Physics(PhysicsWorld())
         val second = Physics(PhysicsWorld())
-        // Box 0 of each world: the same slot, so a link without a world could follow either.
+        // Box 0 of each world: the same slot, told apart by the world number in the handle.
         val a = first.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
         val b = second.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
-        val inFirst = linked(PhysicsBody.of(a, first.world))
-        val inSecond = linked(PhysicsBody.of(b, second.world))
+        val inFirst = linked(PhysicsBody.of(a))
+        val inSecond = linked(PhysicsBody.of(b))
         repeat(3) { second.step(entities, dt) }
         repeat(3) { first.step(entities, dt) }
         assertEquals(100f, transform(inFirst).x)
@@ -114,32 +114,29 @@ class PhysicsTest {
     }
 
     @Test
-    fun aLinkMadeWithoutAWorldIsLeftAloneByASceneWorld() {
-        val app = Physics(PhysicsWorld())
-        val scene = Physics(PhysicsWorld()).apply { unboundLinks = UnboundLinks.SKIP }
-        val a = app.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
-        scene.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
-        val crate = linked(PhysicsBody.of(a))
-        // The scene's world steps first; it must not take the link from the app's world.
-        repeat(3) { scene.step(entities, dt) }
-        app.step(entities, dt)
-        assertEquals(100f, transform(crate).x, "the scene's world leaves it alone")
-        assertEquals(app.world.rigidBodies.yOf(a), transform(crate).y)
+    @Suppress("DEPRECATION")
+    fun theDeprecatedLinkWithAWorldStillFollowsItsBody() {
+        val physics = Physics(PhysicsWorld())
+        val other = PhysicsWorld()
+        val box = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        // The world given is dropped: the handle already names it.
+        val crate = linked(PhysicsBody.of(box, other))
+        repeat(3) { physics.step(entities, dt) }
+        assertEquals(100f, transform(crate).x)
+        assertEquals(physics.world.rigidBodies.yOf(box), transform(crate).y)
     }
 
     @Test
-    fun aLinkMadeWithAWorldStaysWhenThePhysicsSwapsItsWorld() {
+    fun theOldWorldsLinksStayWhenThePhysicsSwapsItsWorld() {
         val physics = Physics(PhysicsWorld())
         val old = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
-        val bound = linked(PhysicsBody.of(old, physics.world))
-        val unbound = linked(PhysicsBody.of(old))
+        val crate = linked(PhysicsBody.of(old))
         physics.step(entities, dt)
-        val y = transform(bound).y
+        val y = transform(crate).y
         physics.world = PhysicsWorld().also { it.rigidBody(Shape.box(10f, 10f), 300f, 50f) }
         repeat(3) { physics.step(entities, dt) }
-        assertEquals(100f, transform(bound).x)
-        assertEquals(y, transform(bound).y)
-        assertEquals(300f, transform(unbound).x, "a link without a world follows the slot in the new one")
+        assertEquals(100f, transform(crate).x, "the handle is the old world's, so the new body in its slot is not followed")
+        assertEquals(y, transform(crate).y)
     }
 
     @Test

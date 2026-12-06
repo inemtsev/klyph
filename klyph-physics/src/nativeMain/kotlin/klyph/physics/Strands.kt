@@ -29,7 +29,11 @@ public class Strand internal constructor(
     override fun toString(): String = "Strand(particles=${particles.size}, links=${links.size}, bends=${bends.size})"
 }
 
-/** Returns how long this strand is now in [world], along its particles. */
+/**
+ * Returns how long this strand is now in [world], along its particles.
+ *
+ * @throws IllegalArgumentException if one of the strand's particles was removed or belongs to another world.
+ */
 public fun Strand.length(world: PhysicsWorld): Float {
     val ps = world.particles
     var sum = 0f
@@ -41,10 +45,22 @@ public fun Strand.length(world: PhysicsWorld): Float {
     return sum
 }
 
-/** Returns how long this strand is at rest in [world]: the sum of its links' rest lengths. */
+/**
+ * Returns how long this strand is at rest in [world]: the sum of the rest lengths of its links that
+ * still hold. A link torn or removed is left out, so a torn rope reports the length of what still
+ * holds, not an error.
+ *
+ * @throws IllegalArgumentException if one of the strand's links belongs to another world.
+ */
 public fun Strand.restLength(world: PhysicsWorld): Float {
+    val cs = world.constraints
+    val generations = cs.links.generations
     var sum = 0f
-    for (link in links) sum += world.constraints.restLengthOf(link)
+    for (link in links) {
+        // checked before liveness, which another world's link would fail too and be skipped
+        require(HandleBits.world(link.bits) == generations.world) { generations.problem(link, link.bits) }
+        if (cs.isAlive(link)) sum += cs.restLengthOf(link)
+    }
     return sum
 }
 

@@ -67,7 +67,7 @@ public enum class HitKind {
  * raycast allocates nothing.
  *
  * [toString] gives what it hit and where, for example
- * `RayHit(RIGID_BODY, RigidBody(2), at=(120.0, 300.0), normal=(0.0, -1.0), fraction=0.4)`.
+ * `RayHit(RIGID_BODY, RigidBody(slot=2, generation=0), at=(120.0, 300.0), normal=(0.0, -1.0), fraction=0.4)`.
  *
  * @sample samples.physics.QuerySamples.raycast
  */
@@ -76,8 +76,8 @@ public class RayHit {
     public var kind: HitKind = HitKind.NOTHING
         internal set
 
-    // The rigid or soft body hit, or -1; the index of the rigid body's shape hit, or -1.
-    internal var body: Int = -1
+    // The handle of the rigid or soft body hit, or -1; the index of the rigid body's shape hit, or -1.
+    internal var body: Long = -1L
     internal var shape: Int = -1
 
     /** The rigid body it hit, or `null` when it hit something else or nothing. */
@@ -133,7 +133,7 @@ public class RayHit {
 
     internal fun clear() {
         kind = HitKind.NOTHING
-        body = -1
+        body = -1L
         shape = -1
         shapeOrNull = null
         solidOrNull = null
@@ -157,8 +157,9 @@ public class RayHit {
  * @sample samples.physics.QuerySamples.queryBox
  */
 public class Overlaps(initialCapacity: Int = 16) {
-    private var rigid = IntArray(initialCapacity)
-    private var soft = IntArray(initialCapacity)
+    // the handles found, as the stores made them
+    private var rigid = LongArray(initialCapacity)
+    private var soft = LongArray(initialCapacity)
     private var solidsFound = arrayOfNulls<Solid>(initialCapacity)
 
     /** Number of rigid bodies found. */
@@ -206,27 +207,33 @@ public class Overlaps(initialCapacity: Int = 16) {
         return solidsFound[index]!!
     }
 
-    /** Returns `true` if it found [body]. */
-    public fun contains(body: RigidBody): Boolean = hasRigidBody(body.index)
+    /** Returns `true` if it found [body]: that body, not another that has since taken its slot. */
+    public fun contains(body: RigidBody): Boolean {
+        for (i in 0 until rigidBodyCount) if (rigid[i] == body.bits) return true
+        return false
+    }
 
-    /** Returns `true` if it found [body]. */
-    public fun contains(body: SoftBody): Boolean = hasSoftBody(body.index)
+    /** Returns `true` if it found [body]: that body, not another that has since taken its slot. */
+    public fun contains(body: SoftBody): Boolean {
+        for (i in 0 until softBodyCount) if (soft[i] == body.bits) return true
+        return false
+    }
 
-    internal fun rigidBody(i: Int): Int = rigid[i]
+    internal fun rigidBody(i: Int): Int = HandleBits.index(rigid[i])
 
-    internal fun softBody(i: Int): Int = soft[i]
+    internal fun softBody(i: Int): Int = HandleBits.index(soft[i])
 
     internal fun solid(i: Int): Solid = solidsFound[i]!!
 
     internal val count: Int get() = size
 
     internal fun hasRigidBody(b: Int): Boolean {
-        for (i in 0 until rigidBodyCount) if (rigid[i] == b) return true
+        for (i in 0 until rigidBodyCount) if (HandleBits.index(rigid[i]) == b) return true
         return false
     }
 
     internal fun hasSoftBody(b: Int): Boolean {
-        for (i in 0 until softBodyCount) if (soft[i] == b) return true
+        for (i in 0 until softBodyCount) if (HandleBits.index(soft[i]) == b) return true
         return false
     }
 
@@ -243,12 +250,14 @@ public class Overlaps(initialCapacity: Int = 16) {
         solidCount = 0
     }
 
-    internal fun addRigidBody(b: Int) {
+    /** Adds the rigid body whose handle has [b]. */
+    internal fun addRigidBody(b: Long) {
         if (rigidBodyCount == rigid.size) rigid = rigid.copyOf(max(4, rigid.size * 2))
         rigid[rigidBodyCount++] = b
     }
 
-    internal fun addSoftBody(b: Int) {
+    /** Adds the soft body whose handle has [b]. */
+    internal fun addSoftBody(b: Long) {
         if (softBodyCount == soft.size) soft = soft.copyOf(max(4, soft.size * 2))
         soft[softBodyCount++] = b
     }
@@ -305,7 +314,7 @@ internal class Queries(private val world: PhysicsWorld) {
                 bestT = hit.fraction
                 if (!rayShape(shape, lx, ly, ldx, ldy)) continue
                 hit.what = HitKind.RIGID_BODY
-                hit.body = b
+                hit.body = bs.generations.bits(b)
                 hit.shape = i
                 hit.shapeOrNull = shape
                 hit.solid = null
@@ -410,7 +419,7 @@ internal class Queries(private val world: PhysicsWorld) {
                 val t = raySegment(ox, oy, dx, dy, ax, ay, ring.xAt(j), ring.yAt(j))
                 if (t < 0f || t > hit.fraction) continue
                 hit.what = HitKind.SOFT_BODY
-                hit.body = b
+                hit.body = sb.slots.bits(b)
                 hit.shape = -1
                 hit.shapeOrNull = null
                 hit.solid = null
@@ -440,7 +449,7 @@ internal class Queries(private val world: PhysicsWorld) {
         }
         if (face >= 0) {
             hit.what = HitKind.SOLID
-            hit.body = -1
+            hit.body = -1L
             hit.shape = -1
             hit.shapeOrNull = null
             hit.normalX = ed.nx[face]
@@ -451,7 +460,7 @@ internal class Queries(private val world: PhysicsWorld) {
             val t = rayBox(ox, oy, dx, dy, s.left, s.top, s.right, s.bottom, hit.fraction)
             if (t < 0f) continue
             hit.what = HitKind.SOLID
-            hit.body = -1
+            hit.body = -1L
             hit.shape = -1
             hit.shapeOrNull = null
             hit.solid = s
@@ -537,7 +546,7 @@ internal class Queries(private val world: PhysicsWorld) {
                 val ddy = y - bs.y[b]
                 val reach = bs.reach[b]
                 if (ddx * ddx + ddy * ddy > reach * reach) continue
-                if (bs.contains(b, x, y)) found.addRigidBody(b)
+                if (bs.contains(b, x, y)) found.addRigidBody(bs.generations.bits(b))
             }
         }
         if (QueryTargets.SOFT_BODIES in targets) {
@@ -545,7 +554,7 @@ internal class Queries(private val world: PhysicsWorld) {
             for (b in 0 until sb.end) {
                 if (!sb.isAlive(b) || sb.ringCount(b) < 3) continue
                 if (x < sb.minX(b) || x > sb.maxX(b) || y < sb.minY(b) || y > sb.maxY(b)) continue
-                if (Outline.contains(sb.ring(b), x, y)) found.addSoftBody(b)
+                if (Outline.contains(sb.ring(b), x, y)) found.addSoftBody(sb.slots.bits(b))
             }
         }
         if (QueryTargets.SOLIDS in targets) {
@@ -581,7 +590,7 @@ internal class Queries(private val world: PhysicsWorld) {
                         coreY[i] = cy + s * shape.vx[i] + c * shape.vy[i]
                     }
                     if (coreOverlapsBox(n, shape.radius, left, top, right, bottom)) {
-                        found.addRigidBody(b)
+                        found.addRigidBody(bs.generations.bits(b))
                         break
                     }
                 }
@@ -592,7 +601,7 @@ internal class Queries(private val world: PhysicsWorld) {
             for (b in 0 until sb.end) {
                 if (!sb.isAlive(b) || sb.ringCount(b) < 3) continue
                 if (sb.maxX(b) < left || sb.minX(b) > right || sb.maxY(b) < top || sb.minY(b) > bottom) continue
-                if (ringOverlapsBox(sb.ring(b), left, top, right, bottom)) found.addSoftBody(b)
+                if (ringOverlapsBox(sb.ring(b), left, top, right, bottom)) found.addSoftBody(sb.slots.bits(b))
             }
         }
         if (QueryTargets.SOLIDS in targets) {

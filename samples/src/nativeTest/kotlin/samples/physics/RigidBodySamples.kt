@@ -14,6 +14,7 @@ import klyph.physics.rigidBody
 import samples.Sample
 import samples.assertPrints
 import kotlin.math.PI
+import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.seconds
 
@@ -41,6 +42,19 @@ class RigidBodySamples {
         assertPrints(world.rigidBodies.shapesOf(hammer).size, "2")
         // The centre of mass is nearer the head, above the shapes' origin.
         assertTrue(world.rigidBodies.yOf(hammer) < 0f)
+    }
+
+    @Sample
+    fun remove() {
+        val world = PhysicsWorld()
+        val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
+        world.rigidBodies.remove(crate)
+        // A new body takes the slot, but not the handle: the old one stays dead.
+        val barrel = world.rigidBody(Shape.circle(10f), x = 50f, y = 0f)
+        assertPrints(crate, "RigidBody(slot=0, generation=0)")
+        assertPrints(barrel, "RigidBody(slot=0, generation=1)")
+        assertPrints(world.rigidBodies.isAlive(crate), "false")
+        assertFailsWith<IllegalArgumentException> { world.rigidBodies.xOf(crate) }
     }
 
     @Sample

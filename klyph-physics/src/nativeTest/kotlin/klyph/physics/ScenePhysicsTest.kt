@@ -40,8 +40,8 @@ class ScenePhysicsTest {
         fun addPhysics(create: () -> PhysicsWorld = { PhysicsWorld() }): SceneWorld {
             val world = SceneWorld(create)
             worlds += world
-            prepare += { stage -> stage.worlds.enter(world, appHasWorld = stage.resources.has<Physics>()) }
-            fixed += { stage -> world.step(stage.entities, DT, appHasWorld = stage.resources.has<Physics>()) }
+            prepare += { stage -> stage.worlds.enter(world) }
+            fixed += { stage -> world.step(stage.entities, DT) }
             return world
         }
 
@@ -133,10 +133,10 @@ class ScenePhysicsTest {
         override fun toString(): String = "Stage(plays=$plays)"
     }
 
-    private fun Stage.link(world: PhysicsWorld, body: RigidBody, bound: Boolean): Entity {
+    private fun Stage.link(body: RigidBody): Entity {
         val entity = create()
         entities.add(entity, Transform, Transform(x = -1f, y = -1f))
-        entities.add(entity, PhysicsBody, if (bound) PhysicsBody.of(body, world) else PhysicsBody.of(body))
+        entities.add(entity, PhysicsBody, PhysicsBody.of(body))
         return entity
     }
 
@@ -147,7 +147,7 @@ class ScenePhysicsTest {
         val stage = Stage()
         val level = Play("level")
         level.addPhysics()
-        var box = RigidBody(0)
+        var box = RigidBody(0L)
         level.enter += { box = it.physics().world.rigidBody(Shape.box(10f, 10f), 100f, 0f) }
         stage.push(level)
         repeat(5) { stage.fixedStep() }
@@ -284,7 +284,7 @@ class ScenePhysicsTest {
         var levelLink: Entity? = null
         level.enter += {
             val world = it.physics().world
-            levelLink = it.link(world, world.rigidBody(Shape.box(10f, 10f), 100f, 0f), bound = true)
+            levelLink = it.link(world.rigidBody(Shape.box(10f, 10f), 100f, 0f))
         }
         stage.push(level)
         val levelCrate = checkNotNull(levelLink)
@@ -298,7 +298,7 @@ class ScenePhysicsTest {
         bonus.enter += {
             val world = it.physics().world
             // The same slot as the level's crate, in another world.
-            bonusLink = it.link(world, world.rigidBody(Shape.box(10f, 10f), 300f, 500f), bound = true)
+            bonusLink = it.link(world.rigidBody(Shape.box(10f, 10f), 300f, 500f))
         }
         stage.push(bonus)
         val bonusCrate = checkNotNull(bonusLink)
@@ -368,7 +368,7 @@ class ScenePhysicsTest {
     }
 
     @Test
-    fun followBeforeTheFirstStepLeavesPlainLinksToTheAppWorld() {
+    fun followBeforeTheFirstStepLeavesTheAppWorldsLinksAlone() {
         val stage = Stage()
         val app = Physics(PhysicsWorld())
         stage.resources.insert(app)
@@ -383,21 +383,22 @@ class ScenePhysicsTest {
             it.physics().follow(it.entities)
         }
         stage.push(level)
-        assertEquals(-1f, stage.transformOf(appCrate).x, "the level's world left the app's plain link alone")
+        assertEquals(-1f, stage.transformOf(appCrate).x, "the level's world left the app's link alone")
     }
 
     @Test
-    fun followBeforeTheFirstStepRejectsAPlainLinkWhenTheAppHasNoWorld() {
+    fun followBeforeTheFirstStepPlacesTheScenesLinksWhenTheAppHasNoWorld() {
         val stage = Stage()
         val level = Play("level")
         level.addPhysics()
+        var crate: Entity? = null
         level.enter += {
             val world = it.physics().world
-            it.link(world, world.rigidBody(Shape.box(10f, 10f), 100f, 0f), bound = false)
+            crate = it.link(world.rigidBody(Shape.box(10f, 10f), 100f, 0f))
             it.physics().follow(it.entities)
         }
-        assertFailsWith<IllegalStateException> { stage.push(level) }
-        assertNull(stage.top)
+        stage.push(level)
+        assertEquals(100f, stage.transformOf(checkNotNull(crate)).x)
     }
 
     @Test
@@ -425,47 +426,52 @@ class ScenePhysicsTest {
         stage.push(level)
         val physics = stage.physics()
         stage.pop()
-        world.step(stage.entities, DT, appHasWorld = false)
+        world.step(stage.entities, DT)
         assertEquals(0L, physics.stepCount)
         assertFalse(stage.entities.isAlive(checkNotNull(world.stay).holder))
     }
 
     @Test
-    fun aLinkMadeWithoutAWorldIsTheAppWorldsEvenWhenASceneWorldStepsFirst() {
+    fun linksToASceneWorldAndToTheAppWorldEachFollowTheirOwnBody() {
         val stage = Stage()
         val app = Physics(PhysicsWorld())
         stage.resources.insert(app)
         val level = Play("level").apply { addPhysics() }
         stage.push(level)
         val scene = stage.physics()
-        // The same slot in both worlds: the app's crate at x 100, the level's at x 300.
-        val appCrate = stage.link(app.world, app.world.rigidBody(Shape.box(10f, 10f), 100f, 0f), bound = false)
-        val sceneCrate = stage.link(scene.world, scene.world.rigidBody(Shape.box(10f, 10f), 300f, 0f), bound = true)
+        // The same slot in both worlds: the app's crate at x 100, the level's at x 300, both linked the same way.
+        val appBody = app.world.rigidBody(Shape.box(10f, 10f), 100f, 0f)
+        val sceneBody = scene.world.rigidBody(Shape.box(10f, 10f), 300f, 0f)
+        assertEquals(appBody.index, sceneBody.index)
+        val appCrate = stage.link(appBody)
+        val sceneCrate = stage.link(sceneBody)
 
         // The scene's world steps first, as it would after a pushed scene with a world, then the app's.
-        repeat(3) {
+        stage.fixedStep()
+        assertEquals(-1f, stage.transformOf(appCrate).x, "the scene's world left the app's link alone")
+        assertEquals(300f, stage.transformOf(sceneCrate).x)
+        app.step(stage.entities, DT)
+        repeat(2) {
             stage.fixedStep()
             app.step(stage.entities, DT)
         }
-        assertEquals(100f, stage.transformOf(appCrate).x, "the scene's world left the plain link to the app's")
-        assertTrue(stage.transformOf(appCrate).y > 0f, "the app's world moved it")
+        assertEquals(100f, stage.transformOf(appCrate).x, "the app's world moved its own link")
+        assertEquals(app.world.rigidBodies.yOf(appBody), stage.transformOf(appCrate).y)
         assertEquals(300f, stage.transformOf(sceneCrate).x)
+        assertEquals(scene.world.rigidBodies.yOf(sceneBody), stage.transformOf(sceneCrate).y)
         assertTrue(stage.transformOf(sceneCrate).y > 0f)
     }
 
     @Test
-    fun aSceneWorldRejectsALinkMadeWithoutAWorldWhenTheAppHasNone() {
+    fun aSceneWorldMovesItsLinksWhenTheAppHasNoWorld() {
         val stage = Stage()
         val level = Play("level").apply { addPhysics() }
         stage.push(level)
         val world = stage.physics().world
-        val crate = stage.link(world, world.rigidBody(Shape.box(10f, 10f), 100f, 0f), bound = false)
-        val e = assertFailsWith<IllegalStateException> { stage.fixedStep() }
-        assertEquals(
-            "Entity $crate is linked without a world, which only the app's own world moves; " +
-                "link it with PhysicsBody.of(body, world).",
-            e.message,
-        )
+        val crate = stage.link(world.rigidBody(Shape.box(10f, 10f), 100f, 0f))
+        repeat(3) { stage.fixedStep() }
+        assertEquals(100f, stage.transformOf(crate).x)
+        assertTrue(stage.transformOf(crate).y > 0f, "it fell")
     }
 
     @Test

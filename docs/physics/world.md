@@ -33,9 +33,14 @@ step(dt):
     🧮 repeat iterations: solve the constraints, then push everything out of world.solids 🧱
 ```
 
-**Handles get reused** ♻️. Remove particle 7 and the next `add` hands out 7 again, so the arrays
-stop growing once things balance out. The fountain adds 360 particles a second, forever, and its
-store stops growing after a second and a half.
+**Slots get reused** ♻️. Remove particle 7 and the next `add` puts the new one in slot 7 again, so
+the arrays stop growing once things balance out. The fountain adds 360 particles a second, forever,
+and its store stops growing after a second and a half.
+
+**Handles don't** 🔖. A handle is a `Long`: the slot, the slot's generation and the world's number.
+Removing a thing moves its slot to the next generation, so the next thing in slot 7 gets a handle of
+its own and the old one fails `isAlive`; every store call checks the handle first, one array read
+and a compare, and throws for a dead handle or one from another world.
 
 **Growing by doubling** 📈: when the arrays are full, `add` makes them twice as big. That's the
 only place memory is allocated, and it never happens inside `step`.

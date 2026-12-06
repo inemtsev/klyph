@@ -1,9 +1,11 @@
 package klyph.topple
 
+import klyph.app.App
 import klyph.collision.CollisionLayers
 import klyph.entity.ComponentType
 import klyph.physics.Joint
 import klyph.physics.RigidBody
+import klyph.physics.physics
 
 // The game's own components. Each says what an entity is in the game; the physics body that moves
 // it is in its PhysicsBody link, and the handle is kept here too, so a system can ask the physics
@@ -26,6 +28,13 @@ class Block(val kind: PieceKind, val body: RigidBody) {
 
     companion object : ComponentType<Block>("Block")
 }
+
+/**
+ * Returns the piece of the tower whose body is [body], or `null` if it is no piece. The physics
+ * finds the entity it last moved to the body, and the entity's [Block] says what the piece is made of.
+ */
+fun blockOrNull(app: App, body: RigidBody): Block? =
+    app.physics.entityOrNull(body)?.let { app.world.getOrNull(it, Block) }
 
 /**
  * A goblin guard: its body, the y it stood at when the level started, and what the rules need to
