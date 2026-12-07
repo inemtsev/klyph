@@ -5,7 +5,7 @@
     <ID>ComplexCondition:Broadphase.kt:Broadphase$left > box[4 * m + 2] || box[4 * m] > right || top > box[4 * m + 3] || box[4 * m + 1] > bottom</ID>
     <ID>ComplexCondition:BroadphaseTest.kt:BroadphaseTest$a[0] &lt;= b[2] &amp;&amp; b[0] &lt;= a[2] &amp;&amp; a[1] &lt;= b[3] &amp;&amp; b[1] &lt;= a[3]</ID>
     <ID>ComplexCondition:BroadphaseTest.kt:BroadphaseTest$p[0] &lt;= q[2] &amp;&amp; q[0] &lt;= p[2] &amp;&amp; p[1] &lt;= q[3] &amp;&amp; q[1] &lt;= p[3]</ID>
-    <ID>ComplexCondition:Bullets.kt:Bullets$!bs.alive[other] || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)</ID>
+    <ID>ComplexCondition:Bullets.kt:Bullets$!bs.isActive(other) || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)</ID>
     <ID>ComplexCondition:Collisions.kt:Collisions$x &lt; left[body] - reach || x > right[body] + reach || y &lt; top[body] - reach || y > bottom[body] + reach</ID>
     <ID>ComplexCondition:Constraints.kt:Constraints$(m == a || m == b) &amp;&amp; (bendA[bend] == a || bendA[bend] == b || bendC[bend] == a || bendC[bend] == b)</ID>
     <ID>ComplexCondition:Coupling.kt:Coupling$x &lt; bx - reach || x > bx + reach || y &lt; by - reach || y > by + reach</ID>
@@ -78,7 +78,7 @@
     <ID>LoopWithTooManyJumpStatements:RigidContacts.kt:RigidContacts$for</ID>
     <ID>LoopWithTooManyJumpStatements:Sleeping.kt:Sleeping$for</ID>
     <ID>LoopWithTooManyJumpStatements:StackingTest.kt:StackingTest$for</ID>
-    <ID>MaxLineLength:Bullets.kt:Bullets$if (!bs.alive[other] || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)) continue</ID>
+    <ID>MaxLineLength:Bullets.kt:Bullets$if (!bs.isActive(other) || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)) continue</ID>
     <ID>MaxLineLength:Bullets.kt:Bullets$if (!narrow.collide(sa, poseX, poseY, poseCos, poseSin, sb, bs.x[other], bs.y[other], bs.cos[other], bs.sin[other], manifold)) continue</ID>
     <ID>MaxLineLength:Bullets.kt:Bullets$if (particles.flags[p] and Particles.BULLET == 0 || particles.invMass[p] == 0f || particles.flags[p] and Particles.PASSES_SOLIDS != 0) continue</ID>
     <ID>MaxLineLength:CollisionTest.kt:CollisionTest$val grains = (0 until 200).map { ps.add(40f + (it % 20) * 6f, 40f + (it / 20) * 6f, radius = 2f, bodyCollision = BodyCollision.COLLIDE) }</ID>

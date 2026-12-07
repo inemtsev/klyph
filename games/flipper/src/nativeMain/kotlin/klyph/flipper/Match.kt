@@ -5,6 +5,7 @@ import klyph.app.fixedDeltaSeconds
 import klyph.entity.Entity
 import klyph.entity.Interpolated
 import klyph.entity.Transform
+import klyph.physics.BodyKind
 import klyph.physics.Motion
 import klyph.physics.PhysicsBody
 import klyph.physics.RigidBody
@@ -94,14 +95,13 @@ class Match(val game: Game, val table: Table) {
     // ---- Before each physics step: the machine moves -------------------------------------------
 
     /**
-     * App-level FIXED_UPDATE work before the physics step: swings the flippers, pulls and lets go
-     * of the plunger, and keeps a ball the saucer holds in place.
+     * App-level FIXED_UPDATE work before the physics step: swings the flippers, and pulls and lets
+     * go of the plunger.
      */
     fun beforeStep(app: App) {
         val dt = app.time.fixedDeltaSeconds
         driveFlippers(app)
         drivePlunger(app, dt)
-        holdSaucerBall()
     }
 
     /** Drives each flipper's motor from its button, with a clack and a lane rotation as it goes up. */
@@ -196,21 +196,6 @@ class Match(val game: Game, val table: Table) {
         return bodies.xOf(ball.body) > Playfield.LANE_WALL_X && bodies.yOf(ball.body) > Playfield.SERVE_Y - 20f
     }
 
-    /**
-     * Keeps a ball the saucer holds still in its middle. The physics has no way to freeze one
-     * body, so the ball is put back with `moveTo`, a teleport, and its velocity zeroed before
-     * every step; within one step gravity moves it a fraction of a unit, too little to see.
-     */
-    private fun holdSaucerBall() {
-        val bodies = table.world.rigidBodies
-        for (ball in balls) {
-            if (ball.holdSeconds <= 0f) continue
-            bodies.moveTo(ball.body, Playfield.SAUCER_X, Playfield.SAUCER_Y)
-            bodies.setVelocity(ball.body, vx = 0f, vy = 0f)
-            bodies.setAngularVelocity(ball.body, 0f)
-        }
-    }
-
     // ---- After each physics step: the rules ---------------------------------------------------
 
     /**
@@ -247,10 +232,7 @@ class Match(val game: Game, val table: Table) {
             val other = touch.otherThan(ball.side)
             for (bumper in table.bumpers) if (other == bumper.side) kickFromBumper(app, ball, bumper)
             for (sling in table.slingshots) if (other == sling.side) kickFromSlingshot(app, ball, sling)
-            for (target in table.targets) {
-                val body = target.body ?: continue
-                if (other == TouchSide.of(body)) hitTarget(app, target)
-            }
+            for (target in table.targets) if (!target.isDown && other == target.side) hitTarget(app, target)
         }
     }
 
@@ -360,6 +342,10 @@ class Match(val game: Game, val table: Table) {
     private fun catchInSaucer(app: App, ball: Ball) {
         if (!canCatch(ball)) return
         ball.holdSeconds = Tuning.SAUCER_HOLD
+        // Held still in the saucer's middle as a kinematic body, which gravity and the other ball leave alone.
+        val bodies = table.world.rigidBodies
+        bodies.setKind(ball.body, BodyKind.KINEMATIC)
+        bodies.moveTo(ball.body, Playfield.SAUCER_X, Playfield.SAUCER_Y)
         game.lastCalls++
         score += Tuning.LAST_CALL_SCORE
         app.audio.play(game.sounds.saucerCatch, pan = -0.5f)
@@ -420,7 +406,9 @@ class Match(val game: Game, val table: Table) {
         saucerCooldown = Tuning.SAUCER_COOLDOWN
         val angle = Tuning.SAUCER_KICK_ANGLE + (game.random.nextFloat() * 2f - 1f) * Tuning.SAUCER_KICK_SPREAD
         val speed = Tuning.SAUCER_KICK
-        table.world.rigidBodies.setVelocity(ball.body, vx = cos(angle) * speed, vy = sin(angle) * speed)
+        val bodies = table.world.rigidBodies
+        bodies.setKind(ball.body, BodyKind.DYNAMIC)
+        bodies.setVelocity(ball.body, vx = cos(angle) * speed, vy = sin(angle) * speed)
         app.audio.play(game.sounds.saucerKick, pan = -0.5f)
         if (isMultiballPending) startMultiball(app)
     }

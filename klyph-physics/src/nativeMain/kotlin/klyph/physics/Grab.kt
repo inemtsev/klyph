@@ -34,6 +34,10 @@ public class Grab internal constructor(private val world: PhysicsWorld) {
                 override fun letGoAll() {
                     body = -1
                 }
+
+                override fun disabled(b: Int) {
+                    if (body == b) body = -1
+                }
             },
         )
         world.particles.register(
@@ -109,7 +113,7 @@ public class Grab internal constructor(private val world: PhysicsWorld) {
         release()
         val bodies = world.rigidBodies
         for (b in bodies.end - 1 downTo 0) {
-            if (!bodies.isAlive(b) || bodies.kind(b) != BodyKind.DYNAMIC || !bodies.contains(b, x, y)) continue
+            if (!bodies.isActive(b) || bodies.kind(b) != BodyKind.DYNAMIC || !bodies.contains(b, x, y)) continue
             bodies.wake(b)
             body = b
             localX = bodies.localX(b, x, y)
@@ -162,7 +166,7 @@ public class Grab internal constructor(private val world: PhysicsWorld) {
      */
     internal fun beginStep() {
         if (body >= 0) {
-            if (!world.rigidBodies.isAlive(body) || world.rigidBodies.inverseMass(body) == 0f) {
+            if (!world.rigidBodies.isAlive(body) || !world.rigidBodies.isActive(body) || world.rigidBodies.inverseMass(body) == 0f) {
                 body = -1
                 return
             }

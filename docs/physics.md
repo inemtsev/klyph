@@ -123,6 +123,13 @@ repeat(5) { i ->
 `BodyKind.STATIC` bodies never move, `DYNAMIC` ones fall and are pushed, and `KINEMATIC` ones
 move only as they are told, with their velocity or `moveKinematic`, and push dynamic bodies
 without being pushed back: lifts, moving platforms and paddles.
+`rigidBodies.setKind(ball, BodyKind.KINEMATIC)` holds a body still where it is, and
+`setKind(ball, BodyKind.DYNAMIC)` lets it fall again from rest, with its own mass.
+
+To take a body out of the world for a while, `rigidBodies.disable(target)` rather than removing it:
+it stops moving, touches nothing, no query finds it and its joints hold nothing, and its handle and
+its `PhysicsBody` link keep working. `enable(target)` puts it back where it was, with the velocity
+it had. A drop target that falls and stands up again is one body disabled and enabled.
 
 `Shape.circle`, `Shape.box`, `Shape.capsule` and `Shape.polygon` make convex shapes, and a body
 made of several is a compound body. A `Material` says how much a surface grips and bounces;

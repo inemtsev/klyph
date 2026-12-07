@@ -62,7 +62,7 @@ internal class Coupling(private val world: PhysicsWorld) {
         var ur = -Float.MAX_VALUE
         var ub = -Float.MAX_VALUE
         for (b in 0 until bodies.end) {
-            if (!bodies.isAlive(b) || bodies.reach[b] == 0f) continue
+            if (!bodies.isActive(b) || bodies.reach[b] == 0f) continue
             val bx = bodies.x[b]
             val by = bodies.y[b]
             val dx = bodies.vx[b] * dt
@@ -92,7 +92,10 @@ internal class Coupling(private val world: PhysicsWorld) {
         if (tiedTo.size < ps.end) tiedTo = IntArray(max(ps.end, 2 * tiedTo.size))
         tiedTo.fill(-1, 0, ps.end)
         val tied = world.attachments
-        for (a in 0 until tied.end) if (tied.isAlive(a) && tied.particle(a) < ps.end) tiedTo[tied.particle(a)] = tied.body(a)
+        for (a in 0 until tied.end) {
+            // a disabled body's attachment holds nothing, and must not hide an active one's on the same particle
+            if (tied.isAlive(a) && tied.particle(a) < ps.end && bodies.isActive(tied.body(a))) tiedTo[tied.particle(a)] = tied.body(a)
+        }
     }
 
     /** Files every soft body whose swept box overlaps the rigid bodies' union box. */

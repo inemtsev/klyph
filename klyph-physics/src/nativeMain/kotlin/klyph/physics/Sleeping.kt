@@ -106,8 +106,8 @@ internal class Sleeping(private val world: PhysicsWorld) {
         val bs = bodies
         val kp = bs.kind[p]
         val kq = bs.kind[q]
-        if (kp == RigidBodies.KINEMATIC) bs.stillFor[q] = 0f
-        if (kq == RigidBodies.KINEMATIC) bs.stillFor[p] = 0f
+        if (kp == RigidBodies.KINEMATIC && bs.isActive(p)) bs.stillFor[q] = 0f
+        if (kq == RigidBodies.KINEMATIC && bs.isActive(q)) bs.stillFor[p] = 0f
         if (!bodies.isAwakeDynamic(p) || !bodies.isAwakeDynamic(q)) return
         val rp = find(p)
         val rq = find(q)

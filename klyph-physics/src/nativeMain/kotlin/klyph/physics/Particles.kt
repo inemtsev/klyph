@@ -554,7 +554,7 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
 
     /** [applyFriction] for particle [p], pushed [depth] in all by rigid [body] this substep. */
     private fun slidePast(p: Int, body: Int, depth: Float, bodies: RigidBodies) {
-        if (!bodies.isAliveAt(body)) return
+        if (!bodies.isAliveAt(body) || !bodies.isActive(body)) return
         val lx = contactLocalX[p]
         val ly = contactLocalY[p]
         // where the point it touched is now, from the body's centre, and how far it moved this substep

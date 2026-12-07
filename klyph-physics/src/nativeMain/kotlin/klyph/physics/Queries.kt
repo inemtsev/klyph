@@ -300,7 +300,7 @@ internal class Queries(private val world: PhysicsWorld) {
     private fun rayRigid(ox: Float, oy: Float, dx: Float, dy: Float, hit: RayHit) {
         val bs = world.rigidBodies
         for (b in 0 until bs.end) {
-            if (!bs.alive[b] || bs.sensor[b]) continue
+            if (!bs.isActive(b) || bs.sensor[b]) continue
             val shapes = bs.shapes[b] ?: continue
             // a circle round the body that the ray, as far as it still goes, misses
             if (!segmentNearCircle(ox, oy, dx * hit.fraction, dy * hit.fraction, bs.x[b], bs.y[b], bs.reach[b])) continue
@@ -541,7 +541,7 @@ internal class Queries(private val world: PhysicsWorld) {
         if (QueryTargets.RIGID_BODIES in targets) {
             val bs = world.rigidBodies
             for (b in 0 until bs.end) {
-                if (!bs.alive[b] || bs.shapes[b] == null) continue
+                if (!bs.isActive(b) || bs.shapes[b] == null) continue
                 val ddx = x - bs.x[b]
                 val ddy = y - bs.y[b]
                 val reach = bs.reach[b]
@@ -575,7 +575,7 @@ internal class Queries(private val world: PhysicsWorld) {
         if (QueryTargets.RIGID_BODIES in targets) {
             val bs = world.rigidBodies
             for (b in 0 until bs.end) {
-                if (!bs.alive[b]) continue
+                if (!bs.isActive(b)) continue
                 val shapes = bs.shapes[b] ?: continue
                 val cx = bs.x[b]
                 val cy = bs.y[b]

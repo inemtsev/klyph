@@ -105,7 +105,7 @@ internal class Bullets(private val world: PhysicsWorld) {
                 bp.pairB(i) -> bp.pairA(i)
                 else -> continue
             }
-            if (!bs.alive[other] || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)) continue
+            if (!bs.isActive(other) || bs.bullet[other] || bs.sensor[other] || bs.filtered(b, other) || world.joints.connected(b, other)) continue
             if (candidateCount == candidates.size) {
                 candidates = candidates.copyOf(candidateCount * 2)
                 allowed = allowed.copyOf(candidateCount * 2)

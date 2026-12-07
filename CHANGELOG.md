@@ -24,6 +24,8 @@ All notable changes to klyph are recorded here. The format follows
 - `Touch.approachSpeed`: how fast two things were closing when they began to touch, for hit sounds and screen shake.
 - `RigidBodies.setLinearDamping` and `setAngularDamping`: slow one body on top of the world's damping, for a balloon or a leaf.
 - `Material.rollingResistance`: a rolling ball slows to a stop and rests on gentle slopes.
+- `RigidBodies.disable` and `enable`: take a body out of the world and put it back, keeping its handle.
+- `RigidBodies.setKind`: hold a body still as kinematic or static, and let it go again as dynamic.
 
 ### Changed
 
