@@ -150,8 +150,9 @@ slot, the slot's generation and the world's number (the internal `HandleBits`, `
 for a removed handle or another world's; the old `Int`-slot functions stay `internal` for the solver
 and its tests; `SolidGrid` is the level, `Events` what the
 last step did, `addPhysics` and `PhysicsBody` the bridge to `App` and the entity world (a linked
-entity follows its rigid body's shapes' origin, the point given to `rigidBody`, kept by the internal
-`originX`/`originY`, while `xOf`/`yOf` stay the centre of mass; `PhysicsBody.of(body)` is moved only by the
+entity follows its rigid body's shapes' origin, the point given to `rigidBody`, which `originXOf`/`originYOf`
+return while `xOf`/`yOf` stay the centre of mass, and is placed on its body, an `Interpolated` one snapped there, the first
+time it is seen, by `follow` after a step, by `Physics.place` in the fixed-step system's place while paused, and by a LATE_UPDATE system `addPhysics` adds (at its call's place among that phase's systems, a scene's after the app's); `PhysicsBody.of(body)` is moved only by the
 world whose number its handle carries, the app's or a scene's, and the deprecated `of(body, world)` drops
 the world; `Physics.entityOrNull(body)` reads the slot table, the internal `LinkedEntities`, that each
 `follow` fills as it moves the entities), `SceneBuilder.addPhysics { }`

@@ -94,7 +94,7 @@ class AppSamples {
                 }
             }
         }
-        assertPrints(table, "Scene(name=table, systems=3)")
+        assertPrints(table, "Scene(name=table, systems=4)")
     }
 }
 

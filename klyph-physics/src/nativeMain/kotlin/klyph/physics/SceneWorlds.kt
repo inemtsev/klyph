@@ -64,12 +64,22 @@ internal class SceneWorld(val create: () -> PhysicsWorld) {
 
     /**
      * Steps this stay's world by [dt] unless it is paused, and moves the entities of [entities]
-     * linked to its bodies. The scene's fixed-step system, which runs only while the scene is on top.
+     * linked to its bodies; a paused world only places the links not yet placed. The scene's
+     * fixed-step system, which runs only while the scene is on top.
      */
     fun step(entities: World, dt: Duration) {
-        val stay = stay ?: return
-        val physics = entities.getOrNull(stay.holder, ScenePhysics) ?: return
-        if (!physics.isPaused) physics.step(entities, dt)
+        val physics = physicsOrNull(entities) ?: return
+        if (physics.isPaused) physics.place(entities) else physics.step(entities, dt)
+    }
+
+    /** Places the links of this stay's world not yet placed. The scene's late-update system. */
+    fun place(entities: World) {
+        physicsOrNull(entities)?.place(entities)
+    }
+
+    private fun physicsOrNull(entities: World): Physics? {
+        val stay = stay ?: return null
+        return entities.getOrNull(stay.holder, ScenePhysics)
     }
 
     override fun toString(): String = "SceneWorld(stay=$stay)"

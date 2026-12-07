@@ -94,10 +94,15 @@ refused the same way.
 
 A rigid body keeps its shape and turns. It is made of a `Shape` and placed at a point; its
 mass and how hard it is to turn come from the shape's area and a density. A `PhysicsBody`
-component links an entity to a body: after every step the entity's `Transform` is moved to the
-body and turned with it. The body's handle knows its world, so the world that steps the body moves
+component links an entity to a body: the entity's `Transform` is moved to the body and turned
+with it after every step, and once before its first, even while the world is paused. The entity
+follows the body's shapes' origin, the point given to `rigidBody`, which `rigidBodies.originXOf`
+and `originYOf` read; `xOf` and `yOf` are the centre of mass. The body's handle knows its world, so the world that steps the body moves
 the entity, the app's or a scene's alike, and no other. Give the entity `Interpolated` too and it
-moves smoothly at any frame rate.
+moves smoothly at any frame rate, and is not drawn sliding in from where it was spawned. In a
+frame with no fixed step, the first placing is done by a `LATE_UPDATE` system that `addPhysics`
+adds; like its fixed-step system, it runs where `addPhysics` was called among that phase's systems,
+and a scene's after all of the app's, so add a late-update camera that follows a body after it.
 
 <!-- snippet: crates -->
 ```kotlin

@@ -267,4 +267,115 @@ class RigidBodiesTest {
 
         assertEquals(203f, bodies.xOf(c), 0.05f, "newcomer should not be pulled back to the removed body's friction anchor")
     }
+
+    @Test
+    fun anImpulseAtTheCentreOfMassMovesABodyWithoutSpinningIt() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(100f, 100f, mass = 2f, inertia = 50f)
+        bodies.applyImpulse(b, ix = 10f, iy = -4f)
+        assertEquals(5f, bodies.velocityXOf(b))
+        assertEquals(-2f, bodies.velocityYOf(b))
+        assertEquals(0f, bodies.angularVelocityOf(b))
+        bodies.applyImpulse(b, ix = 3f, iy = 7f, x = bodies.xOf(b), y = bodies.yOf(b))
+        assertEquals(0f, bodies.angularVelocityOf(b))
+    }
+
+    @Test
+    fun anImpulseOffCentreAlsoSpinsTheBodyByItsTorque() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(100f, 100f, mass = 1f, inertia = 20f)
+        // Pushed right at a point 10 above the centre: torque = -ry * ix = 10 * 4, over the inertia.
+        bodies.applyImpulse(b, ix = 4f, iy = 0f, x = 100f, y = 90f)
+        assertEquals(4f, bodies.velocityXOf(b))
+        assertEquals(2f, bodies.angularVelocityOf(b))
+    }
+
+    @Test
+    fun twiceTheMassTakesHalfTheVelocityChangeFromTheSameImpulse() {
+        val bodies = space().rigidBodies
+        val light = bodies.add(0f, 0f, mass = 1f)
+        val heavy = bodies.add(0f, 50f, mass = 2f)
+        bodies.applyImpulse(light, ix = 8f, iy = 0f)
+        bodies.applyImpulse(heavy, ix = 8f, iy = 0f)
+        assertEquals(8f, bodies.velocityXOf(light))
+        assertEquals(4f, bodies.velocityXOf(heavy))
+    }
+
+    @Test
+    fun anAngularImpulseSpinsABodyByItsInertia() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f, inertia = 10f)
+        bodies.applyAngularImpulse(b, 30f)
+        assertEquals(3f, bodies.angularVelocityOf(b))
+        assertEquals(0f, bodies.velocityXOf(b))
+    }
+
+    @Test
+    fun anImpulseWakesASleepingBodyAndMovesIt() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f, mass = 1f, inertia = 10f)
+        bodies.sleep(HandleBits.index(b.bits), 1)
+        assertTrue(bodies.isAsleep(b))
+        bodies.applyImpulse(b, ix = 6f, iy = 0f, x = 0f, y = -5f)
+        assertFalse(bodies.isAsleep(b))
+        assertEquals(6f, bodies.velocityXOf(b))
+        assertEquals(3f, bodies.angularVelocityOf(b))
+
+        bodies.sleep(HandleBits.index(b.bits), 2)
+        bodies.applyAngularImpulse(b, 10f)
+        assertFalse(bodies.isAsleep(b))
+        assertEquals(1f, bodies.angularVelocityOf(b), "sleeping zeroed the spin, so only the impulse is left")
+
+        bodies.sleep(HandleBits.index(b.bits), 3)
+        bodies.addVelocity(b, vx = 1f, vy = 2f)
+        assertFalse(bodies.isAsleep(b))
+        assertEquals(1f, bodies.velocityXOf(b))
+    }
+
+    @Test
+    fun aStaticBodyIgnoresImpulsesAndAddedVelocity() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f, kind = BodyKind.STATIC)
+        bodies.applyImpulse(b, ix = 5f, iy = 5f, x = 3f, y = 3f)
+        bodies.applyAngularImpulse(b, 5f)
+        bodies.addVelocity(b, vx = 5f, vy = 5f)
+        assertEquals(0f, bodies.velocityXOf(b))
+        assertEquals(0f, bodies.velocityYOf(b))
+        assertEquals(0f, bodies.angularVelocityOf(b))
+    }
+
+    @Test
+    fun aKinematicBodyIgnoresImpulsesButTakesAddedVelocity() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f, kind = BodyKind.KINEMATIC)
+        bodies.setVelocity(b, vx = 10f, vy = 0f)
+        bodies.applyImpulse(b, ix = 50f, iy = 50f, x = 3f, y = 3f)
+        bodies.applyAngularImpulse(b, 5f)
+        assertEquals(10f, bodies.velocityXOf(b))
+        assertEquals(0f, bodies.velocityYOf(b))
+        assertEquals(0f, bodies.angularVelocityOf(b))
+        bodies.addVelocity(b, vx = 5f, vy = -1f)
+        assertEquals(15f, bodies.velocityXOf(b))
+        assertEquals(-1f, bodies.velocityYOf(b))
+    }
+
+    @Test
+    fun addingVelocityAddsToWhatABodyHas() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f)
+        bodies.setVelocity(b, vx = 3f, vy = 4f)
+        bodies.addVelocity(b, vx = 1f, vy = -6f)
+        assertEquals(4f, bodies.velocityXOf(b))
+        assertEquals(-2f, bodies.velocityYOf(b))
+    }
+
+    @Test
+    fun impulsesRefuseARemovedBody() {
+        val bodies = space().rigidBodies
+        val b = bodies.add(0f, 0f)
+        bodies.remove(b)
+        assertFailsWith<IllegalArgumentException> { bodies.applyImpulse(b, ix = 1f, iy = 1f) }
+        assertFailsWith<IllegalArgumentException> { bodies.applyAngularImpulse(b, 1f) }
+        assertFailsWith<IllegalArgumentException> { bodies.addVelocity(b, vx = 1f, vy = 1f) }
+    }
 }

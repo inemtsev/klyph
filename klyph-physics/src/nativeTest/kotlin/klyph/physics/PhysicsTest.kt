@@ -1,6 +1,8 @@
 package klyph.physics
 
 import klyph.entity.Entity
+import klyph.entity.Interpolated
+import klyph.entity.drawnPositionOf
 import klyph.entity.Transform
 import klyph.entity.World
 import klyph.physics.PhysicsConfig
@@ -149,5 +151,76 @@ class PhysicsTest {
         physics.step(entities, dt)
         assertTrue(next.rigidBodies.yOf(box) > 50f, "the new world's box fell")
         assertEquals(0, first.rigidBodies.size)
+    }
+
+    @Test
+    fun aLinkSpawnedIntoAPausedWorldIsPlacedAtOnce() {
+        val physics = Physics(PhysicsWorld())
+        physics.isPaused = true
+        val box = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val crate = linked(PhysicsBody.of(box), Transform(x = 3f, y = 4f))
+        physics.place(entities)
+        assertEquals(100f, transform(crate).x)
+        assertEquals(50f, transform(crate).y)
+        assertEquals(0L, physics.stepCount)
+    }
+
+    @Test
+    fun aPlacedLinkIsLeftAloneByLaterPlacements() {
+        val physics = Physics(PhysicsWorld())
+        val box = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val crate = linked(PhysicsBody.of(box))
+        physics.place(entities)
+        transform(crate).x = 7f
+        physics.place(entities)
+        assertEquals(7f, transform(crate).x)
+        physics.step(entities, dt)
+        assertEquals(100f, transform(crate).x)
+    }
+
+    @Test
+    fun anInterpolatedLinkIsDrawnAtItsBodyNotWhereItWasSpawned() {
+        val physics = Physics(PhysicsWorld())
+        val box = physics.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val crate = linked(PhysicsBody.of(box), Transform(x = 3f, y = 4f))
+        entities.add(crate, Interpolated, Interpolated)
+        physics.place(entities)
+        val drawn = entities.drawnPositionOf(crate, 0.5f)
+        assertEquals(100f, drawn.x)
+        assertEquals(50f, drawn.y)
+    }
+
+    @Test
+    fun aLinkIsPlacedByItsOwnWorldOnly() {
+        val first = Physics(PhysicsWorld())
+        val second = Physics(PhysicsWorld())
+        val a = first.world.rigidBody(Shape.box(10f, 10f), 100f, 50f)
+        val b = second.world.rigidBody(Shape.box(10f, 10f), 300f, 50f)
+        val inFirst = linked(PhysicsBody.of(a))
+        val inSecond = linked(PhysicsBody.of(b))
+        first.place(entities)
+        assertEquals(100f, transform(inFirst).x)
+        assertEquals(0f, transform(inSecond).x)
+    }
+
+    @Test
+    fun aBodyWithOffCentreShapesIsFollowedByItsOriginNotItsCentreOfMass() {
+        val physics = Physics(PhysicsWorld())
+        val bodies = physics.world.rigidBodies
+        val hammer = bodies.add(
+            listOf(Shape.box(width = 6f, height = 40f, y = 10f), Shape.box(width = 24f, height = 10f, y = -15f)),
+            x = 100f,
+            y = 50f,
+            angle = 0.7f,
+        )
+        assertTrue(abs(bodies.originXOf(hammer) - bodies.xOf(hammer)) > 1f || abs(bodies.originYOf(hammer) - bodies.yOf(hammer)) > 1f)
+        assertTrue(abs(bodies.originXOf(hammer) - 100f) < 0.01f && abs(bodies.originYOf(hammer) - 50f) < 0.01f)
+        val entity = linked(PhysicsBody.of(hammer))
+        physics.place(entities)
+        assertEquals(bodies.originXOf(hammer), transform(entity).x)
+        assertEquals(bodies.originYOf(hammer), transform(entity).y)
+        repeat(10) { physics.step(entities, dt) }
+        assertEquals(bodies.originXOf(hammer), transform(entity).x)
+        assertEquals(bodies.originYOf(hammer), transform(entity).y)
     }
 }

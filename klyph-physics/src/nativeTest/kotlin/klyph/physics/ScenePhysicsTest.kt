@@ -167,6 +167,33 @@ class ScenePhysicsTest {
     }
 
     @Test
+    fun aLinkSpawnedIntoAPausedSceneWorldIsPlacedByTheFixedStepAndByThePlaceSystem() {
+        val stage = Stage()
+        val level = Play("level")
+        val world = level.addPhysics()
+        var box = RigidBody(0L)
+        level.enter += {
+            it.physics().isPaused = true
+            box = it.physics().world.rigidBody(Shape.box(10f, 10f), 100f, 40f)
+        }
+        stage.push(level)
+        stage.fixedStep()
+        val first = stage.link(box)
+        val second = stage.link(box)
+        // The late-update system places a link before any step.
+        world.place(stage.entities)
+        assertEquals(100f, stage.transformOf(first).x)
+        assertEquals(40f, stage.transformOf(first).y)
+        stage.transformOf(second).x = -1f
+        // Paused, the fixed step places what is new and steps nothing.
+        val third = stage.link(box)
+        stage.fixedStep()
+        assertEquals(40f, stage.transformOf(third).y)
+        assertEquals(-1f, stage.transformOf(second).x, "a placed link is not moved while paused")
+        assertEquals(0L, stage.physics().stepCount)
+    }
+
+    @Test
     fun systemsAddedBeforeTheWorldSeeItBeforeTheStepAndThoseAddedAfterSeeItAfter() {
         val stage = Stage()
         val level = Play("level")

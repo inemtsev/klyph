@@ -545,7 +545,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal fun kind(b: Int): BodyKind = BodyKind.entries[kind[b]]
 
     /**
-     * Returns where [body]'s centre of mass is, across.
+     * Returns where [body]'s centre of mass is, across. It is not where the shapes' origin is when they
+     * are off centre: see [originXOf].
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -554,7 +555,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal fun x(b: Int): Float = x[b]
 
     /**
-     * Returns where [body]'s centre of mass is, down.
+     * Returns where [body]'s centre of mass is, down. See [originYOf] for where its shapes' origin is.
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -570,6 +571,24 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     public fun angleOf(body: RigidBody): Float = angle[slotOf(body)]
 
     internal fun angle(b: Int): Float = angle[b]
+
+    /**
+     * Returns where [body]'s shapes' origin is, across: the point (0, 0) its shapes were made around,
+     * which is the point given to [PhysicsWorld.rigidBody], turned with the body. It is where a
+     * [PhysicsBody] puts its entity, and differs from [xOf], the centre of mass, when the shapes are off centre.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.originXOf
+     */
+    public fun originXOf(body: RigidBody): Float = originX(slotOf(body))
+
+    /**
+     * Returns where [body]'s shapes' origin is, down: see [originXOf].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun originYOf(body: RigidBody): Float = originY(slotOf(body))
 
     /** Returns where body [b]'s shapes' origin is now, across: its centre of mass less its turned [massCenterX]. */
     internal fun originX(b: Int): Float = x[b] - (cos[b] * massCenterX[b] - sin[b] * massCenterY[b])
@@ -744,6 +763,67 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         if (kind[b] == STATIC) return
         wake(b)
         this.omega[b] = omega
+    }
+
+    /**
+     * Adds ([vx], [vy]) units per second to [body]'s velocity, and wakes it. A static body stays still;
+     * a kinematic body takes it, as it does [setVelocity].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.addVelocity
+     */
+    public fun addVelocity(body: RigidBody, vx: Float, vy: Float) {
+        addVelocity(slotOf(body), vx, vy)
+    }
+
+    internal fun addVelocity(b: Int, vx: Float, vy: Float) {
+        if (kind[b] == STATIC) return
+        wake(b)
+        this.vx[b] += vx
+        this.vy[b] += vy
+    }
+
+    /**
+     * Strikes [body] with the impulse ([ix], [iy]), in mass times units per second, at the world point
+     * ([x], [y]), and wakes it. The velocity changes by the impulse over the mass, and the spin by the
+     * impulse's torque about the centre of mass over how hard the body is to turn, so a blow through the
+     * centre of mass, which [x] and [y] default to, does not spin it. A static or kinematic body
+     * ignores it, as nothing moves one; see [addVelocity] to change a kinematic body's velocity.
+     *
+     * Pass the arguments by name, as the two pairs are easy to swap.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.applyImpulse
+     */
+    public fun applyImpulse(body: RigidBody, ix: Float, iy: Float, x: Float = xOf(body), y: Float = yOf(body)) {
+        applyImpulse(slotOf(body), ix, iy, x, y)
+    }
+
+    internal fun applyImpulse(b: Int, ix: Float, iy: Float, x: Float, y: Float) {
+        if (kind[b] != DYNAMIC) return
+        // A sleeping body parks its inverse mass at 0, which kick would read, so wake it first.
+        wake(b)
+        kick(b, ix, iy, x - this.x[b], y - this.y[b])
+    }
+
+    /**
+     * Strikes [body] with a twist of [impulse], in inertia times radians per second, clockwise on
+     * screen when positive, and wakes it. A static or kinematic body ignores it.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.applyAngularImpulse
+     */
+    public fun applyAngularImpulse(body: RigidBody, impulse: Float) {
+        applyAngularImpulse(slotOf(body), impulse)
+    }
+
+    internal fun applyAngularImpulse(b: Int, impulse: Float) {
+        if (kind[b] != DYNAMIC) return
+        wake(b)
+        omega[b] += impulse * invInertia[b]
     }
 
     /**
