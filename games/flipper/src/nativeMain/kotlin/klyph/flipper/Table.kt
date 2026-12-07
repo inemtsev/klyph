@@ -100,16 +100,15 @@ class Slingshot(
 }
 
 /**
- * A drop target: a small block standing in the bank. When the ball hits it, its body is removed so
+ * A drop target: a small block standing in the bank. When the ball hits it, its body is disabled so
  * the ball rolls over the place it stood, and [up] and [down] swap which picture shows.
  */
-class DropTarget(val x: Float, val y: Float, val up: Sprite, val down: Sprite) {
-    /** The block's body while it stands, `null` while it is down. */
-    var body: RigidBody? = null
+class DropTarget(val body: RigidBody, val up: Sprite, val down: Sprite) {
+    val side = TouchSide.of(body)
 
-    val isDown: Boolean get() = body == null
+    var isDown = false
 
-    override fun toString(): String = "DropTarget($x, $y, down=$isDown)"
+    override fun toString(): String = "DropTarget($body, down=$isDown)"
 }
 
 /** A top rollover lane: a sensor in the lane and the lamp under it. */
@@ -161,20 +160,21 @@ class Table(
     val saucerSide = TouchSide.of(saucer)
     val drainSide = TouchSide.of(drain)
 
-    /** Stands every drop target that is down back up: a new body for each. */
+    /** Stands every drop target back up, its body enabled again. */
     fun raiseTargets() {
         for (target in targets) {
-            if (target.isDown) target.body = world.targetBody(target.x, target.y)
+            world.rigidBodies.enable(target.body)
+            target.isDown = false
             target.up.isVisible = true
             target.down.isVisible = false
         }
     }
 
-    /** Drops [target]: removes its body, so the ball passes where it stood, and shows the slot. */
+    /** Drops [target]: disables its body, so the ball passes where it stood, and shows the slot. */
     fun drop(target: DropTarget) {
-        val body = target.body ?: return
-        world.rigidBodies.remove(body)
-        target.body = null
+        if (target.isDown) return
+        world.rigidBodies.disable(target.body)
+        target.isDown = true
         target.up.isVisible = false
         target.down.isVisible = true
     }
@@ -237,13 +237,6 @@ class Table(
             return table
         }
     }
-}
-
-/** Makes a standing drop target's body at ([x], [y]). */
-private fun PhysicsWorld.targetBody(x: Float, y: Float): RigidBody {
-    val body = rigidBody(Shape.box(Playfield.TARGET_WIDTH, Playfield.TARGET_HEIGHT), x, y, material = Table.WALL, kind = BodyKind.STATIC)
-    rigidBodies.setLayers(body, Table.WALLS, CollisionLayers.ALL)
-    return body
 }
 
 /** The steps of [Table.build], one function per kind of part. */
@@ -492,8 +485,11 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
         return Slingshot(body, inner, top, outer, bottom, sprite, halo)
     }
 
-    /** Spawns the two pictures of a drop target at ([x], [y]); [Table.raiseTargets] adds its body. */
+    /** Adds a standing drop target's body at ([x], [y]) and spawns its two pictures. */
     fun dropTarget(x: Float, y: Float): DropTarget {
+        val shape = Shape.box(Playfield.TARGET_WIDTH, Playfield.TARGET_HEIGHT)
+        val body = world.rigidBody(shape, x, y, material = Table.WALL, kind = BodyKind.STATIC)
+        bodies.setLayers(body, Table.WALLS, CollisionLayers.ALL)
         val height = Playfield.TARGET_HEIGHT + 2f
         val up = Sprite(art.targetUp, width = height * art.targetUp.aspectRatio, height = height, layer = Tuning.LAYER_TARGETS)
         // The slot picture is wider than tall, so it is turned a quarter to stand in the bank.
@@ -503,7 +499,7 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
             add(Transform, Transform(x, y, rotation = PI.toFloat() / 2f))
             add(Sprite, down)
         }
-        return DropTarget(x, y, up, down)
+        return DropTarget(body, up, down)
     }
 
     /** Adds the sensor and the lamp of a top lane centred on [x]. */
