@@ -45,6 +45,19 @@ class RigidBodySamples {
     }
 
     @Sample
+    fun originXOf() {
+        val world = PhysicsWorld()
+        // A hammer: the handle is made around (0, 0) and the head sits above it.
+        val handle = Shape.box(width = 6f, height = 40f, y = 10f)
+        val head = Shape.box(width = 24f, height = 10f, y = -15f)
+        val hammer = world.rigidBodies.add(listOf(handle, head), x = 100f, y = 50f)
+        // The body is put at (100, 50) by its origin, and its centre of mass lies off it.
+        assertTrue(world.rigidBodies.originXOf(hammer) in 99.9f..100.1f)
+        assertTrue(world.rigidBodies.originYOf(hammer) in 49.9f..50.1f)
+        assertTrue(world.rigidBodies.yOf(hammer) < 50f)
+    }
+
+    @Sample
     fun remove() {
         val world = PhysicsWorld()
         val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)

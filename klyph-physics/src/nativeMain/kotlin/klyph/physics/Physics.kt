@@ -6,6 +6,7 @@ import klyph.entity.ComponentType
 import klyph.entity.Entity
 import klyph.entity.Transform
 import klyph.entity.World
+import klyph.entity.snapInterpolation
 import klyph.scene.SceneBuilder
 import kotlin.math.PI
 import kotlin.math.atan2
@@ -17,8 +18,13 @@ import kotlin.time.Duration
  * while the scene is on top. After each step, every entity whose [PhysicsBody] links a body of this
  * world is moved to where its body is, and the entities of other worlds are left alone.
  *
+ * A link is also placed on its body before its first step: by the fixed-step system, after the step
+ * or in its place while the world is paused, or, in a frame with no fixed step, by a
+ * [Phase.LATE_UPDATE] system that [App.addPhysics] and [SceneBuilder.addPhysics] add. The entity is
+ * drawn where its body is from then on.
+ *
  * Give the entity [klyph.entity.Interpolated] too and klyph draws it between the last two steps, so it
- * moves smoothly at any frame rate.
+ * moves smoothly at any frame rate. A placed entity does not slide in from where it was spawned.
  *
  * [toString] gives the step count and whether it is paused, for example
  * `Physics(steps=600, paused=false)`.
@@ -65,7 +71,8 @@ public class Physics(world: PhysicsWorld) {
 
     /**
      * Moves every entity of [entities] with a [Transform] and a [PhysicsBody] linking a body of
-     * [world] to where its body is now. A link knows its world from the body's handle, so the
+     * [world] to where its body is now, and places each link not yet placed, as [PhysicsBody] says.
+     * A link knows its world from the body's handle, so the
      * entities linked to bodies of another world are left alone, and several worlds can run over one
      * entity world: the app's and each scene's.
      */
@@ -82,12 +89,30 @@ public class Physics(world: PhysicsWorld) {
         followed = entities
         entities.forEach(PhysicsBody, Transform) { entity, body, transform ->
             if (body.worldNumber == number && body.moveTo(world, transform)) {
+                body.markPlaced(entities, entity)
                 when (body.kind) {
                     PhysicsBody.RIGID -> rigidEntities.put(body.bits, entity, stamp)
                     PhysicsBody.SOFT -> softEntities.put(body.bits, entity, stamp)
                     else -> particleEntities.put(body.bits, entity, stamp)
                 }
             }
+        }
+    }
+
+    /**
+     * Moves the links of [world] that are not placed yet to their bodies, snaps an
+     * [klyph.entity.Interpolated] one there and marks it placed; the placed ones are left alone. It
+     * runs in place of a step while the world is paused and in a late-update system every frame, so a
+     * body linked while paused or between two fixed steps is in place before it is drawn. It allocates nothing.
+     */
+    internal fun place(entities: World) {
+        val world = world
+        val number = world.number
+        // the flag first: once placed, a link costs one read here and its Transform is never looked up
+        entities.forEach(PhysicsBody) { entity, body ->
+            if (body.isPlaced || body.worldNumber != number) return@forEach
+            val transform = entities.getOrNull(entity, Transform) ?: return@forEach
+            if (body.moveTo(world, transform)) body.markPlaced(entities, entity)
         }
     }
 
@@ -131,18 +156,25 @@ public class Physics(world: PhysicsWorld) {
 }
 
 /**
- * Links an entity to a body: after each step of the body's world its [Transform] is put where the
- * body is, and turned as the body is. Make one with [PhysicsBody.of], and add it as
+ * Links an entity to a body: its [Transform] is put where the body is, and turned as the body is,
+ * as soon as it is linked and after each step of the body's world. Make one with [PhysicsBody.of], and add it as
  * `world.add(entity, PhysicsBody, PhysicsBody.of(box))`. The body's handle names its world, so the
  * [Physics] that steps that world moves the entity, whether it is the app's or a scene's, and no
  * other does.
  *
+ * The first move does not wait for a step: the world's fixed-step system makes it after its step,
+ * or in its place while the world is paused, and in a frame with no fixed step a
+ * [Phase.LATE_UPDATE] system makes it, so the entity is drawn at its body, not where it was spawned.
+ * See [App.addPhysics] for where these systems run. That move also makes an
+ * [klyph.entity.Interpolated] entity's previous place its body's, so it does not slide in.
+ *
  * A rigid body's place is its shapes' origin, the point (0, 0) they were made around, turned with the
  * body: the point given to [PhysicsWorld.rigidBody], which is its centre of mass unless its shapes are
- * off centre, as a hammer's are. A soft body's place is the middle of its ring. A soft body has
- * no one angle, so it turns as its first ring point goes round the middle, from where that was when
- * the link was first followed. A particle does not turn. A body that has been removed leaves its
- * entity where it was, even once a new body has taken its slot.
+ * off centre, as a hammer's are. [RigidBodies.originXOf] and [RigidBodies.originYOf] read it. A soft
+ * body's place is the middle of its ring. A soft body has no one angle, so it turns as its first
+ * ring point goes round the middle, from where that was when the link was first followed. A particle
+ * does not turn. A body that has been removed leaves its entity where it was, even once a new body
+ * has taken its slot.
  *
  * [toString] names the body, for example `PhysicsBody(RigidBody(slot=3, generation=0))`.
  *
@@ -159,6 +191,17 @@ public class PhysicsBody private constructor(
 
     /** For a soft body: the angle its first ring point was at, seen from its middle, when first followed. */
     private var startAngle = Float.NaN
+
+    /** Whether the link has been moved to its body once, and an interpolated entity snapped there. */
+    internal var isPlaced: Boolean = false
+        private set
+
+    /** Marks the link placed, after its first move, and draws [entity] there at once if it is interpolated. */
+    internal fun markPlaced(entities: World, entity: Entity) {
+        if (isPlaced) return
+        entities.snapInterpolation(entity)
+        isPlaced = true
+    }
 
     /** Moves [transform] to the body in [world], and returns `false`, moving nothing, if the body was removed. */
     internal fun moveTo(world: PhysicsWorld, transform: Transform): Boolean = when (kind) {
@@ -272,13 +315,19 @@ public class PhysicsBody private constructor(
 
 /**
  * Runs [world] in this app and returns its [Physics]: steps it in [Phase.FIXED_UPDATE] by the fixed
- * step, unless paused, then moves every entity linked to it by a [PhysicsBody] to its body. It
+ * step, unless paused, then moves every entity linked to it by a [PhysicsBody] to its body. A link
+ * is placed on its body before its first step: by this system after the step, or in its place while
+ * the world is paused, and in a frame with no fixed step by a [Phase.LATE_UPDATE] system this also
+ * adds, so it is drawn in place and, with [klyph.entity.Interpolated], does not slide in from where
+ * it was spawned. It
  * steps whatever scene is on top; for a world that pauses with its scene and starts over each time
  * the scene enters, use [SceneBuilder.addPhysics] instead. [physics] finds this one when no scene
  * on the stack has a world of its own.
  *
  * Systems run in the order they are added. Add the fixed-step systems that push, steer or spawn
- * things before calling this, and those that read what happened, such as contacts, after.
+ * things before calling this, and those that read what happened, such as contacts, after. The same
+ * holds in [Phase.LATE_UPDATE]: a late-update system added before this call, such as a camera
+ * following a body's entity, sees a link made since the last fixed step where it was spawned.
  *
  * @throws IllegalArgumentException if this app already runs a world of its own.
  */
@@ -287,8 +336,9 @@ public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
     val physics = Physics(world)
     resources.insert(physics)
     addSystem(Phase.FIXED_UPDATE) { app ->
-        if (!physics.isPaused) physics.step(app.world, app.time.fixedDelta)
+        if (physics.isPaused) physics.place(app.world) else physics.step(app.world, app.time.fixedDelta)
     }
+    addSystem(Phase.LATE_UPDATE) { app -> physics.place(app.world) }
     return physics
 }
 
@@ -304,6 +354,13 @@ public fun App.addPhysics(world: PhysicsWorld = PhysicsWorld()): Physics {
  * step and those added after it run after, and after each step the entities linked to the world
  * by a [PhysicsBody] follow their bodies. [Physics.isPaused] still holds the world still, and
  * [Physics.step] still steps it by hand.
+ *
+ * A link is placed on its body before its first step, as for the app's world: by the scene's
+ * fixed-step system, after the step or in its place while paused, or, in a frame with no fixed step,
+ * by a [Phase.LATE_UPDATE] system this adds to the scene. Scene systems run after all of the app's,
+ * so an app's late-update system, such as a camera following one of the scene's bodies, sees a link
+ * made since the last fixed step where it was spawned; follow it from a scene system added after
+ * this call instead.
  *
  * The world is made by an `onPrepare` action that this adds, which runs before every `onEnter`
  * action of the scene, so the level built in `onEnter` goes into the new world wherever this call
@@ -322,6 +379,7 @@ public fun SceneBuilder.addPhysics(create: () -> PhysicsWorld = { PhysicsWorld()
     val world = SceneWorld(create)
     onPrepare { app -> app.sceneWorlds().enter(world) }
     addSystem(Phase.FIXED_UPDATE) { app -> world.step(app.world, app.time.fixedDelta) }
+    addSystem(Phase.LATE_UPDATE) { app -> world.place(app.world) }
 }
 
 /**

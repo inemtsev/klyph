@@ -545,7 +545,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal fun kind(b: Int): BodyKind = BodyKind.entries[kind[b]]
 
     /**
-     * Returns where [body]'s centre of mass is, across.
+     * Returns where [body]'s centre of mass is, across. It is not where the shapes' origin is when they
+     * are off centre: see [originXOf].
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -554,7 +555,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal fun x(b: Int): Float = x[b]
 
     /**
-     * Returns where [body]'s centre of mass is, down.
+     * Returns where [body]'s centre of mass is, down. See [originYOf] for where its shapes' origin is.
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -570,6 +571,24 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     public fun angleOf(body: RigidBody): Float = angle[slotOf(body)]
 
     internal fun angle(b: Int): Float = angle[b]
+
+    /**
+     * Returns where [body]'s shapes' origin is, across: the point (0, 0) its shapes were made around,
+     * which is the point given to [PhysicsWorld.rigidBody], turned with the body. It is where a
+     * [PhysicsBody] puts its entity, and differs from [xOf], the centre of mass, when the shapes are off centre.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.originXOf
+     */
+    public fun originXOf(body: RigidBody): Float = originX(slotOf(body))
+
+    /**
+     * Returns where [body]'s shapes' origin is, down: see [originXOf].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun originYOf(body: RigidBody): Float = originY(slotOf(body))
 
     /** Returns where body [b]'s shapes' origin is now, across: its centre of mass less its turned [massCenterX]. */
     internal fun originX(b: Int): Float = x[b] - (cos[b] * massCenterX[b] - sin[b] * massCenterY[b])

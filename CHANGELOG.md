@@ -17,12 +17,14 @@ All notable changes to klyph are recorded here. The format follows
   removed body's handle, even once a new body has its slot.
 - `PhysicsBody.of(body)` links to a body of any world, the app's or a scene's, and only that world moves the entity.
 - `Physics.entityOrNull(body)`: the entity linked to a body, so a contact leads to the piece it hit.
+- `RigidBodies.originXOf` and `originYOf`: where a body's shapes' origin is, the point a linked entity follows, as `xOf` and `yOf` give the centre of mass.
 
 ### Changed
 
 - A scene's builder takes several `onEnter` and `onExit` actions and runs them in order; a second one used to throw.
 - Physics store calls throw `IllegalArgumentException` for a removed handle or one of another world;
   they used to act on whatever had taken the slot, and removing twice did nothing.
+- A `PhysicsBody` link puts its entity on the body when it is linked, not after the first step, so a table built while paused is drawn in place.
 - `Touch` is a class whose objects each `Touches` list reuses every step: keep its sides, not the touch.
 
 ### Deprecated

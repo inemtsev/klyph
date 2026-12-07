@@ -118,6 +118,22 @@ class AllocationTest {
     }
 
     @Test
+    fun placingLinksAllocatesNothing() {
+        val entities = World()
+        val physics = Physics(PhysicsWorld())
+        repeat(100) {
+            val entity = entities.create()
+            val crate = physics.world.rigidBody(Shape.box(10f, 10f), 20f * (it % 10), 20f * (it / 10))
+            entities.add(entity, Transform, Transform())
+            entities.add(entity, PhysicsBody, PhysicsBody.of(crate))
+        }
+        // The first pass places every link; the passes measured find them placed.
+        physics.place(entities)
+        val objects = measure { repeat(300) { physics.place(entities) } }
+        assertTrue(objects < 20, "300 placements allocated $objects objects")
+    }
+
+    @Test
     fun aStepAllocatesNothing() {
         val world = PhysicsWorld()
         val ps = world.particles
