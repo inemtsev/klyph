@@ -102,7 +102,7 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
     /**
      * Fills every shape of [body] of [world] in [color] and outlines it, with a spoke on each round
      * shape so its turning shows; with details, also marks its centre of mass. A sleeping body is drawn
-     * faded, half way to the background.
+     * faded, half way to the background, and a disabled one is not drawn: see [RigidBodies.disable].
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -112,6 +112,7 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
 
     internal fun rigidBody(canvas: Canvas, world: PhysicsWorld, body: Int, color: Color) {
         val bodies = world.rigidBodies
+        if (!bodies.isActive(body)) return
         val color = if (bodies.isAsleep(body)) color.faded() else color
         val edge = color.darker()
         for (i in 0 until bodies.shapeCount(body)) {
@@ -342,7 +343,7 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
         for (a in 0 until tied.end) {
             if (!tied.isAlive(a)) continue
             val p = tied.particle(a)
-            if (!ps.isAlive(p) || !world.rigidBodies.isAlive(tied.body(a))) continue
+            if (!ps.isAlive(p) || !world.rigidBodies.isActive(tied.body(a))) continue
             val x = tied.pointX(a)
             val y = tied.pointY(a)
             val dx = x - ps.x(p)
@@ -389,6 +390,8 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
         val top = layer + 6
         for (j in 0 until joints.end) {
             if (!joints.isAlive(j)) continue
+            // a disabled body's joint holds nothing
+            if (!bodies.isActive(joints.bodyA(j)) || joints.endB(j) >= 0 && !bodies.isActive(joints.endB(j))) continue
             val ax = joints.anchorAX(j)
             val ay = joints.anchorAY(j)
             val bx = joints.anchorBX(j)
@@ -454,7 +457,7 @@ public class DebugDraw(private val pixel: TextureRegion, private val font: Font?
         // how fast each rigid body is going: where it will be in a tenth of a second
         val bodies = world.rigidBodies
         for (b in 0 until bodies.end) {
-            if (!bodies.isAlive(b) || bodies.inverseMass(b) == 0f) continue
+            if (!bodies.isActive(b) || bodies.inverseMass(b) == 0f) continue
             val x = bodies.x(b)
             val y = bodies.y(b)
             line(canvas, x, y, x + bodies.velocityX(b) * AHEAD, y + bodies.velocityY(b) * AHEAD, EDGE, VELOCITY, layer + 7)

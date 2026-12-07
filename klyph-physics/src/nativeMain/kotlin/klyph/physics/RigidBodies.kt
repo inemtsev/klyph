@@ -23,7 +23,8 @@ public enum class BodyKind {
  * Every rigid body in a [PhysicsWorld], as parallel arrays that a [RigidBody] handle indexes: bodies
  * that keep their shape and turn. A removed body's slot is handed out again by the next [add], but
  * its handle is not: every call here that takes a [RigidBody] throws [IllegalArgumentException] when
- * the body has been removed or belongs to another world. [isAlive] says which.
+ * the body has been removed or belongs to another world. [isAlive] says which. To take a body out of
+ * the world for a while and keep its handle, [disable] it; to hold it still, [setKind].
  *
  * A body has a position, the point it turns about (its centre of mass), and an angle in radians,
  * clockwise on screen since y grows down. Unlike a particle it keeps its velocity explicitly, linear
@@ -65,15 +66,22 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     private var turned = FloatArray(initialCapacity)
     internal var invInertia = FloatArray(initialCapacity)
     internal var kind = IntArray(initialCapacity)
-    internal var alive = BooleanArray(initialCapacity)
 
-    // Sleeping: whether each body is asleep, how long it has been still, which island it fell asleep
-    // with, and its inverse mass and inertia while it sleeps, when the solver sees 0 for both.
+    /**
+     * What each slot holds: [FREE], no body; [ACTIVE], a body in the world; [DISABLED], a body taken out
+     * of it by [disable], whose handle still works. Every loop of the solver skips all but [ACTIVE].
+     */
+    internal var state = ByteArray(initialCapacity)
+
+    // Sleeping: whether each body is asleep, how long it has been still, and which island it fell asleep with.
     internal var asleep = BooleanArray(initialCapacity)
     internal var stillFor = FloatArray(initialCapacity)
     internal var island = IntArray(initialCapacity)
-    private var sleepingInvMass = FloatArray(initialCapacity)
-    private var sleepingInvInertia = FloatArray(initialCapacity)
+
+    // Each body's inverse mass and inertia as a dynamic body, kept while the solver sees 0 for both:
+    // while it sleeps, and while [setKind] holds it static or kinematic.
+    private var ownInvMass = FloatArray(initialCapacity)
+    private var ownInvInertia = FloatArray(initialCapacity)
 
     // Bullets: whether each body is swept from where it was to where it is every substep, so it
     // can't pass through anything, and how thin it is at its thinnest, which says how finely.
@@ -142,8 +150,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     public val size: Int get() = end - freeCount
 
     /**
-     * Calls [action] with every body alive, in slot order. [action] may remove the body it is given,
-     * but must not add any.
+     * Calls [action] with every body alive, disabled ones too, in slot order. [action] may remove the
+     * body it is given, but must not add any.
      *
      * @sample samples.physics.RigidBodySamples.forEach
      */
@@ -155,8 +163,9 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      * Adds a body of [kind] at ([x], [y]), turned by [angle] radians, at rest, and returns its handle.
      *
      * Its [mass] and its moment of [inertia] (how hard it is to turn, in mass times units squared) only
-     * matter to a [BodyKind.DYNAMIC] body. It has no shape, so nothing touches it: most bodies are
-     * better made from shapes with [PhysicsWorld.rigidBody], which works both out from their size.
+     * matter to a [BodyKind.DYNAMIC] body, or one [setKind] makes dynamic later. It has no shape, so
+     * nothing touches it: most bodies are better made from shapes with [PhysicsWorld.rigidBody], which
+     * works both out from their size.
      * Pass the arguments after [y] by name.
      *
      * @throws IllegalArgumentException if the position or angle is not finite, or [mass] or [inertia]
@@ -183,11 +192,13 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         vy[b] = 0f
         omega[b] = 0f
         this.kind[b] = kind.ordinal
+        ownInvMass[b] = 1f / mass
+        ownInvInertia[b] = 1f / inertia
         val moves = kind == BodyKind.DYNAMIC
-        invMass[b] = if (moves) 1f / mass else 0f
-        invInertia[b] = if (moves) 1f / inertia else 0f
+        invMass[b] = if (moves) ownInvMass[b] else 0f
+        invInertia[b] = if (moves) ownInvInertia[b] else 0f
         hasTarget[b] = false
-        alive[b] = true
+        state[b] = ACTIVE
         asleep[b] = false
         stillFor[b] = 0f
         bullet[b] = false
@@ -319,7 +330,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         this.category[b] = category
         this.mask[b] = mask
         if (category != CollisionLayers.DEFAULT.bits || mask != CollisionLayers.ALL.bits) anyFiltered = true
-        if (alive[b]) wake(b)
+        if (isActive(b)) wake(b)
     }
 
     internal fun category(b: Int): Int = category[b]
@@ -350,7 +361,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
 
     internal fun setSensor(b: Int, isSensor: Boolean) {
         sensor[b] = isSensor
-        if (alive[b]) wake(b)
+        if (isActive(b)) wake(b)
     }
 
     internal fun isSensor(b: Int): Boolean = sensor[b]
@@ -380,7 +391,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal fun setPassesSolids(b: Int, passes: Boolean) {
         if (passesSolids[b] == passes) return
         passesSolids[b] = passes
-        if (alive[b]) wake(b)
+        if (isActive(b)) wake(b)
     }
 
     /** Whether bodies [p] and [q] are let collide by their filters: see [Filter]. */
@@ -550,7 +561,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         // what rested on it wakes and falls: a body that sleeps did so with everything it touched, and
         // a static or kinematic one may hold up any sleeping body
         if (kind[b] == DYNAMIC) wake(b) else wakeAll()
-        alive[b] = false
+        state[b] = FREE
         generations.bump(b)
         invMass[b] = 0f
         invInertia[b] = 0f
@@ -565,7 +576,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     public fun clear() {
         for (i in 0 until holders.size) holders[i].letGoAll()
         generations.bumpAll(end)
-        alive.fill(false, 0, end)
+        state.fill(FREE, 0, end)
         asleep.fill(false, 0, end)
         invMass.fill(0f, 0, end)
         invInertia.fill(0f, 0, end)
@@ -582,19 +593,78 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     public fun isAlive(body: RigidBody): Boolean = isCurrent(body.bits)
 
-    /** Whether [bits] is the handle of a live body of this world. */
-    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { alive[it] }
+    /** Whether [bits] is the handle of a live body of this world, enabled or not. */
+    internal fun isCurrent(bits: Long): Boolean = generations.isCurrent(bits, end) { state[it] != FREE }
 
+    /** Whether slot [b] holds a body, enabled or not: one whose handle works. */
     internal fun isAlive(b: Int): Boolean = isAliveAt(b)
 
-    /** Whether slot [b], in range, is a body that falls and is pushed: alive and [DYNAMIC], asleep or not. */
-    internal fun isDynamic(b: Int): Boolean = alive[b] && kind[b] == DYNAMIC
+    /** Whether slot [b], in range, is a body in the world: alive and enabled. The solver sees no other. */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun isActive(b: Int): Boolean = state[b] == ACTIVE
+
+    /** Whether slot [b], in range, is a body that falls and is pushed: enabled and [DYNAMIC], asleep or not. */
+    internal fun isDynamic(b: Int): Boolean = state[b] == ACTIVE && kind[b] == DYNAMIC
 
     /** Whether slot [b], in range, is a [DYNAMIC] body that is awake: the ones that move, and the ones that can fall asleep. */
     internal fun isAwakeDynamic(b: Int): Boolean = isDynamic(b) && !asleep[b]
 
     @PublishedApi
-    internal fun isAliveAt(b: Int): Boolean = b in 0 until end && alive[b]
+    internal fun isAliveAt(b: Int): Boolean = b in 0 until end && state[b] != FREE
+
+    /**
+     * Takes [body] out of the world until [enable] puts it back, keeping its handle. A disabled body
+     * does not move, touches nothing, is found by no query or sensor and cannot be grabbed; its joints
+     * and attachments hold nothing, and its touches end in the next step. It keeps its position, angle
+     * and velocity, and a [PhysicsBody] linked to it stays where it is. What rested on it wakes and
+     * falls. Disabling a disabled body does nothing.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.disable
+     */
+    public fun disable(body: RigidBody) {
+        disable(slotOf(body))
+    }
+
+    internal fun disable(b: Int) {
+        if (state[b] != ACTIVE) return
+        // what rested on it wakes and falls, as when it is removed
+        if (kind[b] == DYNAMIC) wake(b) else wakeAll()
+        state[b] = DISABLED
+        for (i in 0 until holders.size) holders[i].disabled(b)
+    }
+
+    /**
+     * Puts [body], taken out by [disable], back in the world, awake: it carries on from where it was,
+     * with the velocity it had. Enabling an enabled body does nothing.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.disable
+     */
+    public fun enable(body: RigidBody) {
+        enable(slotOf(body))
+    }
+
+    internal fun enable(b: Int) {
+        if (state[b] != DISABLED) return
+        state[b] = ACTIVE
+        stillFor[b] = 0f
+        // a sleeping body is not woken by a still static or kinematic one, which may now be under it
+        if (kind[b] != DYNAMIC) wakeAll()
+        // a body joined to it may have fallen asleep alone, and the solver does not wake the ends of a joint
+        for (i in 0 until holders.size) holders[i].enabled(b)
+    }
+
+    /**
+     * Returns `true` if [body] is in the world, and `false` while [disable] has taken it out.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.disable
+     */
+    public fun isEnabled(body: RigidBody): Boolean = state[slotOf(body)] == ACTIVE
 
     /**
      * Returns whether [body] is dynamic, kinematic or static.
@@ -602,6 +672,43 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
     public fun kindOf(body: RigidBody): BodyKind = BodyKind.entries[kind[slotOf(body)]]
+
+    /**
+     * Makes [body] [kind], at rest: a [BodyKind.STATIC] or [BodyKind.KINEMATIC] body is held still where
+     * it is until moved, and a body made [BodyKind.DYNAMIC] again gets back the mass and inertia it was
+     * made with and falls from rest. Its shapes, material, layers and [Motion] stay as they were. What
+     * it touches wakes. Setting the kind it already has does nothing.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.setKind
+     */
+    public fun setKind(body: RigidBody, kind: BodyKind) {
+        setKind(slotOf(body), kind)
+    }
+
+    internal fun setKind(b: Int, kind: BodyKind) {
+        val k = kind.ordinal
+        if (this.kind[b] == k) return
+        // what rested on it wakes: a dynamic body slept with everything it touched, and a static or
+        // kinematic one may hold up any sleeping body
+        if (isActive(b)) {
+            if (this.kind[b] == DYNAMIC) wake(b) else wakeAll()
+        }
+        this.kind[b] = k
+        val moves = k == DYNAMIC
+        invMass[b] = if (moves) ownInvMass[b] else 0f
+        invInertia[b] = if (moves) ownInvInertia[b] else 0f
+        vx[b] = 0f
+        vy[b] = 0f
+        omega[b] = 0f
+        hasTarget[b] = false
+        stillFor[b] = 0f
+        // it is still now: a previous pose from before would read as a move that no substep makes
+        prevX[b] = x[b]
+        prevY[b] = y[b]
+        prevAngle[b] = angle[b]
+    }
 
     internal fun kind(b: Int): BodyKind = BodyKind.entries[kind[b]]
 
@@ -724,8 +831,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         asleep[b] = false
         sleepingCount--
         stillFor[b] = 0f
-        invMass[b] = sleepingInvMass[b]
-        invInertia[b] = sleepingInvInertia[b]
+        invMass[b] = ownInvMass[b]
+        invInertia[b] = ownInvInertia[b]
         prevX[b] = x[b]
         prevY[b] = y[b]
         prevAngle[b] = angle[b]
@@ -762,8 +869,6 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         vx[b] = 0f
         vy[b] = 0f
         omega[b] = 0f
-        sleepingInvMass[b] = invMass[b]
-        sleepingInvInertia[b] = invInertia[b]
         invMass[b] = 0f
         invInertia[b] = 0f
     }
@@ -782,7 +887,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     public fun inverseMassOf(body: RigidBody): Float = inverseMass(slotOf(body))
 
-    internal fun inverseMass(b: Int): Float = if (asleep[b]) sleepingInvMass[b] else invMass[b]
+    internal fun inverseMass(b: Int): Float = if (asleep[b]) ownInvMass[b] else invMass[b]
 
     /**
      * Returns one over how hard [body] is to turn: 0 for a body nothing turns. A sleeping body keeps its own.
@@ -791,7 +896,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     public fun inverseInertiaOf(body: RigidBody): Float = inverseInertia(slotOf(body))
 
-    internal fun inverseInertia(b: Int): Float = if (asleep[b]) sleepingInvInertia[b] else invInertia[b]
+    internal fun inverseInertia(b: Int): Float = if (asleep[b]) ownInvInertia[b] else invInertia[b]
 
     /**
      * Gives [body] a velocity of ([vx], [vy]) units per second, and wakes it. A static body stays still.
@@ -899,7 +1004,9 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
 
     internal fun moveTo(b: Int, x: Float, y: Float, angle: Float = this.angle[b]) {
         // what rested on a moved static or kinematic body has nothing under it now
-        if (kind[b] == DYNAMIC) wake(b) else wakeAll()
+        if (isActive(b)) {
+            if (kind[b] == DYNAMIC) wake(b) else wakeAll()
+        }
         this.x[b] = x
         this.y[b] = y
         this.angle[b] = angle
@@ -960,8 +1067,10 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     internal fun beginStep(dt: Float) {
         for (b in 0 until end) {
-            if (!hasTarget[b] || !alive[b]) continue
+            if (!hasTarget[b]) continue
             hasTarget[b] = false
+            // a disabled body is not moved, and goes nowhere it was told while disabled
+            if (state[b] != ACTIVE) continue
             vx[b] = (targetX[b] - x[b]) / dt
             vy[b] = (targetY[b] - y[b]) / dt
             omega[b] = (targetAngle[b] - angle[b]) / dt
@@ -979,7 +1088,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         substepGravityX = gx
         substepGravityY = gy
         for (b in 0 until end) {
-            if (!alive[b] || asleep[b]) continue
+            if (state[b] != ACTIVE || asleep[b]) continue
             val k = kind[b]
             if (k == STATIC) continue
             prevX[b] = x[b]
@@ -1100,7 +1209,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         turned = turned.copyOf(size)
         invInertia = invInertia.copyOf(size)
         kind = kind.copyOf(size)
-        alive = alive.copyOf(size)
+        state = state.copyOf(size)
         asleep = asleep.copyOf(size)
         bullet = bullet.copyOf(size)
         category = category.copyOf(size)
@@ -1110,8 +1219,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         thickness = thickness.copyOf(size)
         stillFor = stillFor.copyOf(size)
         island = island.copyOf(size)
-        sleepingInvMass = sleepingInvMass.copyOf(size)
-        sleepingInvInertia = sleepingInvInertia.copyOf(size)
+        ownInvMass = ownInvMass.copyOf(size)
+        ownInvInertia = ownInvInertia.copyOf(size)
         targetX = targetX.copyOf(size)
         targetY = targetY.copyOf(size)
         targetAngle = targetAngle.copyOf(size)
@@ -1146,6 +1255,11 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         internal const val STATIC = 0
         internal const val DYNAMIC = 1
         internal const val KINEMATIC = 2
+
+        // What a slot holds: see [state].
+        internal const val FREE: Byte = 0
+        internal const val ACTIVE: Byte = 1
+        internal const val DISABLED: Byte = 2
     }
 }
 
@@ -1173,4 +1287,10 @@ internal interface RigidBodyHolder {
 
     /** Lets go of every rigid body, because the store is being cleared. */
     fun letGoAll()
+
+    /** Lets go of body [b], which is being disabled but keeps its handle. */
+    fun disabled(b: Int) {}
+
+    /** Wakes what must wake now that body [b] is enabled again. */
+    fun enabled(b: Int) {}
 }

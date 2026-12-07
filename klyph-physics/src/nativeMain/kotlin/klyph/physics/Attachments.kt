@@ -179,7 +179,7 @@ public class Attachments internal constructor(private val particles: Particles, 
     private fun solve(a: Int, hh: Float) {
         val p = particle[a]
         val b = body[a]
-        if (!particles.isAlive(p) || !bodies.isAlive(b)) return
+        if (!particles.isAlive(p) || !bodies.isActive(b)) return
         val rx = bodies.cos[b] * localX[a] - bodies.sin[b] * localY[a]
         val ry = bodies.sin[b] * localX[a] + bodies.cos[b] * localY[a]
         val dx = particles.x[p] - bodies.x[b] - rx

@@ -9,7 +9,7 @@ package klyph.physics
  * each other, or come within [TOUCH_SLOP], and ends in the first step they don't, so each comes once,
  * however many substeps and points it has. Which of the two is [Touch.a] is not specified: use
  * [otherThan] to get the other side of a touch. Two bodies asleep against each other stay touching, and a
- * body that's removed ends its touches in the next step.
+ * body that's removed or disabled ends its touches in the next step.
  *
  * **Sensors.** [sensorsEntered] and [sensorsExited] list what came into and went out of a sensor (see
  * [RigidBodies.setResponse]): rigid bodies, soft bodies and loose particles. The sensor is always [Touch.a].
@@ -359,7 +359,7 @@ public class Events internal constructor(
             if (kind == TouchKind.SOLIDS.ordinal) continue
             if (kind != TouchKind.RIGID_BODY.ordinal) return false
             val b = if (side == 0) TouchPairs.a(key) else TouchPairs.b(key)
-            if (!bodies.isAlive(b)) return false
+            if (!bodies.isAliveAt(b) || !bodies.isActive(b)) return false
             if (bodies.asleep[b]) asleep = true else if (bodies.kind[b] != RigidBodies.STATIC) return false
         }
         return asleep

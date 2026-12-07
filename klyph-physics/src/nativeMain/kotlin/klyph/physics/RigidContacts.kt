@@ -171,7 +171,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         bp.clear()
         val bs = bodies
         for (body in 0 until bs.end) {
-            if (!bs.isAlive(body) || bs.shapes[body]!!.isEmpty()) continue
+            if (!bs.isActive(body) || bs.shapes[body]!!.isEmpty()) continue
             val x = bs.x[body]
             val y = bs.y[body]
             val r = bs.reach[body] + MARGIN
@@ -203,7 +203,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      */
     private fun wakeIfHit(p: Int, q: Int) {
         val bs = bodies
-        if (!bs.isAlive(p) || !bs.isAlive(q)) return
+        if (!bs.isActive(p) || !bs.isActive(q)) return
         val sleeper = when {
             bs.asleep[p] && bs.isMoving(q) -> p
             bs.asleep[q] && bs.isMoving(p) -> q
@@ -483,7 +483,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     @Suppress("NOTHING_TO_INLINE")
     private inline fun bodyAgainstBody(p: Int, q: Int) {
         val bs = bodies
-        if (!bs.alive[p] || !bs.alive[q]) return
+        if (!bs.isActive(p) || !bs.isActive(q)) return
         if (bs.filtered(p, q)) return
         if (bs.sensor[p] || bs.sensor[q]) {
             sense(p, q)

@@ -71,6 +71,13 @@ public class Joints internal constructor(private val particles: Particles, priva
                 }
 
                 override fun letGoAll() = clear()
+
+                override fun enabled(b: Int) {
+                    for (j in 0 until slots.end) if (slots.isAlive(j)) {
+                        if (bodyA[j] == b && endB[j] >= 0) bodies.wake(endB[j])
+                        if (endB[j] == b) bodies.wake(bodyA[j])
+                    }
+                }
             },
         )
     }
@@ -329,9 +336,10 @@ public class Joints internal constructor(private val particles: Particles, priva
 
     /**
      * Whether joint [j] keeps its bodies from sleeping: a motor drives them, and a particle at its end
-     * isn't in any island, so it could be pulled away from a sleeping body unseen.
+     * isn't in any island, so it could be pulled away from a sleeping body unseen. A joint of a disabled
+     * body holds nothing, and keeps nothing awake.
      */
-    internal fun keepsAwake(j: Int): Boolean = motorMax[j] > 0f || endB[j] < WORLD
+    internal fun keepsAwake(j: Int): Boolean = (motorMax[j] > 0f || endB[j] < WORLD) && endsAlive(j)
 
     /**
      * Returns what kind of joint [joint] is.
@@ -849,11 +857,12 @@ public class Joints internal constructor(private val particles: Particles, priva
         return (bx - ax) * ux + (by - ay) * uy
     }
 
+    /** Whether both of joint [j]'s ends are in the world: a disabled body's joints hold nothing. */
     private fun endsAlive(j: Int): Boolean {
-        if (!bodies.isAlive(bodyA[j])) return false
+        if (!bodies.isActive(bodyA[j])) return false
         val b = endB[j]
         return when {
-            b >= 0 -> bodies.isAlive(b)
+            b >= 0 -> bodies.isActive(b)
             b == WORLD -> true
             else -> particles.isAlive(particleOf(b))
         }

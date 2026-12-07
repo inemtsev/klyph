@@ -72,6 +72,36 @@ class RigidBodySamples {
     }
 
     @Sample
+    fun disable() {
+        val world = PhysicsWorld()
+        val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
+        // Out of the world: it hangs where it is, and its handle still works.
+        world.rigidBodies.disable(crate)
+        repeat(30) { world.step(1.seconds / 60) }
+        assertPrints(world.rigidBodies.yOf(crate), "0.0")
+        assertPrints(world.rigidBodies.isEnabled(crate), "false")
+        // Back in, it falls from there.
+        world.rigidBodies.enable(crate)
+        repeat(30) { world.step(1.seconds / 60) }
+        assertTrue(world.rigidBodies.yOf(crate) > 0f)
+    }
+
+    @Sample
+    fun setKind() {
+        val world = PhysicsWorld()
+        val crate = world.rigidBody(Shape.box(20f, 20f), x = 0f, y = 0f)
+        val inverseMass = world.rigidBodies.inverseMassOf(crate)
+        // Held still in mid-air, as a kinematic body nothing pushes.
+        world.rigidBodies.setKind(crate, BodyKind.KINEMATIC)
+        repeat(30) { world.step(1.seconds / 60) }
+        assertPrints(world.rigidBodies.yOf(crate), "0.0")
+        // Let go, it has its mass back and falls from rest.
+        world.rigidBodies.setKind(crate, BodyKind.DYNAMIC)
+        assertTrue(world.rigidBodies.inverseMassOf(crate) == inverseMass)
+        assertPrints(world.rigidBodies.velocityYOf(crate), "0.0")
+    }
+
+    @Sample
     fun shapes() {
         val ball = Shape.circle(radius = 8f)
         val crate = Shape.box(width = 20f, height = 20f)
