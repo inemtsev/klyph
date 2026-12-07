@@ -239,7 +239,13 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                 measure(c)
                 if (mGap > Events.TOUCH_SLOP) continue
             }
-            if (b[c] < 0) events.touch(TouchKind.RIGID_BODY, a[c], TouchKind.SOLIDS, -1) else events.touch(TouchKind.RIGID_BODY, a[c], TouchKind.RIGID_BODY, b[c])
+            // speedIn is negative when the two close
+            val speed = if (speedIn[c] < 0f) -speedIn[c] else 0f
+            if (b[c] < 0) {
+                events.touch(TouchKind.RIGID_BODY, a[c], TouchKind.SOLIDS, -1, speed)
+            } else {
+                events.touch(TouchKind.RIGID_BODY, a[c], TouchKind.RIGID_BODY, b[c], speed)
+            }
         }
     }
 

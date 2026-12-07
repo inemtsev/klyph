@@ -130,8 +130,8 @@ object Tuning {
     /** At the start of a level the camera shows the castle this long, then eases back to the sling. */
     const val INTRO_SECONDS = 1.6f
 
-    /** A hit this fast between two blocks shakes the camera and is heard. */
-    const val THUD_SPEED = 150f
+    /** A hit between two blocks closing this fast, in units per second, shakes the camera and is heard. */
+    const val THUD_SPEED = 200f
     const val THUD_GAP_SECONDS = 0.07f
     const val SHAKE_SECONDS = 0.3f
     const val SHAKE = 3f

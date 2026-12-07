@@ -7,7 +7,8 @@ package klyph.physics
  * touching: rigid bodies, soft bodies and the solids, in any pair. Loose particles get none, as sand
  * would flood them: they have the readouts below. A touch begins in the step two things first push on
  * each other, or come within [TOUCH_SLOP], and ends in the first step they don't, so each comes once,
- * however many substeps and points it has. Two bodies asleep against each other stay touching, and a
+ * however many substeps and points it has. Which of the two is [Touch.a] is not specified: use
+ * [otherThan] to get the other side of a touch. Two bodies asleep against each other stay touching, and a
  * body that's removed ends its touches in the next step.
  *
  * **Sensors.** [sensorsEntered] and [sensorsExited] list what came into and went out of a sensor (see
@@ -76,6 +77,9 @@ public class Events internal constructor(
     /** Starts a pass of a substep: touches are written down in the [last] one only. */
     internal fun beginPass(last: Boolean) {
         recording = last
+        // a touch seen again in a later pass or substep is not one of the points it began with
+        lastTouch = -1L
+        isLastNew = false
     }
 
     /**
@@ -89,6 +93,13 @@ public class Events internal constructor(
      * where [records], 0 elsewhere.
      */
     internal fun touchReach(owner: Int): Float = if (records(owner)) TOUCH_SLOP else 0f
+
+    // the number of the step in progress, or of the last one: what a body's stamp is compared with
+    private var step = 0
+
+    // the number of the last step each rigid body's slot touched anything in, -1 for never; grown as
+    // bodies touch, so a slot past its end has never touched
+    private var touchedAt = IntArray(0)
 
     // what touches, and what's in each sensor, this step and the step before
     private var touching = TouchPairs()
@@ -114,9 +125,16 @@ public class Events internal constructor(
         )
         bodies.register(
             object : RigidBodyHolder {
-                override fun letGo(b: Int) = letGo(TouchKind.RIGID_BODY, b)
+                override fun letGo(b: Int) {
+                    letGo(TouchKind.RIGID_BODY, b)
+                    // a body that takes the slot next has touched nothing yet
+                    if (b < touchedAt.size) touchedAt[b] = -1
+                }
 
-                override fun letGoAll() = letGoAll(TouchKind.RIGID_BODY)
+                override fun letGoAll() {
+                    letGoAll(TouchKind.RIGID_BODY)
+                    touchedAt.fill(-1)
+                }
             },
         )
     }
@@ -160,8 +178,8 @@ public class Events internal constructor(
     }
 
     /** Adds touch [key] to [touches], with the handles of what is in its slots now. */
-    private fun publish(touches: Touches, key: Long) {
-        touches.add(sideA(key), sideB(key))
+    private fun publish(touches: Touches, key: Long, speed: Float = 0f) {
+        touches.add(sideA(key), sideB(key), speed)
     }
 
     /** Drops every touch and sensor overlap of [kind] when its whole store is cleared. */
@@ -222,6 +240,23 @@ public class Events internal constructor(
     public fun isTouching(particle: Particle): Boolean = particles.contact[particles.slotOf(particle)] and TOUCHING != 0
 
     /**
+     * Returns `true` if [body] touched anything during the last step: it pushed against another body,
+     * a soft body or the solids, or came within the touch slop of one. Sensors do not count, and a
+     * body asleep against something still touches it.
+     *
+     * Unlike [contactsBegun], this is a state, so it answers "is the ball on the ground?" in any
+     * step, not only the one where it landed.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.EventSamples.isTouching
+     */
+    public fun isTouching(body: RigidBody): Boolean {
+        val b = bodies.slotOf(body)
+        return b < touchedAt.size && touchedAt[b] == step
+    }
+
+    /**
      * Returns the unit normal of [particle]'s last contact, across, pointing away from what it
      * touched: (0, -1) on a flat floor. It means something only while [isTouching].
      *
@@ -266,6 +301,7 @@ public class Events internal constructor(
     internal fun contactNormalY(p: Int): Float = particles.contactNy[p]
 
     internal fun beginStep() {
+        step++
         var t = touchedBefore
         touchedBefore = touching
         touching = t
@@ -295,9 +331,14 @@ public class Events internal constructor(
     internal fun endStep() {
         for (i in 0 until touchedBefore.count) {
             val key = touchedBefore.key(i)
-            if (!touching.contains(key) && isFrozen(key)) touching.add(key)
+            if (!touching.contains(key) && isFrozen(key)) {
+                touching.add(key)
+                stamp(key)
+            }
         }
-        for (i in 0 until touching.count) if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i))
+        for (i in 0 until touching.count) {
+            if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i), touching.speed(i))
+        }
         for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) publish(contactsEnded, touchedBefore.key(i))
         for (i in 0 until removedTouchCount) contactsEnded.add(TouchSide(removedTouches[2 * i]), TouchSide(removedTouches[2 * i + 1]))
         removedTouchCount = 0
@@ -324,17 +365,43 @@ public class Events internal constructor(
         return asleep
     }
 
-    /** Records that [kindA] [a] and [kindB] [b] pushed on each other this step. */
-    internal fun touch(kindA: TouchKind, a: Int, kindB: TouchKind, b: Int) {
+    /**
+     * Records that [kindA] [a] and [kindB] [b] pushed on each other this step, closing at [speed]
+     * (0 when it is not measured). A touch keeps the fastest of the points recorded with it the first
+     * time it is seen in a step.
+     */
+    internal fun touch(kindA: TouchKind, a: Int, kindB: TouchKind, b: Int, speed: Float = 0f) {
         // the level has no handle: its side is kept as 0, as [TouchSide.SOLIDS] is
         val key = TouchPairs.ordered(kindA.ordinal, if (kindA == TouchKind.SOLIDS) 0 else a, kindB.ordinal, if (kindB == TouchKind.SOLIDS) 0 else b)
         // a soft body's particles come one after another, each against the same thing: one will do
-        if (key == lastTouch) return
+        if (key == lastTouch) {
+            // the other points of a touch just begun: the fastest of them is how fast it began
+            if (isLastNew) touching.raise(touching.count - 1, speed)
+            return
+        }
         lastTouch = key
-        touching.add(key)
+        // a touch already there this step has its speed and has stamped its bodies
+        isLastNew = touching.add(key, speed)
+        if (isLastNew) stamp(key)
+    }
+
+    /** Marks the rigid bodies of touch [key] as touching in this step. */
+    private fun stamp(key: Long) {
+        if (TouchPairs.kindA(key) == RIGID_BODY) stampBody(TouchPairs.a(key))
+        if (TouchPairs.kindB(key) == RIGID_BODY) stampBody(TouchPairs.b(key))
+    }
+
+    private fun stampBody(b: Int) {
+        if (b >= touchedAt.size) {
+            val old = touchedAt.size
+            touchedAt = touchedAt.copyOf(maxOf(b + 1, 2 * old, 16))
+            touchedAt.fill(-1, old)
+        }
+        touchedAt[b] = step
     }
 
     private var lastTouch = -1L
+    private var isLastNew = false
 
     /** Records that [kind] [other] is in [sensor] this step. */
     internal fun sense(sensor: Int, kind: TouchKind, other: Int) {

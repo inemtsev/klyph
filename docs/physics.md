@@ -256,8 +256,11 @@ pairs that started and stopped touching, `sensorsEntered` and `sensorsExited` wh
 and left a sensor, and `brokenJointAt` the joints that broke. A body with
 `ContactResponse.SENSE` is a sensor: it pushes nothing and only notices. Each `Touch` names its
 two sides as `TouchSide` values, which compare with `TouchSide.of(handle)` and
-`TouchSide.SOLIDS`. Each list reuses its `Touch` objects every step, so keep a touch's sides, not
-the touch. `physics.entityOrNull(body)` returns the entity linked to a body, so a contact leads to
+`TouchSide.SOLIDS`; which side is `a` is not specified (a sensor is always `a`), so
+`touch.otherThan(side)` returns the side that is not yours. Each list reuses its `Touch` objects every step, so keep a touch's sides, not
+the touch. `events.isTouching(body)` says whether a rigid body touched anything in the last step,
+so a body that has rested on the floor for a while still answers `true`. A begun touch's `approachSpeed` is how fast the two were closing, in units per second,
+so a hit sound can be as loud as the hit. `physics.entityOrNull(body)` returns the entity linked to a body, so a contact leads to
 the piece it hit with no map of bodies kept by the game.
 
 <!-- snippet: events -->

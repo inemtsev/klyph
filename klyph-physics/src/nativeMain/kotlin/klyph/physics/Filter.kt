@@ -116,8 +116,9 @@ public value class TouchSide internal constructor(internal val packed: Long) {
 }
 
 /**
- * One touch between two things, [a] and [b]. For a sensor's touch, [a] is the sensor. Two touches
- * are equal when their sides are.
+ * One touch between two things, [a] and [b]. Which one is [a] is not specified, except that a
+ * sensor's touch has the sensor as [a]: to get the other side of a touch whose one side you hold,
+ * use [otherThan]. Two touches are equal when their sides are.
  *
  * The [Touches] list that holds it owns it and fills it in again at the next step, so a list allocates
  * nothing once it has grown: read a touch in the step's systems, and do not keep it or put it in a set
@@ -137,12 +138,26 @@ public class Touch internal constructor() {
     public var b: TouchSide = TouchSide.SOLIDS
         private set
 
+    /**
+     * The speed, in units per second, at which the two sides were closing along the contact normal
+     * when they began to touch: the fastest over the contact points, spin included, in the substep
+     * they first touched, measured before the solver pushed them apart. It suits the loudness of a
+     * hit or the size of a shake. It is 0 for a touch in [Events.contactsEnded] or a sensor's list.
+     * A rigid body's touch with a soft body is a rough estimate, and a soft body's touch with the
+     * solids or with another soft body is 0.
+     *
+     * @sample samples.physics.EventSamples.approachSpeed
+     */
+    public var approachSpeed: Float = 0f
+        private set
+
     /** Returns `true` if [side] is either side of this touch. */
     public fun involves(side: TouchSide): Boolean = a == side || b == side
 
-    internal fun set(a: TouchSide, b: TouchSide) {
+    internal fun set(a: TouchSide, b: TouchSide, approachSpeed: Float = 0f) {
         this.a = a
         this.b = b
+        this.approachSpeed = approachSpeed
     }
 
     override fun equals(other: Any?): Boolean = other is Touch && a == other.a && b == other.b
@@ -150,6 +165,21 @@ public class Touch internal constructor() {
     override fun hashCode(): Int = 31 * a.hashCode() + b.hashCode()
 
     override fun toString(): String = "Touch($a, $b)"
+}
+
+/**
+ * Returns the side of the touch that is not [side]: [Touch.b] when [side] is [Touch.a] and [Touch.a]
+ * when it is [Touch.b], so a handler that found its ball in the touch gets the thing it hit without
+ * checking which slot is which. A touch of a side with itself returns [side].
+ *
+ * @throws IllegalArgumentException if [side] is neither side of the touch.
+ *
+ * @sample samples.physics.EventSamples.otherThan
+ */
+public fun Touch.otherThan(side: TouchSide): TouchSide = when (side) {
+    a -> b
+    b -> a
+    else -> throw IllegalArgumentException("Side $side is in neither slot of $this.")
 }
 
 /**
@@ -200,42 +230,61 @@ public class Touches internal constructor() {
         size = 0
     }
 
-    internal fun add(a: TouchSide, b: TouchSide) {
+    internal fun add(a: TouchSide, b: TouchSide, approachSpeed: Float = 0f) {
         if (size == touches.size) {
             val old = touches
             touches = Array(size * 2) { if (it < old.size) old[it] else Touch() }
         }
-        touches[size++].set(a, b)
+        touches[size++].set(a, b, approachSpeed)
     }
 }
 
 /**
  * A set of touches, each packed into a `Long`: an open-addressed hash table plus the order they came
  * in, so adding is cheap however often the same touch is seen in a step, and clearing costs only
- * what was added.
+ * what was added. Each touch also keeps the approach speed it was added with, in the order they came.
  */
 internal class TouchPairs {
     private var table = LongArray(64) { EMPTY }
+
     private var keys = LongArray(32)
+    private var speeds = FloatArray(32)
 
     var count = 0
         private set
 
     fun key(i: Int): Long = keys[i]
 
-    fun add(key: Long) {
+    /** Returns the approach speed of touch [i]. */
+    fun speed(i: Int): Float = speeds[i]
+
+    /** Raises the approach speed of touch [i] to [speed], if that is more. */
+    fun raise(i: Int, speed: Float) {
+        if (speed > speeds[i]) speeds[i] = speed
+    }
+
+    /**
+     * Adds [key] with approach [speed] and returns `true`, or returns `false` when it is already
+     * there, keeping the speed it came with: a touch's speed is how fast it began.
+     */
+    fun add(key: Long, speed: Float = 0f): Boolean {
         if (2 * (count + 1) > table.size) grow()
         val mask = table.size - 1
         var slot = hash(key) and mask
         while (true) {
             val k = table[slot]
-            if (k == key) return
+            if (k == key) return false
             if (k == EMPTY) break
             slot = (slot + 1) and mask
         }
+        if (count == keys.size) {
+            keys = keys.copyOf(count * 2)
+            speeds = speeds.copyOf(count * 2)
+        }
         table[slot] = key
-        if (count == keys.size) keys = keys.copyOf(count * 2)
-        keys[count++] = key
+        keys[count] = key
+        speeds[count++] = speed
+        return true
     }
 
     fun contains(key: Long): Boolean {
@@ -291,10 +340,11 @@ internal class TouchPairs {
             if (involves(k, kind, index)) {
                 removed?.add(k)
             } else {
-                keys[kept++] = k
                 var slot = hash(k) and mask
                 while (table[slot] != EMPTY) slot = (slot + 1) and mask
                 table[slot] = k
+                speeds[kept] = speeds[i]
+                keys[kept++] = k
             }
         }
         count = kept
@@ -307,11 +357,12 @@ internal class TouchPairs {
         sideKind == kind && (index < 0 || sideIndex == index)
 
     private fun grow() {
-        val old = keys
+        val oldKeys = keys
+        val oldSpeeds = speeds
         val n = count
         table = LongArray(table.size * 2) { EMPTY }
         count = 0
-        for (i in 0 until n) add(old[i])
+        for (i in 0 until n) add(oldKeys[i], oldSpeeds[i])
     }
 
     companion object {
