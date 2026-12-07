@@ -357,7 +357,7 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
         // turns it anticlockwise: up for the left bat, down for the right ones.
         val flipper = Flipper(body, hinge, upSpeed = direction * Tuning.FLIPPER_UP_SPEED)
         flipper.drive(world.joints, up = false)
-        spawnFlipperSprite(body, length, isLeft, x, y, restAngle)
+        spawnFlipperSprite(body, length, isLeft)
         return flipper
     }
 
@@ -388,25 +388,24 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
      * Spawns the sprite that follows a flipper's [body]. The picture's pivot bolt is at 14.5 % of
      * its width, so that is its origin; a right flipper mirrors it about that point.
      */
-    private fun spawnFlipperSprite(body: RigidBody, length: Float, isLeft: Boolean, x: Float, y: Float, angle: Float) {
+    private fun spawnFlipperSprite(body: RigidBody, length: Float, isLeft: Boolean) {
         // In the picture the pivot's centre and the tip's are 207 texels apart.
         val scale = length / 207f
         val picture = art.flipper
         val sprite = Sprite(picture, width = picture.width * scale, height = picture.height * scale, layer = Tuning.LAYER_FLIPPERS)
         sprite.originX = 37f / art.flipper.width
         sprite.isFlippedX = !isLeft
-        spawnFollower(body, sprite, x, y, angle)
+        spawnFollower(body, sprite)
     }
 
     /**
-     * Spawns an entity that shows [sprite] and follows [body]. After every physics step its
-     * `Transform` is moved and turned to the body's origin, and `Interpolated` draws it between
-     * the last two steps, so it moves smoothly at any frame rate. Until the first step it stays
-     * where it starts, so it starts where the body was made: at ([x], [y]), turned by [angle].
+     * Spawns an entity that shows [sprite] and follows [body]. The physics puts its `Transform`
+     * on the body's origin as soon as it is spawned and moves and turns it after every step, and
+     * `Interpolated` draws it between the last two steps, so it moves smoothly at any frame rate.
      */
-    private fun spawnFollower(body: RigidBody, sprite: Sprite, x: Float, y: Float, angle: Float = 0f) {
+    private fun spawnFollower(body: RigidBody, sprite: Sprite) {
         commands.spawn {
-            add(Transform, Transform(x, y, rotation = angle))
+            add(Transform, Transform())
             add(Sprite, sprite)
             add(PhysicsBody, PhysicsBody.of(body))
             add(Interpolated, Interpolated)
@@ -427,7 +426,7 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
         val sprite = Sprite(art.plunger, width = height * art.plunger.aspectRatio, height = height, layer = Tuning.LAYER_PLUNGER)
         // The rubber tip at the top of the picture sits on the block.
         sprite.originY = 0.04f
-        spawnFollower(body, sprite, Playfield.PLUNGER_X, Playfield.PLUNGER_REST_Y)
+        spawnFollower(body, sprite)
         return Plunger(body)
     }
 
@@ -452,7 +451,7 @@ private class TableBuilder(val world: PhysicsWorld, val commands: Commands, val 
         world.joints.setLimits(hinge, lower = -Playfield.GATE_OPEN, upper = 0f)
         val sprite = Sprite(art.whitePixel, width = Playfield.GATE_LENGTH, height = 3f, color = Tuning.AMBER, layer = Tuning.LAYER_WALLS)
         sprite.originX = 1f
-        spawnFollower(body, sprite, Playfield.GATE_HINGE_X, Playfield.GATE_HINGE_Y, Playfield.GATE_REST_ANGLE)
+        spawnFollower(body, sprite)
     }
 
     /** Adds a pop bumper at ([x], [y]): a static circle, its cap and a halo that lights when hit. */

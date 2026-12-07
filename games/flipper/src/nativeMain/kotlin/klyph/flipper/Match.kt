@@ -253,9 +253,9 @@ class Match(val game: Game, val table: Table) {
     }
 
     /**
-     * Throws [ball] straight away from [bumper]'s centre. The physics has no impulse to add, but
-     * `setVelocity` replaces the velocity the bounce just gave it, which is what a bumper's coil
-     * does: whatever the ball came in with, it leaves fast.
+     * Throws [ball] straight away from [bumper]'s centre. It sets the velocity rather than adding
+     * an impulse to the one the bounce just gave it, because a bumper's coil kicks the same
+     * whatever the ball came in with: it always leaves fast.
      */
     private fun kickFromBumper(app: App, ball: Ball, bumper: Bumper) {
         val bodies = table.world.rigidBodies
@@ -563,7 +563,7 @@ class Match(val game: Game, val table: Table) {
         val body = world.rigidBody(Shape.circle(radius), Playfield.PLUNGER_X, Playfield.SERVE_Y, material = Table.BALL)
         world.rigidBodies.setMotion(body, Motion.BULLET)
         val entity = app.commands.spawn {
-            add(Transform, Transform(Playfield.PLUNGER_X, Playfield.SERVE_Y))
+            add(Transform, Transform())
             add(Sprite, Sprite(game.art.ball, width = 2f * radius + 1f, height = 2f * radius + 1f, layer = Tuning.LAYER_BALL))
             add(PhysicsBody, PhysicsBody.of(body))
             add(Interpolated, Interpolated)
