@@ -86,8 +86,8 @@ object Tuning {
     // The thrown stone.
     const val SHOT_RADIUS = 5.5f
 
-    /** The share of its speed a stone rolling on the ground loses each second, as a rate: 3 keeps a twentieth after a second. */
-    const val ROLL_DRAG = 3f
+    /** The stone's [klyph.physics.Material.rollingResistance], so a stone that lands rolls a little way and stops. */
+    const val SHOT_ROLLING_RESISTANCE = 0.4f
     const val SHOT_SIZE = 12f
 
     /** A thrown stone slower than this for [SHOT_STILL_SECONDS] has stopped; after [SHOT_MAX_SECONDS] it is spent anyway. */

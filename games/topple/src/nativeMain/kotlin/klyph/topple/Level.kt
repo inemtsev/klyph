@@ -151,8 +151,8 @@ object Levels {
         piece(PieceKind.STONE_BLOCK, 1022f, topOf(roof))
         banners += GoblinSpot(1090f, GROUND)
         plan += Throw(angle = 0.42f, power = 0.84f)
-        plan += Throw(angle = 0.38f, power = 0.92f)
-        plan += Throw(angle = 0.47f, power = 0.98f)
+        plan += Throw(angle = 0.41f, power = 0.95f)
+        plan += Throw(angle = 0.44f, power = 0.94f)
         plan += Throw(angle = 0.30f, power = 0.92f)
     }
 
@@ -220,8 +220,8 @@ object Levels {
         banners += GoblinSpot(1160f, floorTop)
         plan += Throw(angle = 1.20f, power = 0.90f)
         plan += Throw(angle = 0.50f, power = 1.00f)
-        plan += Throw(angle = 0.56f, power = 1.00f)
-        plan += Throw(angle = 0.62f, power = 1.00f)
+        plan += Throw(angle = 0.90f, power = 1.00f)
+        plan += Throw(angle = 0.70f, power = 1.00f)
     }
 
     val all: List<Level> = listOf(gatehouse, boltedBridge, highWall)

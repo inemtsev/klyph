@@ -27,8 +27,9 @@ import kotlin.math.sin
 /** How blocks and goblins grip each other: a little more than the default, so towers stand steady. */
 private val BLOCK_MATERIAL = Material(friction = 0.6f, staticFriction = 0.8f)
 
-/** The thrown stone bounces a little off what it hits. */
-private val SHOT_MATERIAL = Material(friction = 0.5f, staticFriction = 0.6f, restitution = 0.2f)
+/** The thrown stone bounces a little off what it hits, and is hard to roll, so it stops soon after it lands. */
+private val SHOT_MATERIAL =
+    Material(friction = 0.5f, staticFriction = 0.6f, restitution = 0.2f, rollingResistance = Tuning.SHOT_ROLLING_RESISTANCE)
 
 /**
  * Starts a try at [level]: puts the level's ground and walls in the play scene's physics world,

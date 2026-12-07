@@ -74,9 +74,6 @@ class Shot(val body: RigidBody) {
     /** Seconds it has been slower than [Tuning.SHOT_STILL_SPEED] in a row. */
     var stillSeconds = 0f
 
-    /** Whether it touches the ground or a wall, kept up to date from the physics' contacts. */
-    var isOnSolids = false
-
     override fun toString(): String = "Shot($body, flight=$flightSeconds)"
 
     companion object : ComponentType<Shot>("Shot")
