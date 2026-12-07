@@ -101,6 +101,40 @@ class RigidBodySamples {
     }
 
     @Sample
+    fun addVelocity() {
+        val world = PhysicsWorld()
+        val puck = world.rigidBody(Shape.circle(5f), x = 0f, y = 0f)
+        world.rigidBodies.setVelocity(puck, vx = 100f, vy = 0f)
+        world.rigidBodies.addVelocity(puck, vx = 50f, vy = -20f)
+        assertPrints(world.rigidBodies.velocityXOf(puck), "150.0")
+        assertPrints(world.rigidBodies.velocityYOf(puck), "-20.0")
+    }
+
+    @Sample
+    fun applyImpulse() {
+        val world = PhysicsWorld()
+        val ball = world.rigidBody(Shape.circle(10f), x = 0f, y = 0f)
+        val mass = 1f / world.rigidBodies.inverseMassOf(ball)
+        // Through the centre of mass: it moves, it does not spin.
+        world.rigidBodies.applyImpulse(ball, ix = 300f * mass, iy = 0f)
+        assertTrue(world.rigidBodies.velocityXOf(ball) in 299.9f..300.1f)
+        assertPrints(world.rigidBodies.angularVelocityOf(ball), "0.0")
+        // At the top edge, above the centre, a push right also spins it, clockwise on screen.
+        val crate = world.rigidBody(Shape.box(20f, 20f), x = 100f, y = 0f)
+        world.rigidBodies.applyImpulse(crate, ix = 100f, iy = 0f, x = 100f, y = -10f)
+        assertTrue(world.rigidBodies.angularVelocityOf(crate) > 0f)
+    }
+
+    @Sample
+    fun applyAngularImpulse() {
+        val world = PhysicsWorld()
+        val wheel = world.rigidBody(Shape.circle(10f), x = 0f, y = 0f)
+        world.rigidBodies.applyAngularImpulse(wheel, impulse = 200f)
+        assertTrue(world.rigidBodies.angularVelocityOf(wheel) > 0f)
+        assertPrints(world.rigidBodies.velocityXOf(wheel), "0.0")
+    }
+
+    @Sample
     fun moveKinematic() {
         val world = PhysicsWorld()
         val lift = world.rigidBody(Shape.box(60f, 10f), x = 0f, y = 200f, kind = BodyKind.KINEMATIC)
