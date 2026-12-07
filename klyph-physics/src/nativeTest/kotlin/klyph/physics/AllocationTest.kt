@@ -230,6 +230,7 @@ class AllocationTest {
                         val body = touch.a.toRigidBody()
                         if (bodies.isAlive(body)) read += bodies.xOf(body) + bodies.velocityYOf(body) + bodies.angleOf(body)
                         if (touches.has(touch.a, touch.b) && touch.involves(TouchSide.SOLIDS)) seen++
+                        read += touch.approachSpeed
                     }
                 }
                 read += world.particles.yOf(drop) + world.velocityYOf(drop)

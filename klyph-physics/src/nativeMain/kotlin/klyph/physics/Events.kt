@@ -77,6 +77,9 @@ public class Events internal constructor(
     /** Starts a pass of a substep: touches are written down in the [last] one only. */
     internal fun beginPass(last: Boolean) {
         recording = last
+        // a touch seen again in a later pass or substep is not one of the points it began with
+        lastTouch = -1L
+        isLastNew = false
     }
 
     /**
@@ -175,8 +178,8 @@ public class Events internal constructor(
     }
 
     /** Adds touch [key] to [touches], with the handles of what is in its slots now. */
-    private fun publish(touches: Touches, key: Long) {
-        touches.add(sideA(key), sideB(key))
+    private fun publish(touches: Touches, key: Long, speed: Float = 0f) {
+        touches.add(sideA(key), sideB(key), speed)
     }
 
     /** Drops every touch and sensor overlap of [kind] when its whole store is cleared. */
@@ -333,7 +336,9 @@ public class Events internal constructor(
                 stamp(key)
             }
         }
-        for (i in 0 until touching.count) if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i))
+        for (i in 0 until touching.count) {
+            if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i), touching.speed(i))
+        }
         for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) publish(contactsEnded, touchedBefore.key(i))
         for (i in 0 until removedTouchCount) contactsEnded.add(TouchSide(removedTouches[2 * i]), TouchSide(removedTouches[2 * i + 1]))
         removedTouchCount = 0
@@ -360,15 +365,24 @@ public class Events internal constructor(
         return asleep
     }
 
-    /** Records that [kindA] [a] and [kindB] [b] pushed on each other this step. */
-    internal fun touch(kindA: TouchKind, a: Int, kindB: TouchKind, b: Int) {
+    /**
+     * Records that [kindA] [a] and [kindB] [b] pushed on each other this step, closing at [speed]
+     * (0 when it is not measured). A touch keeps the fastest of the points recorded with it the first
+     * time it is seen in a step.
+     */
+    internal fun touch(kindA: TouchKind, a: Int, kindB: TouchKind, b: Int, speed: Float = 0f) {
         // the level has no handle: its side is kept as 0, as [TouchSide.SOLIDS] is
         val key = TouchPairs.ordered(kindA.ordinal, if (kindA == TouchKind.SOLIDS) 0 else a, kindB.ordinal, if (kindB == TouchKind.SOLIDS) 0 else b)
         // a soft body's particles come one after another, each against the same thing: one will do
-        if (key == lastTouch) return
+        if (key == lastTouch) {
+            // the other points of a touch just begun: the fastest of them is how fast it began
+            if (isLastNew) touching.raise(touching.count - 1, speed)
+            return
+        }
         lastTouch = key
-        touching.add(key)
-        stamp(key)
+        // a touch already there this step has its speed and has stamped its bodies
+        isLastNew = touching.add(key, speed)
+        if (isLastNew) stamp(key)
     }
 
     /** Marks the rigid bodies of touch [key] as touching in this step. */
@@ -387,6 +401,7 @@ public class Events internal constructor(
     }
 
     private var lastTouch = -1L
+    private var isLastNew = false
 
     /** Records that [kind] [other] is in [sensor] this step. */
     internal fun sense(sensor: Int, kind: TouchKind, other: Int) {

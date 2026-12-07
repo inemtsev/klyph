@@ -21,6 +21,7 @@ All notable changes to klyph are recorded here. The format follows
 - `RigidBodies.originXOf` and `originYOf`: where a body's shapes' origin is, the point a linked entity follows, as `xOf` and `yOf` give the centre of mass.
 - `Touch.otherThan`: the other side of a touch, whichever slot your thing is in.
 - `Events.isTouching(body)`: whether a rigid body touched anything in the last step, asleep or not, for "can it jump?" and "is it airborne?".
+- `Touch.approachSpeed`: how fast two things were closing when they began to touch, for hit sounds and screen shake.
 
 ### Changed
 

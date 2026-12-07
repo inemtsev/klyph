@@ -201,8 +201,17 @@ internal class Coupling(private val world: PhysicsWorld) {
             if ((ps.x[p] - cx) * (ps.x[p] - cx) + (ps.y[p] - cy) * (ps.y[p] - cy) > near * near) continue
             if (!narrow.collidePoint(ps.x[p], ps.y[p], radius, shape, bx, by, bodies.cos[body], bodies.sin[body], m)) continue
             val depth = -m.separation(0)
-            if (depth > -Events.TOUCH_SLOP && world.events.records(ps.owner[p])) {
-                world.events.touch(TouchKind.RIGID_BODY, body, TouchKind.SOFT_BODY, ps.owner[p])
+            // a push is a touch in any pass, measured before it moves the particle; a near miss in the last only
+            val owner = ps.owner[p]
+            val touches = owner >= 0 && depth > 0f || depth > -Events.TOUCH_SLOP && world.events.records(owner)
+            if (touches) {
+                // how fast the particle closes on the body's point, along the normal that points into the body
+                val tx = m.pointBX(0) - bodies.x[body]
+                val ty = m.pointBY(0) - bodies.y[body]
+                val h = world.substepLength
+                val closing = (ps.movedX(p) / h - bodies.vx[body] + bodies.omega[body] * ty) * m.normalX +
+                    (ps.movedY(p) / h - bodies.vy[body] - bodies.omega[body] * tx) * m.normalY
+                world.events.touch(TouchKind.RIGID_BODY, body, TouchKind.SOFT_BODY, owner, max(0f, closing))
             }
             if (depth <= 0f) continue
             disturb(body, p)
@@ -292,13 +301,20 @@ internal class Coupling(private val world: PhysicsWorld) {
                 val wb = ps.invMass[b] * t
                 val w = bodies.inverseMassAt(body, rx, ry, nx, ny) + wa * (1f - t) + wb * t
                 if (w == 0f) continue
+                // how fast the corner sinks in: the normal points from the corner out to the edge, so
+                // a corner going deeper moves against it, relative to the edge
+                val h = world.substepLength
+                val edgeVx = ((1f - t) * ps.movedX(a) + t * ps.movedX(b)) / h
+                val edgeVy = ((1f - t) * ps.movedY(a) + t * ps.movedY(b)) / h
+                val closing = (edgeVx - bodies.vx[body] + bodies.omega[body] * ry) * nx +
+                    (edgeVy - bodies.vy[body] - bodies.omega[body] * rx) * ny
                 val push = (distance + SKIN) / w
                 bodies.shove(body, push * nx, push * ny, rx, ry)
                 ps.x[a] -= wa * push * nx
                 ps.y[a] -= wa * push * ny
                 ps.x[b] -= wb * push * nx
                 ps.y[b] -= wb * push * ny
-                world.events.touch(TouchKind.RIGID_BODY, body, TouchKind.SOFT_BODY, s)
+                world.events.touch(TouchKind.RIGID_BODY, body, TouchKind.SOFT_BODY, s, max(0f, closing))
             }
         }
     }
