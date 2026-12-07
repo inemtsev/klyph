@@ -116,8 +116,9 @@ public value class TouchSide internal constructor(internal val packed: Long) {
 }
 
 /**
- * One touch between two things, [a] and [b]. For a sensor's touch, [a] is the sensor. Two touches
- * are equal when their sides are.
+ * One touch between two things, [a] and [b]. Which one is [a] is not specified, except that a
+ * sensor's touch has the sensor as [a]: to get the other side of a touch whose one side you hold,
+ * use [otherThan]. Two touches are equal when their sides are.
  *
  * The [Touches] list that holds it owns it and fills it in again at the next step, so a list allocates
  * nothing once it has grown: read a touch in the step's systems, and do not keep it or put it in a set
@@ -150,6 +151,21 @@ public class Touch internal constructor() {
     override fun hashCode(): Int = 31 * a.hashCode() + b.hashCode()
 
     override fun toString(): String = "Touch($a, $b)"
+}
+
+/**
+ * Returns the side of the touch that is not [side]: [Touch.b] when [side] is [Touch.a] and [Touch.a]
+ * when it is [Touch.b], so a handler that found its ball in the touch gets the thing it hit without
+ * checking which slot is which. A touch of a side with itself returns [side].
+ *
+ * @throws IllegalArgumentException if [side] is neither side of the touch.
+ *
+ * @sample samples.physics.EventSamples.otherThan
+ */
+public fun Touch.otherThan(side: TouchSide): TouchSide = when (side) {
+    a -> b
+    b -> a
+    else -> throw IllegalArgumentException("Side $side is in neither slot of $this.")
 }
 
 /**

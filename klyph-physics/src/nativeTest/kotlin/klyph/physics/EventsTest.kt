@@ -3,6 +3,7 @@ package klyph.physics
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -117,5 +118,32 @@ class EventsTest {
         val world = PhysicsWorld(PhysicsConfig(iterations = 3))
         world.step(TestBodies.STEP)
         assertTrue(world.events.records(owner = 0))
+    }
+
+    @Test
+    fun otherThanReturnsTheSideThatIsNotAskedFor() {
+        val world = PhysicsWorld()
+        world.solids = TestBodies.grid().apply { for (c in 0 until columns) fill(c, 9) }
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
+        val stranger = world.rigidBody(Shape.box(10f, 10f), 400f, 0f)
+        repeat(120) {
+            world.step(TestBodies.STEP)
+            val begun = world.events.contactsBegun
+            for (i in 0 until begun.size) {
+                val touch = begun[i]
+                assertEquals(TouchSide.SOLIDS, touch.otherThan(TouchSide.of(box)))
+                assertEquals(TouchSide.of(box), touch.otherThan(TouchSide.SOLIDS))
+                assertFailsWith<IllegalArgumentException> { touch.otherThan(TouchSide.of(stranger)) }
+                return
+            }
+        }
+        error("The box never landed.")
+    }
+
+    @Test
+    fun otherThanOfATouchOfASideWithItselfReturnsIt() {
+        val touch = Touch()
+        touch.set(TouchSide.SOLIDS, TouchSide.SOLIDS)
+        assertEquals(TouchSide.SOLIDS, touch.otherThan(TouchSide.SOLIDS))
     }
 }

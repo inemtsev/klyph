@@ -7,7 +7,8 @@ package klyph.physics
  * touching: rigid bodies, soft bodies and the solids, in any pair. Loose particles get none, as sand
  * would flood them: they have the readouts below. A touch begins in the step two things first push on
  * each other, or come within [TOUCH_SLOP], and ends in the first step they don't, so each comes once,
- * however many substeps and points it has. Two bodies asleep against each other stay touching, and a
+ * however many substeps and points it has. Which of the two is [Touch.a] is not specified: use
+ * [otherThan] to get the other side of a touch. Two bodies asleep against each other stay touching, and a
  * body that's removed ends its touches in the next step.
  *
  * **Sensors.** [sensorsEntered] and [sensorsExited] list what came into and went out of a sensor (see
