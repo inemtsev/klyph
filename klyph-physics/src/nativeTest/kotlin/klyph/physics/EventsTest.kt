@@ -1,5 +1,6 @@
 package klyph.physics
 
+import klyph.math.Vec2
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
@@ -145,5 +146,77 @@ class EventsTest {
         val touch = Touch()
         touch.set(TouchSide.SOLIDS, TouchSide.SOLIDS)
         assertEquals(TouchSide.SOLIDS, touch.otherThan(TouchSide.SOLIDS))
+    }
+
+    private fun floor() = PhysicsWorld().apply {
+        solids = TestBodies.grid().apply { for (c in 0 until columns) fill(c, 9) }
+    }
+
+    @Test
+    fun aBodyOnTheFloorIsTouchingAndOneInTheAirIsNot() {
+        val world = floor()
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 100f)
+        world.step(TestBodies.STEP)
+        assertFalse(world.events.isTouching(box), "still falling")
+        repeat(60) { world.step(TestBodies.STEP) }
+        assertTrue(world.events.isTouching(box))
+    }
+
+    @Test
+    fun aBodyAsleepOnTheFloorStillTouchesIt() {
+        val world = floor()
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
+        repeat(300) { world.step(TestBodies.STEP) }
+        assertTrue(world.rigidBodies.isAsleep(box), "the box fell asleep")
+        repeat(3) {
+            world.step(TestBodies.STEP)
+            assertTrue(world.events.isTouching(box))
+        }
+    }
+
+    @Test
+    fun aBodyLiftedOffTheFloorStopsTouching() {
+        val world = floor()
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
+        repeat(60) { world.step(TestBodies.STEP) }
+        assertTrue(world.events.isTouching(box))
+        world.rigidBodies.setVelocity(box, 0f, -600f)
+        repeat(4) { world.step(TestBodies.STEP) }
+        assertFalse(world.events.isTouching(box))
+    }
+
+    @Test
+    fun aSensorTouchIsNotATouch() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2.ZERO))
+        val zone = world.rigidBody(Shape.box(40f, 40f), 100f, 100f, kind = BodyKind.STATIC)
+        world.rigidBodies.setResponse(zone, ContactResponse.SENSE)
+        val ball = world.rigidBody(Shape.circle(5f), 100f, 100f)
+        world.step(TestBodies.STEP)
+        assertTrue(world.events.sensorsEntered.size > 0)
+        assertFalse(world.events.isTouching(ball))
+        assertFalse(world.events.isTouching(zone))
+    }
+
+    @Test
+    fun aNewBodyInAReusedSlotDoesNotInheritATouch() {
+        val world = floor()
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
+        repeat(60) { world.step(TestBodies.STEP) }
+        assertTrue(world.events.isTouching(box))
+        world.rigidBodies.remove(box)
+        val next = world.rigidBody(Shape.box(10f, 10f), 200f, 0f)
+        assertEquals(box.index, next.index)
+        assertFalse(world.events.isTouching(next))
+        world.step(TestBodies.STEP)
+        assertFalse(world.events.isTouching(next))
+    }
+
+    @Test
+    fun isTouchingThrowsForARemovedBody() {
+        val world = floor()
+        val box = world.rigidBody(Shape.box(10f, 10f), 40f, 130f)
+        world.rigidBodies.remove(box)
+        assertFailsWith<IllegalArgumentException> { world.events.isTouching(box) }
+        assertFailsWith<IllegalArgumentException> { floor().events.isTouching(world.rigidBody(Shape.box(1f, 1f), 0f, 0f)) }
     }
 }

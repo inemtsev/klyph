@@ -44,6 +44,17 @@ class EventSamples {
     }
 
     @Sample
+    fun isTouching() {
+        val world = PhysicsWorld()
+        world.rigidBody(Shape.box(200f, 10f), x = 0f, y = 30f, kind = BodyKind.STATIC)
+        val ball = world.rigidBody(Shape.circle(5f), x = 0f, y = 0f)
+        world.step(1.seconds / 60)
+        assertPrints(world.events.isTouching(ball), "false")
+        repeat(60) { world.step(1.seconds / 60) }
+        assertPrints(world.events.isTouching(ball), "true")
+    }
+
+    @Sample
     fun isOnFloor() {
         val pad = SolidTags.of(2)
         val world = PhysicsWorld()

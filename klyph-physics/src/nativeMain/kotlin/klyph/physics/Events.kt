@@ -91,6 +91,13 @@ public class Events internal constructor(
      */
     internal fun touchReach(owner: Int): Float = if (records(owner)) TOUCH_SLOP else 0f
 
+    // the number of the step in progress, or of the last one: what a body's stamp is compared with
+    private var step = 0
+
+    // the number of the last step each rigid body's slot touched anything in, -1 for never; grown as
+    // bodies touch, so a slot past its end has never touched
+    private var touchedAt = IntArray(0)
+
     // what touches, and what's in each sensor, this step and the step before
     private var touching = TouchPairs()
     private var touchedBefore = TouchPairs()
@@ -115,9 +122,16 @@ public class Events internal constructor(
         )
         bodies.register(
             object : RigidBodyHolder {
-                override fun letGo(b: Int) = letGo(TouchKind.RIGID_BODY, b)
+                override fun letGo(b: Int) {
+                    letGo(TouchKind.RIGID_BODY, b)
+                    // a body that takes the slot next has touched nothing yet
+                    if (b < touchedAt.size) touchedAt[b] = -1
+                }
 
-                override fun letGoAll() = letGoAll(TouchKind.RIGID_BODY)
+                override fun letGoAll() {
+                    letGoAll(TouchKind.RIGID_BODY)
+                    touchedAt.fill(-1)
+                }
             },
         )
     }
@@ -223,6 +237,23 @@ public class Events internal constructor(
     public fun isTouching(particle: Particle): Boolean = particles.contact[particles.slotOf(particle)] and TOUCHING != 0
 
     /**
+     * Returns `true` if [body] touched anything during the last step: it pushed against another body,
+     * a soft body or the solids, or came within the touch slop of one. Sensors do not count, and a
+     * body asleep against something still touches it.
+     *
+     * Unlike [contactsBegun], this is a state, so it answers "is the ball on the ground?" in any
+     * step, not only the one where it landed.
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     *
+     * @sample samples.physics.EventSamples.isTouching
+     */
+    public fun isTouching(body: RigidBody): Boolean {
+        val b = bodies.slotOf(body)
+        return b < touchedAt.size && touchedAt[b] == step
+    }
+
+    /**
      * Returns the unit normal of [particle]'s last contact, across, pointing away from what it
      * touched: (0, -1) on a flat floor. It means something only while [isTouching].
      *
@@ -267,6 +298,7 @@ public class Events internal constructor(
     internal fun contactNormalY(p: Int): Float = particles.contactNy[p]
 
     internal fun beginStep() {
+        step++
         var t = touchedBefore
         touchedBefore = touching
         touching = t
@@ -296,7 +328,10 @@ public class Events internal constructor(
     internal fun endStep() {
         for (i in 0 until touchedBefore.count) {
             val key = touchedBefore.key(i)
-            if (!touching.contains(key) && isFrozen(key)) touching.add(key)
+            if (!touching.contains(key) && isFrozen(key)) {
+                touching.add(key)
+                stamp(key)
+            }
         }
         for (i in 0 until touching.count) if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i))
         for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) publish(contactsEnded, touchedBefore.key(i))
@@ -333,6 +368,22 @@ public class Events internal constructor(
         if (key == lastTouch) return
         lastTouch = key
         touching.add(key)
+        stamp(key)
+    }
+
+    /** Marks the rigid bodies of touch [key] as touching in this step. */
+    private fun stamp(key: Long) {
+        if (TouchPairs.kindA(key) == RIGID_BODY) stampBody(TouchPairs.a(key))
+        if (TouchPairs.kindB(key) == RIGID_BODY) stampBody(TouchPairs.b(key))
+    }
+
+    private fun stampBody(b: Int) {
+        if (b >= touchedAt.size) {
+            val old = touchedAt.size
+            touchedAt = touchedAt.copyOf(maxOf(b + 1, 2 * old, 16))
+            touchedAt.fill(-1, old)
+        }
+        touchedAt[b] = step
     }
 
     private var lastTouch = -1L

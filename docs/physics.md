@@ -258,7 +258,8 @@ and left a sensor, and `brokenJointAt` the joints that broke. A body with
 two sides as `TouchSide` values, which compare with `TouchSide.of(handle)` and
 `TouchSide.SOLIDS`; which side is `a` is not specified (a sensor is always `a`), so
 `touch.otherThan(side)` returns the side that is not yours. Each list reuses its `Touch` objects every step, so keep a touch's sides, not
-the touch. `physics.entityOrNull(body)` returns the entity linked to a body, so a contact leads to
+the touch. `events.isTouching(body)` says whether a rigid body touched anything in the last step,
+so a body that has rested on the floor for a while still answers `true`. `physics.entityOrNull(body)` returns the entity linked to a body, so a contact leads to
 the piece it hit with no map of bodies kept by the game.
 
 <!-- snippet: events -->
