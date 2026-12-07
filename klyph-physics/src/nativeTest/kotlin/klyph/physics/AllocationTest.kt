@@ -184,7 +184,17 @@ class AllocationTest {
         // a stack, a pile of every kind of shape, and a kinematic paddle sweeping through them
         val stack = List(6) { world.rigidBody(Shape.box(20f, 20f), 100f, 454f - it * 20f) }
         val shapes = arrayOf(Shape.box(16f, 16f), Shape.circle(8f), Shape.capsule(20f, 5f), Shape.polygon(-8f, 6f, 0f, -8f, 8f, 6f))
-        repeat(40) { world.rigidBody(shapes[it % shapes.size], 250f + (it % 8) * 20f, 200f + (it / 8) * 24f, angle = it * 0.4f) }
+        // every third rolls against resistance, and every fifth is damped of its own
+        val rough = Material(rollingResistance = 0.2f)
+        repeat(40) {
+            val material = if (it % 3 == 0) rough else Material.DEFAULT
+            val x = 250f + (it % 8) * 20f
+            val body = world.rigidBody(shapes[it % shapes.size], x, 200f + (it / 8) * 24f, angle = it * 0.4f, material = material)
+            if (it % 5 == 0) {
+                world.rigidBodies.setLinearDamping(body, 1f)
+                world.rigidBodies.setAngularDamping(body, 2f)
+            }
+        }
         val paddle = world.rigidBody(Shape.box(60f, 8f), 300f, 380f, kind = BodyKind.KINEMATIC)
         world.rigidBodies.setAngularVelocity(paddle, 1f)
         // blobs and grains among them, and a rope tied to a crate, so the soft-rigid coupling runs too

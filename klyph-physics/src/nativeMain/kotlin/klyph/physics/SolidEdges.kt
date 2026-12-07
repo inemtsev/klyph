@@ -54,12 +54,14 @@ internal class SolidEdges {
     var solidPastEnd = BooleanArray(64)
         private set
 
-    /** Each edge's grip and bounce: those of the tile it came from. */
+    /** Each edge's grip, bounce and rolling resistance: those of the tile it came from. */
     var friction = FloatArray(64)
         private set
     var staticFriction = FloatArray(64)
         private set
     var restitution = FloatArray(64)
+        private set
+    var rollingResistance = FloatArray(64)
         private set
 
     // Edges filed by tile: tile `c` holds `cellEdges[cellStart[c] until cellStart[c + 1]]`.
@@ -193,6 +195,7 @@ internal class SolidEdges {
             friction[m] = material.friction
             staticFriction[m] = material.staticFriction
             restitution[m] = material.restitution
+            rollingResistance[m] = material.rollingResistance
         }
         solidPastStart.fill(false, 0, count)
         solidPastEnd.fill(false, 0, count)
@@ -256,6 +259,7 @@ internal class SolidEdges {
         friction = FloatArray(size)
         staticFriction = FloatArray(size)
         restitution = FloatArray(size)
+        rollingResistance = FloatArray(size)
         stamp = IntArray(size)
     }
 

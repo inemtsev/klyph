@@ -128,6 +128,12 @@ without being pushed back: lifts, moving platforms and paddles.
 made of several is a compound body. A `Material` says how much a surface grips and bounces;
 `Material.ICE` and `Material.RUBBER` are ready made.
 
+By default a ball rolls on until something stops it. Give its
+`Material` a `rollingResistance`, such as `Material(rollingResistance = 0.05f)`, and it slows to a
+stop on the ground and stays put on a gentle slope. To slow one body everywhere, in the air too,
+such as a balloon or a leaf, give it damping of its own with `rigidBodies.setLinearDamping` and
+`setAngularDamping`, on top of the world's `PhysicsConfig.damping`.
+
 <!-- snippet: shapes -->
 ```kotlin
 val world = physics.world

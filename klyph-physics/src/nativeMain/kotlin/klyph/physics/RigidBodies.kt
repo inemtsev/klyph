@@ -1,6 +1,7 @@
 package klyph.physics
 
 import klyph.collision.CollisionLayers
+import kotlin.math.exp
 import kotlin.math.sqrt
 
 /** How a rigid body moves. */
@@ -109,10 +110,15 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     /** How far each body's shapes reach from its centre of mass: a circle round it holds them all. */
     internal var reach = FloatArray(initialCapacity)
 
-    /** Each body's [Material], spread over three arrays. */
+    /** Each body's [Material], spread over four arrays. */
     internal var friction = FloatArray(initialCapacity)
     internal var staticFriction = FloatArray(initialCapacity)
     internal var restitution = FloatArray(initialCapacity)
+    internal var rollingResistance = FloatArray(initialCapacity)
+
+    /** Each body's own damping, per second, on top of the world's: see [setLinearDamping] and [setAngularDamping]. */
+    private var linearDamping = FloatArray(initialCapacity)
+    private var angularDamping = FloatArray(initialCapacity)
 
     // The cosine and sine of each body's angle, kept up to date whenever it turns: the solver's way to
     // turn a shape's points into the world without a call to cos and sin for every one.
@@ -194,6 +200,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         massCenterX[b] = 0f
         massCenterY[b] = 0f
         reach[b] = 0f
+        linearDamping[b] = 0f
+        angularDamping[b] = 0f
         setMaterial(b, Material.DEFAULT)
         cos[b] = kotlin.math.cos(angle)
         sin[b] = kotlin.math.sin(angle)
@@ -380,7 +388,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     internal inline fun filtered(p: Int, q: Int): Boolean = anyFiltered && !PhysicsLayers.collides(category[p], mask[p], category[q], mask[q])
 
     /**
-     * Makes [body] grip and bounce like [material].
+     * Makes [body] grip, bounce and roll like [material].
      *
      * @throws IllegalArgumentException if [body] was removed or belongs to another world.
      */
@@ -392,7 +400,60 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         friction[b] = material.friction
         staticFriction[b] = material.staticFriction
         restitution[b] = material.restitution
+        rollingResistance[b] = material.rollingResistance
     }
+
+    /**
+     * Sets [body]'s own damping of its velocity, per second, added to the world's
+     * [PhysicsConfig.damping]: every substep of `h` seconds its velocity is multiplied by
+     * `exp(-(worldDamping + damping) * h)`. Only a [BodyKind.DYNAMIC] body is damped. 3 takes about
+     * 95% of its speed away in a second, in the air as on the ground. Every body starts at 0, which
+     * leaves only the world's damping; the functions that create a body take none, so set it after
+     * creating the body. Spin has its own: see [setAngularDamping].
+     *
+     * @throws IllegalArgumentException if [damping] is negative or not finite, or [body] was removed
+     * or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.setLinearDamping
+     */
+    public fun setLinearDamping(body: RigidBody, damping: Float) {
+        val b = slotOf(body)
+        require(damping >= 0f && damping.isFinite()) { "Linear damping $damping is negative or not finite." }
+        linearDamping[b] = damping
+    }
+
+    /**
+     * Returns [body]'s own damping of its velocity, per second, added to the world's: see [setLinearDamping].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun linearDampingOf(body: RigidBody): Float = linearDamping[slotOf(body)]
+
+    /**
+     * Sets [body]'s own damping of its spin, per second, added to the world's [PhysicsConfig.damping]:
+     * every substep of `h` seconds its angular velocity is multiplied by
+     * `exp(-(worldDamping + damping) * h)`. Only a [BodyKind.DYNAMIC] body is damped. Every body starts at 0, which leaves only the world's
+     * damping; the functions that create a body take none, so set it after creating the body. To slow a
+     * ball rolling along the ground, give it a [Material.rollingResistance] instead, which works only
+     * while it touches something.
+     *
+     * @throws IllegalArgumentException if [damping] is negative or not finite, or [body] was removed
+     * or belongs to another world.
+     *
+     * @sample samples.physics.RigidBodySamples.setAngularDamping
+     */
+    public fun setAngularDamping(body: RigidBody, damping: Float) {
+        val b = slotOf(body)
+        require(damping >= 0f && damping.isFinite()) { "Angular damping $damping is negative or not finite." }
+        angularDamping[b] = damping
+    }
+
+    /**
+     * Returns [body]'s own damping of its spin, per second, added to the world's: see [setAngularDamping].
+     *
+     * @throws IllegalArgumentException if [body] was removed or belongs to another world.
+     */
+    public fun angularDampingOf(body: RigidBody): Float = angularDamping[slotOf(body)]
 
     /**
      * Returns the shapes [body] is made of, placed around its centre of mass: a point (sx, sy) of one is
@@ -909,7 +970,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
 
     /**
      * Moves every body that moves on by a substep of [h] seconds: a dynamic one gains gravity ([gx],
-     * [gy]) and loses a little to damping, [keep], and none moves further than [maxStep].
+     * [gy]) and loses a little to damping, the world's [keep] times its own, and none moves further
+     * than [maxStep]. A body with no damping of its own costs no call to `exp`.
      */
     internal fun integrate(h: Float, keep: Float, gx: Float, gy: Float, maxStep: Float) {
         inSubstep = true
@@ -924,9 +986,13 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
             prevY[b] = y[b]
             prevAngle[b] = angle[b]
             if (k == DYNAMIC) {
-                vx[b] = (vx[b] + gx * h) * keep
-                vy[b] = (vy[b] + gy * h) * keep
-                omega[b] *= keep
+                val ownLinear = linearDamping[b]
+                val linearKeep = if (ownLinear == 0f) keep else keep * exp(-ownLinear * h)
+                val ownAngular = angularDamping[b]
+                val angularKeep = if (ownAngular == 0f) keep else keep * exp(-ownAngular * h)
+                vx[b] = (vx[b] + gx * h) * linearKeep
+                vy[b] = (vy[b] + gy * h) * linearKeep
+                omega[b] *= angularKeep
                 val move = sqrt(vx[b] * vx[b] + vy[b] * vy[b]) * h
                 if (move > maxStep && !bullet[b]) {
                     vx[b] *= maxStep / move
@@ -1057,6 +1123,9 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         friction = friction.copyOf(size)
         staticFriction = staticFriction.copyOf(size)
         restitution = restitution.copyOf(size)
+        rollingResistance = rollingResistance.copyOf(size)
+        linearDamping = linearDamping.copyOf(size)
+        angularDamping = angularDamping.copyOf(size)
         cos = cos.copyOf(size)
         sin = sin.copyOf(size)
     }
