@@ -11,6 +11,7 @@ import klyph.physics.RigidBody
 import klyph.physics.Shape
 import klyph.physics.TouchSide
 import klyph.physics.Touches
+import klyph.physics.otherThan
 import klyph.physics.rigidBody
 import klyph.render.Sprite
 import kotlin.math.cos
@@ -236,13 +237,14 @@ class Match(val game: Game, val table: Table) {
 
     /**
      * Reacts to the touches that began this step: pop bumpers and slingshots kick the ball, drop
-     * targets fall. `contactsBegun` lists each pair once, in no set order, so both sides are tried.
+     * targets fall. `contactsBegun` lists each pair once, with the ball on either side, so both
+     * sides are tried and `otherThan` gives what it hit.
      */
     private fun readContacts(app: App, begun: Touches) {
         for (i in 0 until begun.size) {
             val touch = begun[i]
             val ball = ballOrNull(touch.a) ?: ballOrNull(touch.b) ?: continue
-            val other = if (touch.a == ball.side) touch.b else touch.a
+            val other = touch.otherThan(ball.side)
             for (bumper in table.bumpers) if (other == bumper.side) kickFromBumper(app, ball, bumper)
             for (sling in table.slingshots) if (other == sling.side) kickFromSlingshot(app, ball, sling)
             for (target in table.targets) {

@@ -8,6 +8,7 @@ import klyph.physics.PhysicsBody
 import klyph.physics.RigidBody
 import klyph.physics.TouchKind
 import klyph.physics.TouchSide
+import klyph.physics.otherThan
 import klyph.physics.physics
 import klyph.render.Fade
 import klyph.render.FadeEnd
@@ -31,7 +32,7 @@ fun Round.followShot(app: App) {
     val bodies = app.physics.world.rigidBodies
     val body = stone.body
     val speed = speedOf(app, body)
-    playHits(app, body, speed)
+    playHits(app, body)
     val dt = app.time.fixedDeltaSeconds
     slowRolling(app, stone, dt)
     stone.flightSeconds += dt
@@ -69,20 +70,21 @@ private fun speedOf(app: App, body: RigidBody): Float {
     return sqrt(vx * vx + vy * vy)
 }
 
-/** Plays a knock for each thing the stone [body], moving at [speed], began to touch in the last step: stone or wood. */
-private fun Round.playHits(app: App, body: RigidBody, speed: Float) {
+/** Plays a knock for each thing the stone [body] began to touch in the last step faster than [HIT_SOUND_SPEED]: stone or wood. */
+private fun Round.playHits(app: App, body: RigidBody) {
     val begun = app.physics.world.events.contactsBegun
     val side = TouchSide.of(body)
     for (i in 0 until begun.size) {
         val touch = begun[i]
-        if (!touch.involves(side) || speed < HIT_SOUND_SPEED) continue
-        val other = if (touch.a == side) touch.b else touch.a
+        if (!touch.involves(side) || touch.approachSpeed < HIT_SOUND_SPEED) continue
+        val other = touch.otherThan(side)
         val isWood = other.kind == TouchKind.RIGID_BODY && blockOrNull(app, other.toRigidBody())?.kind?.isWood == true
         app.audio.play(if (isWood) game.sounds.hitWood else game.sounds.hitStone, volume = 0.8f)
     }
 }
 
-private const val HIT_SOUND_SPEED = 60f
+/** A touch of the stone closing slower than this, in units per second, is too gentle to knock. */
+private const val HIT_SOUND_SPEED = 80f
 
 /**
  * Listens for the towers falling: a piece that begins to touch something while moving faster than
@@ -107,7 +109,7 @@ private fun fallingPieceOrNull(app: App): Block? {
         val touch = begun[i]
         val side = if (touch.a.kind == TouchKind.RIGID_BODY) touch.a else touch.b
         val block = if (side.kind == TouchKind.RIGID_BODY) blockOrNull(app, side.toRigidBody()) else null
-        if (block != null && speedOf(app, block.body) >= Tuning.THUD_SPEED) return block
+        if (block != null && touch.approachSpeed >= Tuning.THUD_SPEED) return block
     }
     return null
 }
