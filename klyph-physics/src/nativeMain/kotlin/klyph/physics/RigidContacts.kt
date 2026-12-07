@@ -17,8 +17,9 @@ import kotlin.math.sqrt
  * [solve] pushes each pair of points apart along the normal by however far they overlap, split by how
  * hard each body is to move there, and holds them together sideways (static friction) while the push
  * along the surface it would take is under the static friction times the push holding them on. After
- * the substep, [solveVelocities] takes off sliding speed for dynamic friction, and sets the speed out
- * of the surface for restitution.
+ * the substep, [solveVelocities] takes off sliding speed for dynamic friction, sets the speed out
+ * of the surface for restitution, and slows the two bodies' turning against each other for rolling
+ * resistance.
  *
  * Read it to draw the contacts of the last substep: [count] of them, each with a point, a normal and
  * how hard it pushed.
@@ -53,6 +54,10 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     private var hold = FloatArray(64)
     private var bounce = FloatArray(64)
     private var speedIn = FloatArray(64)
+
+    // Each contact's rolling resistance times its rolling radius, as Box2D v3 mixes them: the larger
+    // coefficient of the two materials times the larger rolling radius of the two shapes. 0 for none.
+    private var rolling = FloatArray(64)
     private var f1x = FloatArray(64)
     private var f1y = FloatArray(64)
     private var f2x = FloatArray(64)
@@ -113,6 +118,10 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     // How hard the velocity pass's dynamic friction has struck each contact so far this substep, along
     // its tangent: a pair's on its first point.
     private var slip = FloatArray(64)
+
+    // How hard the velocity pass's rolling resistance has twisted each contact's bodies so far this
+    // substep: a pair's on its first point.
+    private var rolled = FloatArray(64)
 
     init {
         bodies.register(
@@ -320,6 +329,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val friction = Material.mixFriction(bs.friction[p], bs.friction[q])
         val staticFriction = Material.mixFriction(bs.staticFriction[p], bs.staticFriction[q])
         val restitution = Material.mixRestitution(bs.restitution[p], bs.restitution[q])
+        val rollingResistance = Material.mixRollingResistance(bs.rollingResistance[p], bs.rollingResistance[q])
         val cosP = bs.cos[p]
         val sinP = bs.sin[p]
         val cosQ = bs.cos[q]
@@ -367,6 +377,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             grip[c] = friction
             hold[c] = staticFriction
             bounce[c] = restitution
+            rolling[c] = if (rollingResistance == 0f) 0f else rollingResistance * rollingRadius(p, q, shapeKey[c])
             // each point from its body's centre, in the world, and how fast the two close
             val wax = cosP * r1x[c] - sinP * r1y[c]
             val way = sinP * r1x[c] + cosP * r1y[c]
@@ -383,6 +394,16 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         pairMemory.add(p, q, first, count - first, pairMemory.relXOf(k), pairMemory.relYOf(k), pairMemory.relTurnOf(k))
         keptCount++
     }
+
+    /**
+     * The larger rolling radius of the two shapes of bodies [p] and [q] that [shapes], a contact's [shapeKey],
+     * names, a body that is not dynamic counting as 0.
+     */
+    private fun rollingRadius(p: Int, q: Int, shapes: Int): Float =
+        maxOf(rollingRadiusOf(p, bodies.shape(p, shapes ushr 16)), rollingRadiusOf(q, bodies.shape(q, shapes and 0xFFFF)))
+
+    /** The rolling radius of [shape] of body [b], or 0 when [b] is static or kinematic, which cannot roll. */
+    private fun rollingRadiusOf(b: Int, shape: Shape): Float = if (bodies.isDynamic(b)) shape.rollingRadius else 0f
 
     /** The last substep's contact between [p] and [q] by the same shapes and feature, or -1. */
     @Suppress("NOTHING_TO_INLINE")
@@ -507,6 +528,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val shapesP = bodies.shapes[p]!!
         val shapesQ = bodies.shapes[q]!!
         val first = count
+        val rollingResistance = Material.mixRollingResistance(bodies.rollingResistance[p], bodies.rollingResistance[q])
         if (speculative) {
             narrow.margin = MARGIN + moved
             prevCosP = cos(bodies.prevAngle[p])
@@ -537,6 +559,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                     Material.mixFriction(bodies.friction[p], bodies.friction[q]),
                     Material.mixFriction(bodies.staticFriction[p], bodies.staticFriction[q]),
                     Material.mixRestitution(bodies.restitution[p], bodies.restitution[q]),
+                    rollingResistance * maxOf(rollingRadiusOf(p, sp), rollingRadiusOf(q, sq)),
                     shapes = (i shl 16) or j, id = m.ids[k])
             }
             if (m.count == 2) pair(count - 2, count - 1)
@@ -609,10 +632,12 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val friction = Material.mixFriction(bodies.friction[body], ed.friction[e])
         val staticFriction = Material.mixFriction(bodies.staticFriction[body], ed.staticFriction[e])
         val restitution = Material.mixRestitution(bodies.restitution[body], ed.restitution[e])
+        val rollingResistance = Material.mixRollingResistance(bodies.rollingResistance[body], ed.rollingResistance[e])
         val shapes = bodies.shapes[body]!!
         for (si in shapes.indices) {
             val shape = shapes[si]
             val r = shape.radius
+            val rolling = rollingResistance * shape.rollingRadius
             val first = count
             for (i in 0 until shape.vertexCount) {
                 val vx = x + c * shape.vx[i] - s * shape.vy[i]
@@ -627,12 +652,12 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                     val py = bodies.prevY[body] + prevSin * shape.vx[i] + prevCos * shape.vy[i]
                     if ((px - ex1) * enx + (py - ey1) * eny < -MAX_DEPTH) continue
                 }
-                add(body, -1, vx - enx * r, vy - eny * r, vx - enx * out, vy - eny * out, -enx, -eny, friction, staticFriction, restitution,
-                    shapes = si shl 16, id = ON_EDGE or (e shl 8) or i)
+                add(body, -1, vx - enx * r, vy - eny * r, vx - enx * out, vy - eny * out, -enx, -eny,
+                    friction, staticFriction, restitution, rolling, shapes = si shl 16, id = ON_EDGE or (e shl 8) or i)
             }
             // a face lying on the edge: its two ends hold it up together
             if (count - first == 2) pair(first, first + 1)
-            if (ed.convexStart[e]) cornerAgainstShape(body, shape, si, e, ex1, ey1, friction, staticFriction, restitution)
+            if (ed.convexStart[e]) cornerAgainstShape(body, shape, si, e, ex1, ey1, friction, staticFriction, restitution, rolling)
         }
     }
 
@@ -641,7 +666,10 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      * corner reaches into the shape, a contact pushing the body off it, but only out into the open,
      * between the two edges' normals.
      */
-    private fun cornerAgainstShape(body: Int, shape: Shape, si: Int, e: Int, qx: Float, qy: Float, friction: Float, staticFriction: Float, restitution: Float) {
+    private fun cornerAgainstShape(
+        body: Int, shape: Shape, si: Int, e: Int, qx: Float, qy: Float,
+        friction: Float, staticFriction: Float, restitution: Float, rolling: Float,
+    ) {
         val lx = bodies.localX(body, qx, qy)
         val ly = bodies.localY(body, qx, qy)
         val n = shape.vertexCount
@@ -704,7 +732,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         // the body's point is the corner pushed back out along the way to go by the separation
         val pax = qx + wx * separation
         val pay = qy + wy * separation
-        add(body, -1, pax, pay, qx, qy, -wx, -wy, friction, staticFriction, restitution, shapes = si shl 16, id = ON_CORNER or (e shl 8))
+        add(body, -1, pax, pay, qx, qy, -wx, -wy, friction, staticFriction, restitution, rolling, si shl 16, ON_CORNER or (e shl 8))
     }
 
     /** Whether the direction ([mx], [my]) lies between the normals ([ax], [ay]) and ([bx], [by]) of a convex corner. */
@@ -724,6 +752,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val cx = (solid.left + solid.right) / 2f
         val cy = (solid.top + solid.bottom) / 2f
         val m = solid.material
+        val rollingResistance = Material.mixRollingResistance(bodies.rollingResistance[body], m.rollingResistance)
         val shapes = bodies.shapes[body]!!
         for (si in shapes.indices) {
             val shape = shapes[si]
@@ -733,6 +762,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                     Material.mixFriction(bodies.friction[body], m.friction),
                     Material.mixFriction(bodies.staticFriction[body], m.staticFriction),
                     Material.mixRestitution(bodies.restitution[body], m.restitution),
+                    rollingResistance * shape.rollingRadius,
                     shapes = (si shl 16) or index, id = ON_SOLID or manifold.ids[i])
             }
             if (manifold.count == 2) pair(count - 2, count - 1)
@@ -764,7 +794,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      */
     private fun add(
         p: Int, q: Int, ax: Float, ay: Float, bx: Float, by: Float, nx: Float, ny: Float,
-        friction: Float, staticFriction: Float, restitution: Float, shapes: Int, id: Int,
+        friction: Float, staticFriction: Float, restitution: Float, rolling: Float, shapes: Int, id: Int,
     ) {
         if (count == a.size) grow()
         val c = count++
@@ -809,6 +839,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         grip[c] = friction
         hold[c] = staticFriction
         bounce[c] = restitution
+        this.rolling[c] = rolling
         speedIn[c] = vx * nx + vy * ny
     }
 
@@ -1111,9 +1142,11 @@ internal class RigidContacts(private val world: PhysicsWorld) {
 
     /**
      * After a substep of [h] seconds, for every contact that pushed: sets how fast its points part
-     * along the normal, then takes off sliding speed for the dynamic friction, by an impulse up to its
-     * friction times the push's. Setting one point's speed turns the body, which changes the others',
-     * so that's done [passes] times over; friction goes last, as the turning changes the sliding too.
+     * along the normal, then slows the two bodies' turning against each other for rolling resistance,
+     * by a twist up to its rolling resistance times the push's, and takes off sliding speed for the
+     * dynamic friction, by an impulse up to its friction times the push's. Setting one point's speed
+     * turns the body, which changes the others', so that's done [passes] times over; friction goes
+     * last, as the turning changes the sliding too.
      *
      * - A hit, a contact that came in faster than [bounceSpeed], leaves at the speed it came in at
      *   times its restitution, exactly: a box landing hard sinks in by a whole substep's move, and the
@@ -1125,7 +1158,10 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      *   every substep until it falls.
      */
     internal fun solveVelocities(h: Float, bounceSpeed: Float, passes: Int) {
-        for (c in 0 until count) slip[c] = 0f
+        for (c in 0 until count) {
+            slip[c] = 0f
+            rolled[c] = 0f
+        }
         repeat(passes) {
             for (c in 0 until count) {
                 val t = twin[c]
@@ -1133,10 +1169,12 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                 if (t > c) {
                     if (lambdaN[c] == 0f && lambdaN[t] == 0f) continue
                     if (lambdaN[c] > 0f && lambdaN[t] > 0f) bouncePair(c, t, bounceSpeed) else bounce(if (lambdaN[c] > 0f) c else t, bounceSpeed)
+                    resistRolling(c, lambdaN[c] + lambdaN[t], h)
                     dynamicFrictionPair(c, t, h)
                 } else {
                     if (lambdaN[c] == 0f) continue
                     bounce(c, bounceSpeed)
+                    resistRolling(c, lambdaN[c], h)
                     dynamicFriction(c, h)
                 }
             }
@@ -1215,6 +1253,34 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     private inline fun kick(c: Int, amount: Float, w1x: Float, w1y: Float, w2x: Float, w2y: Float) {
         bodies.kick(a[c], -amount * nx[c], -amount * ny[c], w1x, w1y)
         if (b[c] >= 0) bodies.kick(b[c], amount * nx[c], amount * ny[c], w2x, w2y)
+    }
+
+    /**
+     * Slows how fast contact [c]'s two bodies turn against each other, B's spin less A's, if it has a
+     * rolling resistance: twists them the other way, so that, with what it has twisted them already
+     * this substep, the twist is no more than its rolling resistance times the impulse its push,
+     * [pushed] over a substep of [h] seconds, gave. That's Box2D v3's rolling resistance
+     * (`contact_solver.c`), there solved with the push, here after it.
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    private inline fun resistRolling(c: Int, pushed: Float, h: Float) {
+        val resistance = rolling[c]
+        if (resistance == 0f) return
+        val most = resistance * pushed / h
+        val bs = bodies
+        val p = a[c]
+        val q = b[c]
+        val wp = bs.invInertia[p]
+        val wq = if (q >= 0) bs.invInertia[q] else 0f
+        val w = wp + wq
+        if (w == 0f) return
+        val turning = (if (q >= 0) bs.omega[q] else 0f) - bs.omega[p]
+        val before = rolled[c]
+        val after = (before - turning / w).coerceIn(-most, most)
+        val twist = after - before
+        rolled[c] = after
+        bs.omega[p] -= twist * wp
+        if (q >= 0) bs.omega[q] += twist * wq
     }
 
     /**
@@ -1297,6 +1363,8 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         hold = hold.copyOf(size)
         bounce = bounce.copyOf(size)
         speedIn = speedIn.copyOf(size)
+        rolling = rolling.copyOf(size)
+        rolled = rolled.copyOf(size)
         f1x = f1x.copyOf(size)
         f1y = f1y.copyOf(size)
         f2x = f2x.copyOf(size)

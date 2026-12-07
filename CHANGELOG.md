@@ -22,6 +22,8 @@ All notable changes to klyph are recorded here. The format follows
 - `Touch.otherThan`: the other side of a touch, whichever slot your thing is in.
 - `Events.isTouching(body)`: whether a rigid body touched anything in the last step, asleep or not, for "can it jump?" and "is it airborne?".
 - `Touch.approachSpeed`: how fast two things were closing when they began to touch, for hit sounds and screen shake.
+- `RigidBodies.setLinearDamping` and `setAngularDamping`: slow one body on top of the world's damping, for a balloon or a leaf.
+- `Material.rollingResistance`: a rolling ball slows to a stop and rests on gentle slopes.
 
 ### Changed
 

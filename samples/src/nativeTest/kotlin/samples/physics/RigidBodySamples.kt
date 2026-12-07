@@ -5,6 +5,7 @@ import klyph.math.Vec2
 import klyph.physics.BodyKind
 import klyph.physics.ContactResponse
 import klyph.physics.Motion
+import klyph.physics.PhysicsConfig
 import klyph.physics.PhysicsLayers
 import klyph.physics.PhysicsWorld
 import klyph.physics.Shape
@@ -98,6 +99,38 @@ class RigidBodySamples {
         world.rigidBodies.setVelocity(puck, vx = 300f, vy = 0f)
         world.rigidBodies.setAngularVelocity(puck, PI.toFloat())
         assertPrints(world.rigidBodies.velocityXOf(puck), "300.0")
+    }
+
+    @Sample
+    fun setLinearDamping() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2(0f, 0f), damping = 0f))
+        val puck = world.rigidBody(Shape.circle(5f), x = 0f, y = 0f)
+        val balloon = world.rigidBody(Shape.circle(5f), x = 0f, y = 50f)
+        // The balloon loses speed through the air; the puck, with none of its own, keeps all of it.
+        world.rigidBodies.setLinearDamping(balloon, 3f)
+        world.rigidBodies.setVelocity(puck, vx = 100f, vy = 0f)
+        world.rigidBodies.setVelocity(balloon, vx = 100f, vy = 0f)
+
+        repeat(60) { world.step(1.seconds / 60) }
+
+        assertPrints(world.rigidBodies.velocityXOf(puck), "100.0")
+        // exp(-3) of its speed is left after a second
+        assertTrue(world.rigidBodies.velocityXOf(balloon) in 4f..6f)
+        assertPrints(world.rigidBodies.linearDampingOf(balloon), "3.0")
+    }
+
+    @Sample
+    fun setAngularDamping() {
+        val world = PhysicsWorld(PhysicsConfig(gravity = Vec2(0f, 0f), damping = 0f))
+        val wheel = world.rigidBody(Shape.circle(10f), x = 0f, y = 0f)
+        world.rigidBodies.setAngularDamping(wheel, 1f)
+        world.rigidBodies.setAngularVelocity(wheel, 10f)
+
+        repeat(60) { world.step(1.seconds / 60) }
+
+        // exp(-1) of its spin is left after a second
+        assertTrue(world.rigidBodies.angularVelocityOf(wheel) in 3.5f..3.9f)
+        assertPrints(world.rigidBodies.angularDampingOf(wheel), "1.0")
     }
 
     @Sample

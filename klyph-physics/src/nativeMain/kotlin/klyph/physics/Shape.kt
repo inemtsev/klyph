@@ -162,6 +162,20 @@ public class Shape private constructor(
     }
 
     /**
+     * The lever [Material.rollingResistance] works through, as Box2D v3 takes it: a circle's or a
+     * capsule's radius, and for a polygon its radius plus a quarter of the distance from its centroid
+     * to its nearest face, since a polygon rolls over its corners rather than on a rim.
+     */
+    internal val rollingRadius: Float = run {
+        var inner = 0f
+        if (kind == ShapeKind.POLYGON) {
+            inner = Float.MAX_VALUE
+            for (i in vx.indices) inner = minOf(inner, (vx[i] - centroidX) * nx[i] + (vy[i] - centroidY) * ny[i])
+        }
+        radius + inner / 4f
+    }
+
+    /**
      * Returns the position across of core point [index], in the body's units.
      *
      * @throws IndexOutOfBoundsException if [index] is not in `0 until vertexCount`.
