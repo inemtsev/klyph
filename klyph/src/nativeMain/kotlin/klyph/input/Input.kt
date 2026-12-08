@@ -1,7 +1,9 @@
 package klyph.input
 
+import klyph.platform.EventPump
 import klyph.platform.GamepadId
 import klyph.platform.PlatformEvent
+import klyph.platform.PlatformEventKind
 import klyph.render.Camera
 
 /**
@@ -66,6 +68,49 @@ public class Input internal constructor() {
         keyboard.clearEdges()
         mouse.beginFrame()
         for (gamepad in connected) gamepad.beginFrame()
+    }
+
+    /** Applies the current event on [pump] to the input state without allocating a [PlatformEvent]. */
+    internal fun handle(pump: EventPump) {
+        when (pump.eventKind) {
+            PlatformEventKind.KEY_DOWN -> if (!pump.isRepeat) keyboard.press(pump.scancode)
+            PlatformEventKind.KEY_UP -> keyboard.release(pump.scancode)
+            PlatformEventKind.MOUSE_MOVED -> mouse.move(pump.mouseX, pump.mouseY, pump.mouseDx, pump.mouseDy)
+            PlatformEventKind.MOUSE_BUTTON_DOWN -> {
+                mouse.moveTo(pump.mouseX, pump.mouseY)
+                mouse.press(pump.mouseButton)
+            }
+            PlatformEventKind.MOUSE_BUTTON_UP -> {
+                mouse.moveTo(pump.mouseX, pump.mouseY)
+                mouse.release(pump.mouseButton)
+            }
+            PlatformEventKind.MOUSE_WHEEL -> mouse.scroll(pump.mouseDx, pump.mouseDy)
+            PlatformEventKind.WINDOW_FOCUS_LOST -> {
+                keyboard.releaseAll()
+                mouse.releaseAll()
+                for (i in 0 until connected.size) connected[i].releaseAll()
+            }
+            else -> handleGamepad(pump)
+        }
+    }
+
+    private fun handleGamepad(pump: EventPump) {
+        when (pump.eventKind) {
+            PlatformEventKind.GAMEPAD_CONNECTED ->
+                if (gamepadOrNull(pump.gamepadId) == null) {
+                    connected.add(Gamepad(pump.gamepadId, pump.gamepadName, deadZone, clock))
+                }
+            PlatformEventKind.GAMEPAD_DISCONNECTED -> {
+                val gamepad = gamepadOrNull(pump.gamepadId) ?: return
+                connected.remove(gamepad)
+                gamepad.disconnect()
+            }
+            PlatformEventKind.GAMEPAD_BUTTON_DOWN -> gamepadOrNull(pump.gamepadId)?.press(pump.gamepadButton)
+            PlatformEventKind.GAMEPAD_BUTTON_UP -> gamepadOrNull(pump.gamepadId)?.release(pump.gamepadButton)
+            PlatformEventKind.GAMEPAD_AXIS_MOVED ->
+                gamepadOrNull(pump.gamepadId)?.moveAxis(pump.gamepadAxis, pump.gamepadAxisValue)
+            else -> Unit
+        }
     }
 
     /** Applies [event] to the state. Events that carry no input state are ignored. */

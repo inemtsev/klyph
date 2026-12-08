@@ -271,8 +271,48 @@ public sealed class PlatformEvent {
 }
 
 /**
- * Drains SDL's event queue. Owns one native event record, so polling allocates nothing beyond the
- * returned [PlatformEvent]. [close] it when the pump is no longer needed, before [Sdl.quit].
+ * Kind of the current event populated by [EventPump.pollNext].
+ */
+@KlyphPlatformApi
+public enum class PlatformEventKind {
+    /** Application quit request. */
+    QUIT,
+    /** Key pressed or repeated. */
+    KEY_DOWN,
+    /** Key released. */
+    KEY_UP,
+    /** Mouse pointer moved. */
+    MOUSE_MOVED,
+    /** Mouse button pressed. */
+    MOUSE_BUTTON_DOWN,
+    /** Mouse button released. */
+    MOUSE_BUTTON_UP,
+    /** Mouse wheel or touchpad scrolled. */
+    MOUSE_WHEEL,
+    /** Gamepad connected. */
+    GAMEPAD_CONNECTED,
+    /** Gamepad disconnected. */
+    GAMEPAD_DISCONNECTED,
+    /** Gamepad button pressed. */
+    GAMEPAD_BUTTON_DOWN,
+    /** Gamepad button released. */
+    GAMEPAD_BUTTON_UP,
+    /** Gamepad stick or trigger axis moved. */
+    GAMEPAD_AXIS_MOVED,
+    /** Window gained keyboard focus. */
+    WINDOW_FOCUS_GAINED,
+    /** Window lost keyboard focus. */
+    WINDOW_FOCUS_LOST,
+    /** Window drawable pixel size changed. */
+    WINDOW_RESIZED,
+    /** Window display scale or pixel density changed. */
+    WINDOW_DENSITY_CHANGED,
+}
+
+/**
+ * Drains SDL's event queue. Owns one native event record, so [pollNext] allocates nothing per
+ * event and [pollOrNull] allocates nothing beyond the returned [PlatformEvent]. [close] it when
+ * the pump is no longer needed, before [Sdl.quit].
  *
  * The pump opens every gamepad SDL announces, because SDL only delivers button and axis events for
  * open gamepads, and closes each one when it is disconnected or the pump is closed. Start
@@ -284,6 +324,215 @@ public sealed class PlatformEvent {
 public class EventPump : AutoCloseable {
     private val event = nativeHeap.alloc<SDL_Event>()
     private val gamepads = HashMap<UInt, CPointer<SDL_Gamepad>>()
+
+    /** Kind of the event read by the last `true` [pollNext] call. */
+    public var eventKind: PlatformEventKind = PlatformEventKind.QUIT
+        private set
+
+    /** Key code for [PlatformEventKind.KEY_DOWN] and [PlatformEventKind.KEY_UP]. */
+    public var keyCode: KeyCode = KeyCode(0u)
+        private set
+
+    /** Physical scancode for [PlatformEventKind.KEY_DOWN] and [PlatformEventKind.KEY_UP]. */
+    public var scancode: Scancode = Scancode(0u)
+        private set
+
+    /** Whether a [PlatformEventKind.KEY_DOWN] event is a key repeat. */
+    public var isRepeat: Boolean = false
+        private set
+
+    /** Pointer X coordinate in window points for mouse events. */
+    public var mouseX: Float = 0f
+        private set
+
+    /** Pointer Y coordinate in window points for mouse events. */
+    public var mouseY: Float = 0f
+        private set
+
+    /** Horizontal motion or wheel delta for mouse motion and wheel events. */
+    public var mouseDx: Float = 0f
+        private set
+
+    /** Vertical motion or wheel delta for mouse motion and wheel events. */
+    public var mouseDy: Float = 0f
+        private set
+
+    /** Button for [PlatformEventKind.MOUSE_BUTTON_DOWN] and [PlatformEventKind.MOUSE_BUTTON_UP]. */
+    public var mouseButton: MouseButton = MouseButton.LEFT
+        private set
+
+    /** Click count for [PlatformEventKind.MOUSE_BUTTON_DOWN]. */
+    public var mouseClicks: Int = 0
+        private set
+
+    /** Gamepad identifier for gamepad events. */
+    public var gamepadId: GamepadId = GamepadId(0u)
+        private set
+
+    /** Gamepad name for [PlatformEventKind.GAMEPAD_CONNECTED]. */
+    public var gamepadName: String = ""
+        private set
+
+    /** Button for [PlatformEventKind.GAMEPAD_BUTTON_DOWN] and [PlatformEventKind.GAMEPAD_BUTTON_UP]. */
+    public var gamepadButton: GamepadButton = GamepadButton(0)
+        private set
+
+    /** Axis for [PlatformEventKind.GAMEPAD_AXIS_MOVED]. */
+    public var gamepadAxis: GamepadAxis = GamepadAxis(0)
+        private set
+
+    /** Normalized axis value for [PlatformEventKind.GAMEPAD_AXIS_MOVED]. */
+    public var gamepadAxisValue: Float = 0f
+        private set
+
+    /** New drawable width in pixels for [PlatformEventKind.WINDOW_RESIZED]. */
+    public var pixelWidth: Int = 0
+        private set
+
+    /** New drawable height in pixels for [PlatformEventKind.WINDOW_RESIZED]. */
+    public var pixelHeight: Int = 0
+        private set
+
+    /** New pixel density for [PlatformEventKind.WINDOW_DENSITY_CHANGED]. */
+    public var pixelDensity: Float = 0f
+        private set
+
+    /**
+     * Advances to the next modeled event in the queue without allocating a [PlatformEvent],
+     * populating the cursor properties and returning `true`, or returns `false` when the queue is
+     * empty.
+     */
+    public fun pollNext(): Boolean {
+        while (SDL_PollEvent(event.ptr)) {
+            if (populateInputEvent() || populateDeviceOrWindowEvent()) return true
+        }
+        return false
+    }
+
+    private fun populateInputEvent(): Boolean {
+        var matched = true
+        when (event.type) {
+            SDL_EVENT_QUIT -> eventKind = PlatformEventKind.QUIT
+            SDL_EVENT_KEY_DOWN -> {
+                eventKind = PlatformEventKind.KEY_DOWN
+                keyCode = KeyCode(event.key.key)
+                isRepeat = event.key.repeat
+                scancode = Scancode(event.key.scancode)
+            }
+            SDL_EVENT_KEY_UP -> {
+                eventKind = PlatformEventKind.KEY_UP
+                keyCode = KeyCode(event.key.key)
+                scancode = Scancode(event.key.scancode)
+            }
+            SDL_EVENT_MOUSE_MOTION -> {
+                eventKind = PlatformEventKind.MOUSE_MOVED
+                mouseX = event.motion.x
+                mouseY = event.motion.y
+                mouseDx = event.motion.xrel
+                mouseDy = event.motion.yrel
+            }
+            SDL_EVENT_MOUSE_BUTTON_DOWN -> {
+                val button = mouseButtonOrNull(event.button.button.toInt())
+                if (button == null) {
+                    matched = false
+                } else {
+                    eventKind = PlatformEventKind.MOUSE_BUTTON_DOWN
+                    mouseButton = button
+                    mouseX = event.button.x
+                    mouseY = event.button.y
+                    mouseClicks = event.button.clicks.toInt()
+                }
+            }
+            SDL_EVENT_MOUSE_BUTTON_UP -> {
+                val button = mouseButtonOrNull(event.button.button.toInt())
+                if (button == null) {
+                    matched = false
+                } else {
+                    eventKind = PlatformEventKind.MOUSE_BUTTON_UP
+                    mouseButton = button
+                    mouseX = event.button.x
+                    mouseY = event.button.y
+                }
+            }
+            SDL_EVENT_MOUSE_WHEEL -> {
+                val wheel = event.wheel
+                eventKind = PlatformEventKind.MOUSE_WHEEL
+                val flipped = wheel.direction == SDL_MouseWheelDirection.SDL_MOUSEWHEEL_FLIPPED
+                mouseDx = if (flipped) 0f - wheel.x else wheel.x
+                mouseDy = if (flipped) 0f - wheel.y else wheel.y
+            }
+            else -> matched = false
+        }
+        return matched
+    }
+
+    private fun populateDeviceOrWindowEvent(): Boolean = when (event.type) {
+        SDL_EVENT_GAMEPAD_ADDED -> openGamepad(event.gdevice.which)
+        SDL_EVENT_GAMEPAD_REMOVED -> closeGamepad(event.gdevice.which)
+        SDL_EVENT_GAMEPAD_BUTTON_DOWN -> {
+            eventKind = PlatformEventKind.GAMEPAD_BUTTON_DOWN
+            gamepadId = GamepadId(event.gbutton.which)
+            gamepadButton = GamepadButton(event.gbutton.button.toInt())
+            true
+        }
+        SDL_EVENT_GAMEPAD_BUTTON_UP -> {
+            eventKind = PlatformEventKind.GAMEPAD_BUTTON_UP
+            gamepadId = GamepadId(event.gbutton.which)
+            gamepadButton = GamepadButton(event.gbutton.button.toInt())
+            true
+        }
+        SDL_EVENT_GAMEPAD_AXIS_MOTION -> {
+            eventKind = PlatformEventKind.GAMEPAD_AXIS_MOVED
+            gamepadId = GamepadId(event.gaxis.which)
+            gamepadAxis = GamepadAxis(event.gaxis.axis.toInt())
+            gamepadAxisValue = normalizedAxisValue(event.gaxis.value)
+            true
+        }
+        SDL_EVENT_WINDOW_FOCUS_GAINED -> {
+            eventKind = PlatformEventKind.WINDOW_FOCUS_GAINED
+            true
+        }
+        SDL_EVENT_WINDOW_FOCUS_LOST -> {
+            eventKind = PlatformEventKind.WINDOW_FOCUS_LOST
+            true
+        }
+        SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED -> {
+            eventKind = PlatformEventKind.WINDOW_RESIZED
+            pixelWidth = event.window.data1
+            pixelHeight = event.window.data2
+            true
+        }
+        SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED -> {
+            val window = SDL_GetWindowFromID(event.window.windowID)
+            val density = if (window == null) 0f else SDL_GetWindowPixelDensity(window)
+            if (density > 0f) {
+                eventKind = PlatformEventKind.WINDOW_DENSITY_CHANGED
+                pixelDensity = density
+                true
+            } else {
+                false
+            }
+        }
+        else -> false
+    }
+
+    private fun openGamepad(id: UInt): Boolean {
+        val gamepad = if (id in gamepads) null else SDL_OpenGamepad(id)
+        if (gamepad == null) return false
+        gamepads[id] = gamepad
+        eventKind = PlatformEventKind.GAMEPAD_CONNECTED
+        gamepadId = GamepadId(id)
+        gamepadName = SDL_GetGamepadName(gamepad)?.toKString().orEmpty()
+        return true
+    }
+
+    private fun closeGamepad(id: UInt): Boolean {
+        val gamepad = gamepads.remove(id) ?: return false
+        SDL_CloseGamepad(gamepad)
+        eventKind = PlatformEventKind.GAMEPAD_DISCONNECTED
+        gamepadId = GamepadId(id)
+        return true
+    }
 
     /**
      * Returns the next event from the queue, or `null` when the queue is empty.
@@ -348,8 +597,10 @@ public class EventPump : AutoCloseable {
                 PlatformEvent.MouseWheelScrolled(dx = wheel.x, dy = wheel.y)
             }
         }
-        SDL_EVENT_GAMEPAD_ADDED -> connectGamepadOrNull(event.gdevice.which)
-        SDL_EVENT_GAMEPAD_REMOVED -> disconnectGamepadOrNull(event.gdevice.which)
+        SDL_EVENT_GAMEPAD_ADDED ->
+            if (openGamepad(event.gdevice.which)) PlatformEvent.GamepadConnected(gamepadId, gamepadName) else null
+        SDL_EVENT_GAMEPAD_REMOVED ->
+            if (closeGamepad(event.gdevice.which)) PlatformEvent.GamepadDisconnected(gamepadId) else null
         SDL_EVENT_GAMEPAD_BUTTON_DOWN ->
             PlatformEvent.GamepadButtonDown(GamepadId(event.gbutton.which), GamepadButton(event.gbutton.button.toInt()))
         SDL_EVENT_GAMEPAD_BUTTON_UP ->
@@ -370,25 +621,6 @@ public class EventPump : AutoCloseable {
             if (density > 0f) PlatformEvent.WindowDensityChanged(density) else null
         }
         else -> null
-    }
-
-    /**
-     * Opens the gamepad [id] and returns its connection event, or `null` when it is already open or
-     * SDL cannot open it. SDL sends a second ADDED event when a joystick gains a mapping.
-     */
-    private fun connectGamepadOrNull(id: UInt): PlatformEvent? {
-        if (id in gamepads) return null
-        val gamepad = SDL_OpenGamepad(id) ?: return null
-        gamepads[id] = gamepad
-        val name = SDL_GetGamepadName(gamepad)?.toKString().orEmpty()
-        return PlatformEvent.GamepadConnected(GamepadId(id), name)
-    }
-
-    /** Closes the gamepad [id] and returns its disconnection event, or `null` when it was not open. */
-    private fun disconnectGamepadOrNull(id: UInt): PlatformEvent? {
-        val gamepad = gamepads.remove(id) ?: return null
-        SDL_CloseGamepad(gamepad)
-        return PlatformEvent.GamepadDisconnected(GamepadId(id))
     }
 
     private var isClosed = false

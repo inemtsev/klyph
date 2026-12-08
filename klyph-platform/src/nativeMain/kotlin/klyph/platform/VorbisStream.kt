@@ -12,6 +12,7 @@ import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.useContents
 import kotlinx.cinterop.value
@@ -145,6 +146,45 @@ public class VorbisStream private constructor(
             onSuccess = { it },
             onFailure = { null },
         )
+
+        /**
+         * Inspects the Ogg Vorbis header of [bytes] without copying the buffer to native memory or
+         * allocating a decode scratch buffer. Calls [onValid] with the channel count, sample rate
+         * and frame count when valid, or [onInvalid] with the failure reason.
+         */
+        @KlyphPlatformApi
+        public fun <R> probe(
+            bytes: ByteArray,
+            onValid: (channels: Int, sampleRate: Int, frameCount: Long) -> R,
+            onInvalid: (reason: String) -> R,
+        ): R {
+            if (bytes.isEmpty()) return onInvalid("data is empty")
+            return bytes.usePinned { pinned ->
+                memScoped {
+                    val error = alloc<IntVar>()
+                    val decoder = stb_vorbis_open_memory(pinned.addressOf(0).reinterpret(), bytes.size, error.ptr, null)
+                    if (decoder == null) {
+                        onInvalid("it is not a valid Ogg Vorbis file (stb_vorbis error ${error.value})")
+                    } else {
+                        try {
+                            var channels = 0
+                            var sampleRate = 0
+                            stb_vorbis_get_info(decoder).useContents {
+                                channels = this.channels
+                                sampleRate = sample_rate.toInt()
+                            }
+                            if (channels !in 1..2 || sampleRate <= 0) {
+                                onInvalid("it has $channels channels at $sampleRate Hz, and only mono and stereo are supported")
+                            } else {
+                                onValid(channels, sampleRate, stb_vorbis_stream_length_in_samples(decoder).toLong())
+                            }
+                        } finally {
+                            stb_vorbis_close(decoder)
+                        }
+                    }
+                }
+            }
+        }
 
         internal fun <R> openOrElse(
             bytes: ByteArray,

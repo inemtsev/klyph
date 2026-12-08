@@ -5,13 +5,16 @@ import cnames.structs.SDL_GPUCopyPass
 import cnames.structs.SDL_GPURenderPass
 import cnames.structs.SDL_GPUTexture
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.allocPointerTo
 import kotlinx.cinterop.convert
-import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.set
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import sdl3.SDL_BeginGPUCopyPass
@@ -37,6 +40,30 @@ import sdl3.SDL_PushGPUVertexUniformData
 import sdl3.SDL_UploadToGPUBuffer
 import sdl3.SDL_UploadToGPUTexture
 import sdl3.SDL_WaitAndAcquireGPUSwapchainTexture
+
+/**
+ * Process-wide native scratch structs reused by single-threaded SDL_GPU command recording so
+ * per-frame and per-draw calls do not enter `memScoped` or call `malloc`/`free`.
+ */
+internal object CommandScratch {
+    val swapchainTexture = nativeHeap.allocPointerTo<SDL_GPUTexture>()
+    val swapchainWidth = nativeHeap.alloc<UIntVar>()
+    val swapchainHeight = nativeHeap.alloc<UIntVar>()
+    val bufferLocation = nativeHeap.alloc<SDL_GPUTransferBufferLocation>().zeroed()
+    val bufferRegion = nativeHeap.alloc<SDL_GPUBufferRegion>().zeroed()
+    val textureTransfer = nativeHeap.alloc<SDL_GPUTextureTransferInfo>().zeroed()
+    val textureRegion = nativeHeap.alloc<SDL_GPUTextureRegion>().zeroed()
+    val blitInfo = nativeHeap.alloc<SDL_GPUBlitInfo>().zeroed()
+    val colorTarget = nativeHeap.alloc<SDL_GPUColorTargetInfo>().zeroed()
+    val storageBufferSlot = nativeHeap.allocPointerTo<SDL_GPUBuffer>()
+    val samplerBinding = nativeHeap.alloc<SDL_GPUTextureSamplerBinding>().zeroed()
+    val uniformFloats = nativeHeap.allocArray<FloatVar>(MAX_INLINE_UNIFORM_FLOATS)
+    val uniformUInts = nativeHeap.allocArray<UIntVar>(4).also {
+        for (i in 0 until 4) it[i] = 0u
+    }
+
+    const val MAX_INLINE_UNIFORM_FLOATS = 20
+}
 
 /**
  * A copy pass that is being recorded. Uploads go here, before any render pass of the frame.
@@ -72,10 +99,13 @@ public value class RenderPass internal constructor(internal val handle: CPointer
  * @throws SdlException if the swapchain cannot be acquired.
  */
 @KlyphPlatformApi
-public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? = memScoped {
-    val texture = allocPointerTo<SDL_GPUTexture>()
-    val width = alloc<UIntVar>()
-    val height = alloc<UIntVar>()
+public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? {
+    val texture = CommandScratch.swapchainTexture
+    val width = CommandScratch.swapchainWidth
+    val height = CommandScratch.swapchainHeight
+    texture.value = null
+    width.value = 0u
+    height.value = 0u
     if (!SDL_WaitAndAcquireGPUSwapchainTexture(handle, window.handle, texture.ptr, width.ptr, height.ptr)) {
         sdlFailure("SDL_WaitAndAcquireGPUSwapchainTexture")
     }
@@ -83,7 +113,7 @@ public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? = 
     window.swapchainTexture = texture.value
     window.swapchainWidth = width.value.toInt()
     window.swapchainHeight = height.value.toInt()
-    texture.value?.let { GpuTexture(it) }
+    return texture.value?.let { GpuTexture(it) }
 }
 
 /**
@@ -107,11 +137,11 @@ public fun CopyPass.uploadToBuffer(
     cycle: Cycle,
     sourceOffset: Int = 0,
     destinationOffset: Int = 0,
-): Unit = memScoped {
-    val location = alloc<SDL_GPUTransferBufferLocation>().zeroed()
+) {
+    val location = CommandScratch.bufferLocation
     location.transfer_buffer = source.handle
     location.offset = sourceOffset.toUInt()
-    val region = alloc<SDL_GPUBufferRegion>().zeroed()
+    val region = CommandScratch.bufferRegion
     region.buffer = destination.handle
     region.offset = destinationOffset.toUInt()
     region.size = sizeInBytes.toUInt()
@@ -139,17 +169,17 @@ public fun CopyPass.uploadToTexture(
     sourceOffset: Int = 0,
     x: Int = 0,
     y: Int = 0,
-): Unit = memScoped {
+) {
     require(width > 0) { "Upload width $width is not positive." }
     require(height > 0) { "Upload height $height is not positive." }
     require(sourceOffset >= 0) { "Upload source offset $sourceOffset is negative." }
     require(x >= 0 && y >= 0) { "Upload corner ($x, $y) is negative." }
-    val transfer = alloc<SDL_GPUTextureTransferInfo>().zeroed()
+    val transfer = CommandScratch.textureTransfer
     transfer.transfer_buffer = source.handle
     transfer.offset = sourceOffset.toUInt()
     transfer.pixels_per_row = width.toUInt()
     transfer.rows_per_layer = height.toUInt()
-    val region = alloc<SDL_GPUTextureRegion>().zeroed()
+    val region = CommandScratch.textureRegion
     region.texture = destination.handle
     region.x = x.toUInt()
     region.y = y.toUInt()
@@ -166,9 +196,9 @@ public fun CopyPass.uploadToTexture(
  * @throws IllegalArgumentException if [width] or [height] is not positive.
  */
 @KlyphPlatformApi
-public fun CommandBuffer.blit(source: GpuTexture, destination: GpuTexture, width: Int, height: Int): Unit = memScoped {
+public fun CommandBuffer.blit(source: GpuTexture, destination: GpuTexture, width: Int, height: Int) {
     require(width > 0 && height > 0) { "Blit size ${width}x$height is not positive." }
-    val info = alloc<SDL_GPUBlitInfo>().zeroed()
+    val info = CommandScratch.blitInfo
     info.source.texture = source.handle
     info.source.w = width.toUInt()
     info.source.h = height.toUInt()
@@ -182,12 +212,17 @@ public fun CommandBuffer.blit(source: GpuTexture, destination: GpuTexture, width
 
 /**
  * Begins a render pass that clears [target] to [clearColor] and keeps whatever is drawn into it.
+ * Pass [Cycle.CYCLE] for reusable offscreen targets so back-to-back frames do not stall on each other.
  *
  * @throws SdlException if the pass cannot be started.
  */
 @KlyphPlatformApi
-public fun CommandBuffer.beginRenderPass(target: GpuTexture, clearColor: Color): RenderPass = memScoped {
-    val info = alloc<SDL_GPUColorTargetInfo>().zeroed()
+public fun CommandBuffer.beginRenderPass(
+    target: GpuTexture,
+    clearColor: Color,
+    cycle: Cycle = Cycle.KEEP,
+): RenderPass {
+    val info = CommandScratch.colorTarget
     info.texture = target.handle
     info.clear_color.r = clearColor.red
     info.clear_color.g = clearColor.green
@@ -195,7 +230,8 @@ public fun CommandBuffer.beginRenderPass(target: GpuTexture, clearColor: Color):
     info.clear_color.a = clearColor.alpha
     info.load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR
     info.store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE
-    RenderPass(SDL_BeginGPURenderPass(handle, info.ptr, 1u, null) ?: sdlFailure("SDL_BeginGPURenderPass"))
+    info.cycle = cycle == Cycle.CYCLE
+    return RenderPass(SDL_BeginGPURenderPass(handle, info.ptr, 1u, null) ?: sdlFailure("SDL_BeginGPURenderPass"))
 }
 
 /**
@@ -204,8 +240,15 @@ public fun CommandBuffer.beginRenderPass(target: GpuTexture, clearColor: Color):
  */
 @KlyphPlatformApi
 public fun CommandBuffer.pushVertexUniforms(slot: Int, floats: FloatArray) {
-    floats.usePinned { pinned ->
-        SDL_PushGPUVertexUniformData(handle, slot.toUInt(), pinned.addressOf(0), (floats.size * 4).convert())
+    val size = floats.size
+    if (size <= CommandScratch.MAX_INLINE_UNIFORM_FLOATS) {
+        val scratch = CommandScratch.uniformFloats
+        for (i in 0 until size) scratch[i] = floats[i]
+        SDL_PushGPUVertexUniformData(handle, slot.toUInt(), scratch, (size * 4).convert())
+    } else {
+        floats.usePinned { pinned ->
+            SDL_PushGPUVertexUniformData(handle, slot.toUInt(), pinned.addressOf(0), (size * 4).convert())
+        }
     }
 }
 
@@ -217,16 +260,16 @@ public fun RenderPass.bind(pipeline: GraphicsPipeline) {
 
 /** Binds [buffer] as vertex storage buffer [slot]. */
 @KlyphPlatformApi
-public fun RenderPass.bindVertexStorageBuffer(slot: Int, buffer: GpuBuffer): Unit = memScoped {
-    val slotBuffer = allocPointerTo<SDL_GPUBuffer>()
+public fun RenderPass.bindVertexStorageBuffer(slot: Int, buffer: GpuBuffer) {
+    val slotBuffer = CommandScratch.storageBufferSlot
     slotBuffer.value = buffer.handle
     SDL_BindGPUVertexStorageBuffers(handle, slot.toUInt(), slotBuffer.ptr, 1u)
 }
 
 /** Binds [texture] with [sampler] as fragment sampler [slot]. */
 @KlyphPlatformApi
-public fun RenderPass.bindFragmentSampler(slot: Int, texture: GpuTexture, sampler: Sampler): Unit = memScoped {
-    val binding = alloc<SDL_GPUTextureSamplerBinding>().zeroed()
+public fun RenderPass.bindFragmentSampler(slot: Int, texture: GpuTexture, sampler: Sampler) {
+    val binding = CommandScratch.samplerBinding
     binding.texture = texture.handle
     binding.sampler = sampler.handle
     SDL_BindGPUFragmentSamplers(handle, slot.toUInt(), binding.ptr, 1u)

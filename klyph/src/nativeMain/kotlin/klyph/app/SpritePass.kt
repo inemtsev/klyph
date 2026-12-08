@@ -3,6 +3,7 @@ package klyph.app
 import klyph.entity.World
 import klyph.platform.Color
 import klyph.platform.CommandBuffer
+import klyph.platform.Cycle
 import klyph.platform.FrameCapture
 import klyph.platform.GpuDevice
 import klyph.platform.GpuTexture
@@ -53,6 +54,9 @@ internal class SpritePass(
     /** The window's drawable height in pixels, kept current by [resize]; the offscreen texture's size. */
     private var pixelHeight = window.pixelHeight
 
+    /** The window's pixel density, kept current by [updateDensity]. */
+    private var pixelDensity = window.pixelDensity
+
     /** Glyph quads of the world's `Text` components and quads of its particles, refilled every frame. */
     private val textQuads = QuadBuffer()
 
@@ -72,6 +76,11 @@ internal class SpritePass(
     fun resize(width: Int, height: Int) {
         pixelWidth = width
         pixelHeight = height
+    }
+
+    /** Notes that the window's pixel density is now [density]. */
+    fun updateDensity(density: Float) {
+        pixelDensity = density
     }
 
     /**
@@ -152,9 +161,10 @@ internal class SpritePass(
 
         var calls = 0
         if (count > 0) renderer.upload(commands)
-        val pass = commands.beginRenderPass(renderTarget, clearColor)
+        val targetCycle = if (target == RenderTarget.OFFSCREEN && gpuSync == GpuSync.NONE) Cycle.CYCLE else Cycle.KEEP
+        val pass = commands.beginRenderPass(renderTarget, clearColor, targetCycle)
         if (count > 0) {
-            val density = window.pixelDensity
+            val density = pixelDensity
             val screenWidth = (targetWidth / density).coerceAtLeast(1f)
             val screenHeight = (targetHeight / density).coerceAtLeast(1f)
             calls = renderer.draw(commands, pass, camera, screenWidth, screenHeight)
