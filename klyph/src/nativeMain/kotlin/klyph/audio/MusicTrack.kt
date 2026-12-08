@@ -74,11 +74,11 @@ public class MusicTrack(
          * @throws AudioException if [bytes] is empty, is not an Ogg Vorbis file, is corrupt, or has
          *   more than two channels.
          */
-        public fun fromOgg(bytes: ByteArray): MusicTrack {
-            val data = bytes.copyOf()
-            // Opened once here to check the file and read its format; each play opens its own.
-            return VorbisStream.open(data).use { trackOf(data, it) }
-        }
+        public fun fromOgg(bytes: ByteArray): MusicTrack = VorbisStream.probe(
+            bytes,
+            onValid = { channels, sampleRate, frameCount -> trackOf(bytes.copyOf(), channels, sampleRate, frameCount) },
+            onInvalid = { reason -> throw AudioException("Vorbis data could not be opened: $reason.") },
+        )
 
         /**
          * Returns a track that streams the Ogg Vorbis file held in [bytes] as [fromOgg] does, or
@@ -87,15 +87,16 @@ public class MusicTrack(
          *
          * @sample samples.audio.MusicTracks.fromOggOrNull
          */
-        public fun fromOggOrNull(bytes: ByteArray): MusicTrack? {
-            val data = bytes.copyOf()
-            return VorbisStream.openOrNull(data)?.use { trackOf(data, it) }
-        }
+        public fun fromOggOrNull(bytes: ByteArray): MusicTrack? = VorbisStream.probe(
+            bytes,
+            onValid = { channels, sampleRate, frameCount -> trackOf(bytes.copyOf(), channels, sampleRate, frameCount) },
+            onInvalid = { null },
+        )
 
-        /** Returns a track over [data], which [probe] was opened on, with [probe]'s format and length. */
-        private fun trackOf(data: ByteArray, probe: VorbisStream): MusicTrack {
-            val duration = (probe.frameCount * NANOS_PER_SECOND / probe.sampleRate).nanoseconds
-            return MusicTrack(duration, probe.channels, probe.sampleRate) { VorbisPcmStream(VorbisStream.open(data)) }
+        /** Returns a track over [data] with the probed format and length. */
+        private fun trackOf(data: ByteArray, channels: Int, sampleRate: Int, frameCount: Long): MusicTrack {
+            val duration = (frameCount * NANOS_PER_SECOND / sampleRate).nanoseconds
+            return MusicTrack(duration, channels, sampleRate) { VorbisPcmStream(VorbisStream.open(data)) }
         }
     }
 }

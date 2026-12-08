@@ -36,6 +36,15 @@ internal class Coupling(private val world: PhysicsWorld) {
     // The body each particle is attached to, for this step, or -1: a particle doesn't bump into the
     // body it's tied to, or it would fight its own attachment.
     private var tiedTo = IntArray(0)
+    private var hasAttachments = false
+
+    // Broadphase pairs pre-split in [beginStep] into grain-rigid and soft-rigid lists, already filtered.
+    private var grainParticles = IntArray(64)
+    private var grainBodies = IntArray(64)
+    private var grainPairCount = 0
+    private var softBodies = IntArray(64)
+    private var softRigidBodies = IntArray(64)
+    private var softPairCount = 0
 
     // The nearest edge of a soft body's outline, from [nearestEdge].
     private var nearEdge = 0
@@ -87,14 +96,56 @@ internal class Coupling(private val world: PhysicsWorld) {
         val ahead = dt / world.substepLength
         fileSoftBodies(ahead)
         fileGrains(ahead)
-        if (bp.count > 1) bp.build()
-        active = bp.pairCount > 0
-        if (tiedTo.size < ps.end) tiedTo = IntArray(max(ps.end, 2 * tiedTo.size))
-        tiedTo.fill(-1, 0, ps.end)
+        grainPairCount = 0
+        softPairCount = 0
+        if (bp.count > 1) {
+            bp.build()
+            splitPairs()
+        }
+        active = grainPairCount > 0 || softPairCount > 0
         val tied = world.attachments
-        for (a in 0 until tied.end) {
-            // a disabled body's attachment holds nothing, and must not hide an active one's on the same particle
-            if (tied.isAlive(a) && tied.particle(a) < ps.end && bodies.isActive(tied.body(a))) tiedTo[tied.particle(a)] = tied.body(a)
+        hasAttachments = tied.size > 0
+        if (hasAttachments) {
+            if (tiedTo.size < ps.end) tiedTo = IntArray(max(ps.end, 2 * tiedTo.size))
+            tiedTo.fill(-1, 0, ps.end)
+            for (a in 0 until tied.end) {
+                // a disabled body's attachment holds nothing, and must not hide an active one's on the same particle
+                if (tied.isAlive(a) && tied.particle(a) < ps.end && bodies.isActive(tied.body(a))) {
+                    tiedTo[tied.particle(a)] = tied.body(a)
+                }
+            }
+        }
+    }
+
+    private fun splitPairs() {
+        val pairs = broadphase.pairs
+        val filtered = ps.anyFiltered || bodies.anyFiltered
+        for (i in 0 until broadphase.pairCount) {
+            val a = pairs[2 * i]
+            val b = pairs[2 * i + 1]
+            val kindA = a % KINDS
+            if ((kindA == RIGID) == (b % KINDS == RIGID)) continue
+            val body = if (kindA == RIGID) a / KINDS else b / KINDS
+            val other = if (kindA == RIGID) b else a
+            val isParticle = other % KINDS == PARTICLE
+            val idx = other / KINDS
+            val p = if (isParticle) idx else soft.core(idx)
+            if (filtered && !PhysicsLayers.collides(ps.category[p], ps.mask[p], bodies.category[body], bodies.mask[body])) continue
+            if (isParticle) {
+                if (grainPairCount == grainParticles.size) {
+                    grainParticles = grainParticles.copyOf(grainPairCount * 2)
+                    grainBodies = grainBodies.copyOf(grainPairCount * 2)
+                }
+                grainParticles[grainPairCount] = idx
+                grainBodies[grainPairCount++] = body
+            } else {
+                if (softPairCount == softBodies.size) {
+                    softBodies = softBodies.copyOf(softPairCount * 2)
+                    softRigidBodies = softRigidBodies.copyOf(softPairCount * 2)
+                }
+                softBodies[softPairCount] = idx
+                softRigidBodies[softPairCount++] = body
+            }
         }
     }
 
@@ -123,7 +174,8 @@ internal class Coupling(private val world: PhysicsWorld) {
             val bt = t - MARGIN
             val br = r + MARGIN
             val bb = b + MARGIN
-            if (!missesRigidBounds(bl, bt, br, bb)) bp.add(id(s, SOFT), bl, bt, br, bb, passive = true)
+            val inX = bl <= rigidRight && br >= rigidLeft
+            if (inX && bt <= rigidBottom && bb >= rigidTop) bp.add(id(s, SOFT), bl, bt, br, bb, passive = true)
         }
     }
 
@@ -141,36 +193,24 @@ internal class Coupling(private val world: PhysicsWorld) {
             val gt = min(gy, gy + my) - grow
             val gr = max(gx, gx + mx) + grow
             val gb = max(gy, gy + my) + grow
-            if (!missesRigidBounds(gl, gt, gr, gb)) bp.add(id(p, PARTICLE), gl, gt, gr, gb, passive = true)
+            val inX = gl <= rigidRight && gr >= rigidLeft
+            if (inX && gt <= rigidBottom && gb >= rigidTop) bp.add(id(p, PARTICLE), gl, gt, gr, gb, passive = true)
         }
-    }
-
-    @Suppress("NOTHING_TO_INLINE")
-    private inline fun missesRigidBounds(left: Float, top: Float, right: Float, bottom: Float): Boolean {
-        val outsideX = left > rigidRight || right < rigidLeft
-        val outsideY = top > rigidBottom || bottom < rigidTop
-        return outsideX || outsideY
     }
 
     /** One pass over every pair of a rigid body and something soft that the broadphase found this step. */
     fun solve() {
         if (!active) return
-        val bp = broadphase
-        for (i in 0 until bp.pairCount) {
-            val a = bp.pairA(i)
-            val b = bp.pairB(i)
-            val kindA = a % KINDS
-            val kindB = b % KINDS
-            if ((kindA == RIGID) == (kindB == RIGID)) continue
-            val body = if (kindA == RIGID) a / KINDS else b / KINDS
-            val other = if (kindA == RIGID) b else a
-            if (other % KINDS == PARTICLE) {
-                particleAgainstBody(other / KINDS, body)
-            } else {
-                val s = other / KINDS
-                for (k in 0..soft.ringCount(s)) particleAgainstBody(soft.particle(s, k), body)
-                cornersAgainstSoftBody(body, s)
-            }
+        val gp = grainParticles
+        val gb = grainBodies
+        for (i in 0 until grainPairCount) particleAgainstBody(gp[i], gb[i])
+        val sb = softBodies
+        val sr = softRigidBodies
+        for (i in 0 until softPairCount) {
+            val s = sb[i]
+            val body = sr[i]
+            for (k in 0..soft.ringCount(s)) particleAgainstBody(soft.particle(s, k), body)
+            cornersAgainstSoftBody(body, s)
         }
     }
 
@@ -179,13 +219,13 @@ internal class Coupling(private val world: PhysicsWorld) {
      * and the body back at the point it touched.
      */
     private fun particleAgainstBody(p: Int, body: Int) {
-        if ((ps.anyFiltered || bodies.anyFiltered) && !PhysicsLayers.collides(ps.category[p], ps.mask[p], bodies.category[body], bodies.mask[body])) return
         if (bodies.sensor[body]) {
             senseParticle(p, body)
             return
         }
         val wp = ps.invMass[p]
-        if (wp == 0f && bodies.invMass[body] == 0f || tiedTo[p] == body) return
+        if (wp == 0f && bodies.invMass[body] == 0f) return
+        if (hasAttachments && tiedTo[p] == body) return
         val x = ps.x[p]
         val y = ps.y[p]
         val radius = max(ps.radius[p], SKIN)
@@ -343,12 +383,32 @@ internal class Coupling(private val world: PhysicsWorld) {
         for (e in 0 until n) {
             val a = soft.particle(s, e)
             val b = soft.particle(s, if (e + 1 == n) 0 else e + 1)
-            val ex = ps.x[b] - ps.x[a]
-            val ey = ps.y[b] - ps.y[a]
-            val lengthSquared = ex * ex + ey * ey
-            val t = if (lengthSquared == 0f) 0f else (((x - ps.x[a]) * ex + (y - ps.y[a]) * ey) / lengthSquared).coerceIn(0f, 1f)
-            val qx = ps.x[a] + ex * t
-            val qy = ps.y[a] + ey * t
+            val ax = ps.x[a]
+            val ay = ps.y[a]
+            val bx = ps.x[b]
+            val by = ps.y[b]
+            val ex = bx - ax
+            val ey = by - ay
+            val dot = (x - ax) * ex + (y - ay) * ey
+            val t: Float
+            val qx: Float
+            val qy: Float
+            if (dot <= 0f) {
+                t = 0f
+                qx = ax
+                qy = ay
+            } else {
+                val lengthSquared = ex * ex + ey * ey
+                if (dot >= lengthSquared) {
+                    t = 1f
+                    qx = bx
+                    qy = by
+                } else {
+                    t = dot / lengthSquared
+                    qx = ax + ex * t
+                    qy = ay + ey * t
+                }
+            }
             val d = (x - qx) * (x - qx) + (y - qy) * (y - qy)
             if (d < nearDistanceSquared) {
                 nearDistanceSquared = d

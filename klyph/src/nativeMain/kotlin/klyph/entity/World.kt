@@ -25,7 +25,8 @@ public class World(initialCapacity: Int = 1024) {
     private var freeSlots = IntArray(16)
     private var freeCount = 0
     private var nextSlot = 0
-    private val stores = HashMap<ComponentType<*>, ComponentStore<*>>()
+    private var storesById = arrayOfNulls<ComponentStore<*>>(INITIAL_STORE_CAPACITY)
+    private val activeStores = ArrayList<ComponentStore<*>>()
 
     /** Number of live entities. */
     public var entityCount: Int = 0
@@ -68,10 +69,12 @@ public class World(initialCapacity: Int = 1024) {
         var head = 0
         if (childrenStore != null) {
             while (head < size) {
-                val list = childrenStore.getOrNull(Entity(queue[head++]))?.entities ?: continue
-                for (k in 0 until list.size) {
+                val children = childrenStore.getOrNull(Entity(queue[head++])) ?: continue
+                val list = children.entities
+                val count = children.size
+                for (k in 0 until count) {
                     if (size == queue.size) queue = queue.copyOf(size * 2)
-                    queue[size++] = list[k].raw
+                    queue[size++] = list[k]
                 }
             }
         }
@@ -83,7 +86,7 @@ public class World(initialCapacity: Int = 1024) {
 
     /** Removes the components of [entity] and frees its slot. */
     private fun release(entity: Entity) {
-        for (store in stores.values) store.remove(entity)
+        for (i in 0 until activeStores.size) activeStores[i].remove(entity)
         val index = entity.index
         alive[index] = false
         owners[index] = NO_OWNER
@@ -176,7 +179,7 @@ public class World(initialCapacity: Int = 1024) {
         }
         val childrenStore = store(Children)
         val siblings = childrenStore.getOrNull(parent) ?: Children().also { childrenStore.set(parent, it) }
-        siblings.entities.add(child)
+        siblings.add(child)
     }
 
     /**
@@ -209,14 +212,14 @@ public class World(initialCapacity: Int = 1024) {
      * @sample samples.entity.Hierarchies.setParent
      */
     public fun childrenOf(parent: Entity): List<Entity> =
-        storeOrNull(Children)?.getOrNull(parent)?.entities?.toList() ?: emptyList()
+        storeOrNull(Children)?.getOrNull(parent)?.toList() ?: emptyList()
 
     /** Removes [child] from [parent]'s children, dropping the record once it is empty. */
     private fun detach(parent: Entity, child: Entity) {
         val childrenStore = storeOrNull(Children) ?: return
         val siblings = childrenStore.getOrNull(parent) ?: return
-        siblings.entities.remove(child)
-        if (siblings.entities.isEmpty()) childrenStore.remove(parent)
+        siblings.remove(child)
+        if (siblings.size == 0) childrenStore.remove(parent)
     }
 
     /**
@@ -237,7 +240,7 @@ public class World(initialCapacity: Int = 1024) {
      * @sample samples.entity.Worlds.remove
      */
     public fun <T : Any> remove(entity: Entity, type: ComponentType<T>): Boolean =
-        stores[type]?.remove(entity) ?: false
+        storeOrNull(type)?.remove(entity) ?: false
 
     /**
      * Returns the [type] component of [entity], or `null` if it has none.
@@ -342,18 +345,35 @@ public class World(initialCapacity: Int = 1024) {
 
     @PublishedApi
     @Suppress("UNCHECKED_CAST")
-    internal fun <T : Any> storeOrNull(type: ComponentType<T>): ComponentStore<T>? =
-        stores[type] as ComponentStore<T>?
+    internal fun <T : Any> storeOrNull(type: ComponentType<T>): ComponentStore<T>? {
+        val id = type.id
+        return if (id < storesById.size) storesById[id] as ComponentStore<T>? else null
+    }
 
     /** Work stack of raw entity handles reused by [propagateTransforms] and [composeWorldTransform] across frames. */
     internal var transformStack: LongArray = LongArray(32)
+
+    /** Parallel work stack of dense [Children] slots reused by [propagateTransforms] across frames. */
+    internal var transformSlots: IntArray = IntArray(32)
 
     /** Work queue of raw entity handles reused by [destroy] to collect a subtree. */
     private var destroyQueue: LongArray = LongArray(32)
 
     @Suppress("UNCHECKED_CAST")
-    internal fun <T : Any> store(type: ComponentType<T>): ComponentStore<T> =
-        stores.getOrPut(type) { ComponentStore<T>(alive.size) } as ComponentStore<T>
+    internal fun <T : Any> store(type: ComponentType<T>): ComponentStore<T> {
+        val id = type.id
+        if (id >= storesById.size) {
+            var grown = storesById.size * 2
+            while (grown <= id) grown *= 2
+            storesById = storesById.copyOf(grown)
+        }
+        val existing = storesById[id]
+        if (existing != null) return existing as ComponentStore<T>
+        val created = ComponentStore<T>(alive.size)
+        storesById[id] = created
+        activeStores.add(created)
+        return created
+    }
 
     private fun allocateSlot(): Int {
         if (nextSlot == alive.size) {
@@ -361,15 +381,16 @@ public class World(initialCapacity: Int = 1024) {
             alive = alive.copyOf(capacity)
             owners = owners.copyOf(capacity)
             generations = generations.copyOf(capacity)
-            for (store in stores.values) store.ensureEntityCapacity(capacity)
+            for (i in 0 until activeStores.size) activeStores[i].ensureEntityCapacity(capacity)
         }
         return nextSlot++
     }
 
-    override fun toString(): String = "World(entities=$entityCount, componentTypes=${stores.size})"
+    override fun toString(): String = "World(entities=$entityCount, componentTypes=${activeStores.size})"
 
     internal companion object {
         /** The owner of entities that belong to no scene. */
         const val NO_OWNER: Int = 0
+        private const val INITIAL_STORE_CAPACITY: Int = 32
     }
 }

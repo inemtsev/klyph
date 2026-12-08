@@ -39,31 +39,7 @@ internal class QuadBuffer(initialCapacity: Int = 64) {
         layer: Int,
         space: DrawSpace,
     ) {
-        val index = count
-        if (index == layers.size) grow(index + 1)
-        val base = index * SPRITE_RECORD_FLOATS
-        val records = records
-        records[base] = x
-        records[base + 1] = y
-        records[base + 2] = rotation
-        records[base + 3] = 0f
-        records[base + 4] = width
-        records[base + 5] = height
-        // The origin is the center, the point the quad is turned about.
-        records[base + 6] = 0.5f
-        records[base + 7] = 0.5f
-        records[base + 8] = region.u0
-        records[base + 9] = region.v0
-        records[base + 10] = region.u1
-        records[base + 11] = region.v1
-        records[base + 12] = color.red
-        records[base + 13] = color.green
-        records[base + 14] = color.blue
-        records[base + 15] = color.alpha
-        layers[index] = layer
-        textures[index] = region.texture
-        spaces[index] = space
-        count = index + 1
+        addAt(region, x, y, width, height, rotation, originX = 0.5f, originY = 0.5f, color, layer, space)
     }
 
     /**
@@ -85,11 +61,30 @@ internal class QuadBuffer(initialCapacity: Int = 64) {
         layer: Int,
         space: DrawSpace,
     ) {
-        add(region, x, y, width, height, rotation, color, layer, space)
-        // The quad just added has the center as its origin; replace it with the caller's.
-        val base = (count - 1) * SPRITE_RECORD_FLOATS
+        val index = count
+        if (index == layers.size) grow(index + 1)
+        val base = index * SPRITE_RECORD_FLOATS
+        val records = records
+        records[base] = x
+        records[base + 1] = y
+        records[base + 2] = rotation
+        records[base + 3] = 0f
+        records[base + 4] = width
+        records[base + 5] = height
         records[base + 6] = originX
         records[base + 7] = originY
+        records[base + 8] = region.u0
+        records[base + 9] = region.v0
+        records[base + 10] = region.u1
+        records[base + 11] = region.v1
+        records[base + 12] = color.red
+        records[base + 13] = color.green
+        records[base + 14] = color.blue
+        records[base + 15] = color.alpha
+        layers[index] = layer
+        textures[index] = region.texture
+        spaces[index] = space
+        count = index + 1
     }
 
     /**
@@ -114,11 +109,30 @@ internal class QuadBuffer(initialCapacity: Int = 64) {
         layer: Int,
         space: DrawSpace,
     ) {
-        addAt(region, x, y, width, height, rotation, originX, originY, color, layer, space)
-        // The quad just added has the region's own far corner; replace it with the wrapped one.
-        val base = (count - 1) * SPRITE_RECORD_FLOATS
+        val index = count
+        if (index == layers.size) grow(index + 1)
+        val base = index * SPRITE_RECORD_FLOATS
+        val records = records
+        records[base] = x
+        records[base + 1] = y
+        records[base + 2] = rotation
+        records[base + 3] = 0f
+        records[base + 4] = width
+        records[base + 5] = height
+        records[base + 6] = originX
+        records[base + 7] = originY
+        records[base + 8] = region.u0
+        records[base + 9] = region.v0
         records[base + 10] = region.u0 + width / tileWidth
         records[base + 11] = region.v0 + height / tileHeight
+        records[base + 12] = color.red
+        records[base + 13] = color.green
+        records[base + 14] = color.blue
+        records[base + 15] = color.alpha
+        layers[index] = layer
+        textures[index] = region.texture
+        spaces[index] = space
+        count = index + 1
     }
 
     /**

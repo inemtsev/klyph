@@ -215,4 +215,77 @@ class SpriteOrderTest {
             assertEquals(sprites.size, next)
         }
     }
+
+    @Test
+    fun extractModeFallsBackToScratchWhenGroupStartsKeepShiftingAndRecoversWhenStable() {
+        val a = Texture(8, 8)
+        val b = Texture(8, 8)
+        val order = SpriteOrder()
+        val mode = SpriteExtractMode()
+
+        fun step(sprites: List<Pair<Int, Texture>>) {
+            when (mode.current) {
+                SpriteExtractMode.MODE_SORTED -> {
+                    order.begin()
+                    for ((layer, texture) in sprites) order.addWithoutPosition(layer, texture)
+                    order.finish()
+                    if (!order.isSorted) {
+                        order.begin()
+                        for ((layer, texture) in sprites) order.add(layer, texture)
+                        order.finish()
+                    }
+                    mode.update(order.isSorted, predictionHeld = false)
+                }
+                SpriteExtractMode.MODE_PLACED -> {
+                    order.begin()
+                    for ((layer, texture) in sprites) order.place(layer, texture)
+                    order.finish()
+                    val held = order.predictionHeld
+                    if (!held) {
+                        order.begin()
+                        for ((layer, texture) in sprites) order.add(layer, texture)
+                        order.finish()
+                        // Recovery pass re-finishes the same frame, so order.predictionHeld becomes true here.
+                        assertTrue(order.predictionHeld)
+                    }
+                    mode.update(order.isSorted, held)
+                }
+                else -> {
+                    order.begin()
+                    for ((layer, texture) in sprites) order.add(layer, texture)
+                    order.finish()
+                    mode.update(order.isSorted, order.predictionHeld)
+                }
+            }
+        }
+
+        fun shifting(aCount: Int): List<Pair<Int, Texture>> =
+            listOf(0 to a, 0 to b) + List(aCount) { 0 to a } + listOf(0 to b)
+
+        assertEquals(SpriteExtractMode.MODE_SORTED, mode.current)
+
+        // First unsorted frame transitions from sorted to placed.
+        step(shifting(1))
+        assertEquals(SpriteExtractMode.MODE_PLACED, mode.current)
+
+        // First shift misses placement once; stays in placed until SCRATCH_FALLBACK_MISSES misses.
+        step(shifting(2))
+        assertEquals(SpriteExtractMode.MODE_PLACED, mode.current)
+
+        // Second consecutive shift reaches the fallback threshold and switches to scratch.
+        step(shifting(3))
+        assertEquals(SpriteExtractMode.MODE_SCRATCH, mode.current)
+
+        // Continued shifts stay in scratch without re-entering placed.
+        step(shifting(4))
+        assertEquals(SpriteExtractMode.MODE_SCRATCH, mode.current)
+
+        // Once group starts repeat across frames, scratch recovers back to placed.
+        step(shifting(4))
+        assertEquals(SpriteExtractMode.MODE_PLACED, mode.current)
+
+        // Sorted input returns to sorted mode.
+        step(listOf(0 to a, 0 to a, 0 to b))
+        assertEquals(SpriteExtractMode.MODE_SORTED, mode.current)
+    }
 }

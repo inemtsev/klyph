@@ -4,8 +4,14 @@ import cnames.structs.SDL_GPUCommandBuffer
 import cnames.structs.SDL_GPUDevice
 import cnames.structs.SDL_GPUFence
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.allocPointerTo
+import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.ptr
+import kotlinx.cinterop.set
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.value
 import sdl3.SDL_AcquireGPUCommandBuffer
+import sdl3.SDL_CancelGPUCommandBuffer
 import sdl3.SDL_ClaimWindowForGPUDevice
 import sdl3.SDL_CreateGPUDevice
 import sdl3.SDL_DestroyGPUDevice
@@ -18,16 +24,12 @@ import sdl3.SDL_GPU_SHADERFORMAT_SPIRV
 import sdl3.SDL_GetGPUDeviceDriver
 import sdl3.SDL_GetGPUShaderFormats
 import sdl3.SDL_GetGPUSwapchainTextureFormat
-
+import sdl3.SDL_PushGPUVertexUniformData
 import sdl3.SDL_ReleaseWindowFromGPUDevice
-import sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence
-import sdl3.SDL_WaitForGPUFences
-import kotlinx.cinterop.allocPointerTo
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.value
 import sdl3.SDL_SetGPUSwapchainParameters
 import sdl3.SDL_SubmitGPUCommandBuffer
+import sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence
+import sdl3.SDL_WaitForGPUFences
 import sdl3.SDL_WindowSupportsGPUPresentMode
 
 /**
@@ -145,11 +147,38 @@ public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GP
     public fun acquireCommandBuffer(): CommandBuffer =
         CommandBuffer(SDL_AcquireGPUCommandBuffer(handle) ?: sdlFailure("SDL_AcquireGPUCommandBuffer"))
 
+    private var isClosed = false
+    private var uploadStaging: TransferBuffer? = null
+    private var uploadStagingSize: Int = 0
+    internal val fenceSlot = nativeHeap.allocPointerTo<SDL_GPUFence>()
+
+    internal fun ensureUploadStaging(sizeInBytes: Int): TransferBuffer {
+        val current = uploadStaging
+        if (current != null && sizeInBytes <= uploadStagingSize) return current
+        var grown = if (uploadStagingSize > 0) uploadStagingSize else INITIAL_UPLOAD_STAGING_BYTES
+        while (grown < sizeInBytes) grown *= 2
+        val created = createTransferBuffer(grown)
+        current?.let { release(it) }
+        uploadStaging = created
+        uploadStagingSize = grown
+        return created
+    }
+
     override fun close() {
+        if (isClosed) return
+        isClosed = true
+        uploadStaging?.let { release(it) }
+        uploadStaging = null
+        uploadStagingSize = 0
+        nativeHeap.free(fenceSlot.rawPtr)
         SDL_DestroyGPUDevice(handle)
     }
 
     override fun toString(): String = "GpuDevice(driver=$driverName)"
+
+    private companion object {
+        const val INITIAL_UPLOAD_STAGING_BYTES = 256 * 1024
+    }
 }
 
 /**
@@ -192,7 +221,27 @@ public value class CommandBuffer internal constructor(internal val handle: CPoin
     public fun submitAndAcquireFence(): GpuFence =
         GpuFence(SDL_SubmitGPUCommandBufferAndAcquireFence(handle) ?: sdlFailure("SDL_SubmitGPUCommandBufferAndAcquireFence"))
 
+    /**
+     * Discards this command buffer without sending it to the GPU. Valid only before a swapchain
+     * texture has been acquired into it, or when acquisition returned `null`.
+     *
+     * @throws SdlException if cancellation fails.
+     */
+    public fun cancel() {
+        if (!SDL_CancelGPUCommandBuffer(handle)) sdlFailure("SDL_CancelGPUCommandBuffer")
+    }
+
     override fun toString(): String = "CommandBuffer"
+}
+
+/**
+ * Pushes a single 16-byte padded `uint` [value] into vertex uniform [slot] without allocating.
+ */
+@KlyphPlatformApi
+public fun CommandBuffer.pushVertexUniformUInt(slot: Int, value: Int) {
+    val scratch = CommandScratch.uniformUInts
+    scratch[0] = value.toUInt()
+    SDL_PushGPUVertexUniformData(handle, slot.toUInt(), scratch, 16u)
 }
 
 /**
@@ -209,9 +258,8 @@ public value class GpuFence internal constructor(internal val handle: CPointer<S
  * @throws SdlException if waiting fails.
  */
 @KlyphPlatformApi
-public fun GpuDevice.waitFor(fence: GpuFence): Unit = memScoped {
-    val fences = allocPointerTo<SDL_GPUFence>()
-    fences.value = fence.handle
-    if (!SDL_WaitForGPUFences(handle, true, fences.ptr, 1u)) sdlFailure("SDL_WaitForGPUFences")
+public fun GpuDevice.waitFor(fence: GpuFence) {
+    fenceSlot.value = fence.handle
+    if (!SDL_WaitForGPUFences(handle, true, fenceSlot.ptr, 1u)) sdlFailure("SDL_WaitForGPUFences")
 }
 

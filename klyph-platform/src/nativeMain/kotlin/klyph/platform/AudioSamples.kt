@@ -187,6 +187,9 @@ public class AudioSamples private constructor(
                 if (sourceLength.value > Int.MAX_VALUE.toUInt()) {
                     return "it holds more than ${Int.MAX_VALUE} bytes of audio"
                 }
+                if (source.format == SDL_AUDIO_F32 && source.channels in 1..2) {
+                    return copyFloatSamples(sourceBuffer, sourceLength.value.toInt(), channels, source.freq)
+                }
                 val target = alloc<SDL_AudioSpec>()
                 target.format = SDL_AUDIO_F32
                 target.channels = channels
@@ -204,21 +207,30 @@ public class AudioSamples private constructor(
                 if (!converted) return sdlErrorText()
                 val targetBuffer = targetData.value ?: return AudioSamples(channels, source.freq, FloatArray(0))
                 try {
-                    // Whole frames only, in case the converter ever hands back a partial one.
-                    val floats = targetLength.value / BYTES_PER_FLOAT / channels * channels
-                    val samples = FloatArray(floats)
-                    if (floats > 0) {
-                        samples.usePinned { pinned ->
-                            memcpy(pinned.addressOf(0), targetBuffer, (floats.toLong() * BYTES_PER_FLOAT).convert())
-                        }
-                    }
-                    AudioSamples(channels, source.freq, samples)
+                    copyFloatSamples(targetBuffer, targetLength.value, channels, source.freq)
                 } finally {
                     SDL_free(targetBuffer)
                 }
             } finally {
                 SDL_free(sourceBuffer)
             }
+        }
+
+        private fun copyFloatSamples(
+            buffer: kotlinx.cinterop.CPointer<UByteVar>,
+            byteLength: Int,
+            channels: Int,
+            sampleRate: Int,
+        ): AudioSamples {
+            // Whole frames only, in case the converter ever hands back a partial one.
+            val floats = byteLength / BYTES_PER_FLOAT / channels * channels
+            val samples = FloatArray(floats)
+            if (floats > 0) {
+                samples.usePinned { pinned ->
+                    memcpy(pinned.addressOf(0), buffer, (floats.toLong() * BYTES_PER_FLOAT).convert())
+                }
+            }
+            return AudioSamples(channels, sampleRate, samples)
         }
 
         /** Returns the decoded [AudioSamples], or the reason for the failure as a [String]. */

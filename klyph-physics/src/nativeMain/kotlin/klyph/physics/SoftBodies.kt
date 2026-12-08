@@ -128,7 +128,7 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         requirePlacement(shape, dx, dy)
         val body = slots.take()
         if (body == start.size) grow()
-        ensurePools(n + 1, 2 * n)
+        ensurePools(body, n + 1, 2 * n)
         start[body] = particleUsed
         ringCounts[body] = n
         linkStart[body] = linkUsed
@@ -172,8 +172,9 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
     }
 
     /**
-     * Removes [body], its particles and its constraints. Its slot is reused; the room it took in the pools
-     * is not. From then on [isAlive] returns `false` for [body], and the store rejects it.
+     * Removes [body], its particles and its constraints. Its slot is reused, and its pool space is
+     * reclaimed when the pools compact. From then on [isAlive] returns `false` for [body], and the
+     * store rejects it.
      *
      * @throws IllegalArgumentException if [body] was already removed or belongs to another world.
      */
@@ -526,13 +527,49 @@ public class SoftBodies internal constructor(private val world: PhysicsWorld) {
         }
     }
 
-    private fun ensurePools(particles: Int, links: Int) {
-        if (particleUsed + particles > particlePool.size) particlePool = particlePool.copyOf(max(particlePool.size * 2, particleUsed + particles))
-        if (linkUsed + links > linkPool.size) {
-            val size = max(linkPool.size * 2, linkUsed + links)
-            linkPool = linkPool.copyOf(size)
-            linkBitsPool = linkBitsPool.copyOf(size)
+    private fun ensurePools(exclude: Int, particles: Int, links: Int) {
+        if (particleUsed + particles > particlePool.size) compactParticles(exclude, particles)
+        if (linkUsed + links > linkPool.size) compactLinks(exclude, links)
+    }
+
+    private fun compactParticles(exclude: Int, needed: Int) {
+        var live = 0
+        for (b in 0 until slots.end) if (b != exclude && slots.isAlive(b)) live += ringCounts[b] + 1
+        val total = live + needed
+        val next = IntArray(if (total <= particlePool.size) particlePool.size else max(particlePool.size * 2, total))
+        var cursor = 0
+        for (b in 0 until slots.end) {
+            if (b != exclude && slots.isAlive(b)) {
+                val count = ringCounts[b] + 1
+                particlePool.copyInto(next, cursor, start[b], start[b] + count)
+                start[b] = cursor
+                cursor += count
+            }
         }
+        particlePool = next
+        particleUsed = cursor
+    }
+
+    private fun compactLinks(exclude: Int, needed: Int) {
+        var live = 0
+        for (b in 0 until slots.end) if (b != exclude && slots.isAlive(b)) live += 2 * ringCounts[b]
+        val total = live + needed
+        val nextSize = if (total <= linkPool.size) linkPool.size else max(linkPool.size * 2, total)
+        val nextLinks = IntArray(nextSize)
+        val nextBits = LongArray(nextSize)
+        var cursor = 0
+        for (b in 0 until slots.end) {
+            if (b != exclude && slots.isAlive(b)) {
+                val count = 2 * ringCounts[b]
+                linkPool.copyInto(nextLinks, cursor, linkStart[b], linkStart[b] + count)
+                linkBitsPool.copyInto(nextBits, cursor, linkStart[b], linkStart[b] + count)
+                linkStart[b] = cursor
+                cursor += count
+            }
+        }
+        linkPool = nextLinks
+        linkBitsPool = nextBits
+        linkUsed = cursor
     }
 
     private fun grow() {

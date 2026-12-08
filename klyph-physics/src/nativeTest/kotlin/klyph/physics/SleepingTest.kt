@@ -201,4 +201,18 @@ class SleepingTest {
         steps(rolling, 2f)
         assertFalse(rolling.rigidBodies.isAsleep(ball), "a ball still sliding across the floor stays awake")
     }
+
+    @Test
+    fun aWideMovingSolidWakesASleepingBodyHitOffCentre() {
+        val world = room()
+        val bodies = world.rigidBodies
+        val box = world.rigidBody(Shape.box(20f, 20f), 300f, floor - 10f)
+        steps(world, 2f)
+        assertTrue(bodies.isAsleep(box), "box sleeps on the floor")
+        // A wide moving solid whose centre is at x = 350, hitting the box near its left end (x = 300).
+        val pusher = Solid.moving(left = 295f, top = floor - 24f, right = 405f, bottom = floor - 8f)
+        world.solids!!.add(pusher)
+        world.step(dt)
+        assertFalse(bodies.isAsleep(box), "off-centre moving solid wakes the sleeping box")
+    }
 }

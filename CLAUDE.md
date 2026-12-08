@@ -298,7 +298,7 @@ another command: the daemon inherits the pipe and the shell never sees EOF. Redi
 On Windows the host target is `mingwX64`, built with the MinGW toolchain Kotlin/Native downloads
 into `~/.konan`; no Visual Studio is needed. Use SDL's own MinGW package,
 `SDL3-devel-<version>-mingw.zip` from the SDL GitHub releases, and pass its `x86_64-w64-mingw32`
-folder with forward slashes, for example `-Psdl3.prefix=C:/SDL3-3.4.18/x86_64-w64-mingw32`, or
+folder with forward slashes, for example `-Psdl3.prefix=C:/SDL3-3.4.22/x86_64-w64-mingw32`, or
 set `sdl3.prefix` in `gradle.properties`; nothing is found automatically on Windows. Binaries link
 against the import library `lib/libSDL3.dll.a`, and every link copies `<prefix>/bin/SDL3.dll`
 next to its `.exe`, so tests and executables run without `PATH` changes. MSYS2's

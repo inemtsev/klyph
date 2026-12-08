@@ -1,6 +1,7 @@
 package klyph.physics
 
 import klyph.collision.CollisionLayers
+import kotlin.math.abs
 import kotlin.math.exp
 import kotlin.math.sqrt
 
@@ -86,6 +87,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     // Bullets: whether each body is swept from where it was to where it is every substep, so it
     // can't pass through anything, and how thin it is at its thinnest, which says how finely.
     internal var bullet = BooleanArray(initialCapacity)
+    internal var bulletCount: Int = 0
+        private set
 
     /** Each body's collision layers and mask, as bits: see [PhysicsLayers]. */
     internal var category = IntArray(initialCapacity)
@@ -128,10 +131,12 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     private var linearDamping = FloatArray(initialCapacity)
     private var angularDamping = FloatArray(initialCapacity)
 
-    // The cosine and sine of each body's angle, kept up to date whenever it turns: the solver's way to
-    // turn a shape's points into the world without a call to cos and sin for every one.
+    // The cosine and sine of each body's angle, kept up to date whenever it turns, plus those from
+    // the start of the substep so speculative contacts and friction need no trig calls.
     internal var cos = FloatArray(initialCapacity)
     internal var sin = FloatArray(initialCapacity)
+    internal var prevCos = FloatArray(initialCapacity)
+    internal var prevSin = FloatArray(initialCapacity)
 
     // Where a kinematic body has been told to be at the end of the step, if [hasTarget].
     private var targetX = FloatArray(initialCapacity)
@@ -214,8 +219,15 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         linearDamping[b] = 0f
         angularDamping[b] = 0f
         setMaterial(b, Material.DEFAULT)
-        cos[b] = kotlin.math.cos(angle)
-        sin[b] = kotlin.math.sin(angle)
+        val c = kotlin.math.cos(angle)
+        val s = kotlin.math.sin(angle)
+        cos[b] = c
+        sin[b] = s
+        prevCos[b] = c
+        prevSin[b] = s
+        movedX[b] = 0f
+        movedY[b] = 0f
+        turned[b] = 0f
         return b
     }
 
@@ -294,7 +306,9 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
     public fun motionOf(body: RigidBody): Motion = if (bullet[slotOf(body)]) Motion.BULLET else Motion.NORMAL
 
     internal fun setBullet(b: Int, isBullet: Boolean) {
+        if (bullet[b] == isBullet) return
         bullet[b] = isBullet
+        if (state[b] != FREE) bulletCount += if (isBullet) 1 else -1
     }
 
     internal fun isBullet(b: Int): Boolean = bullet[b]
@@ -561,6 +575,10 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         // what rested on it wakes and falls: a body that sleeps did so with everything it touched, and
         // a static or kinematic one may hold up any sleeping body
         if (kind[b] == DYNAMIC) wake(b) else wakeAll()
+        if (bullet[b]) {
+            bullet[b] = false
+            bulletCount--
+        }
         state[b] = FREE
         generations.bump(b)
         invMass[b] = 0f
@@ -581,6 +599,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         invMass.fill(0f, 0, end)
         invInertia.fill(0f, 0, end)
         sleepingCount = 0
+        bulletCount = 0
+        anyFiltered = false
         end = 0
         freeCount = 0
     }
@@ -708,6 +728,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         prevX[b] = x[b]
         prevY[b] = y[b]
         prevAngle[b] = angle[b]
+        prevCos[b] = cos[b]
+        prevSin[b] = sin[b]
     }
 
     internal fun kind(b: Int): BodyKind = BodyKind.entries[kind[b]]
@@ -836,6 +858,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         prevX[b] = x[b]
         prevY[b] = y[b]
         prevAngle[b] = angle[b]
+        prevCos[b] = cos[b]
+        prevSin[b] = sin[b]
         movedX[b] = 0f
         movedY[b] = 0f
         turned[b] = 0f
@@ -1010,11 +1034,15 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         this.x[b] = x
         this.y[b] = y
         this.angle[b] = angle
-        cos[b] = kotlin.math.cos(angle)
-        sin[b] = kotlin.math.sin(angle)
+        val c = kotlin.math.cos(angle)
+        val s = kotlin.math.sin(angle)
+        cos[b] = c
+        sin[b] = s
         prevX[b] = x
         prevY[b] = y
         prevAngle[b] = angle
+        prevCos[b] = c
+        prevSin[b] = s
     }
 
     /**
@@ -1087,6 +1115,10 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         substepLength = h
         substepGravityX = gx
         substepGravityY = gy
+        val gxH = gx * h
+        val gyH = gy * h
+        val maxSpeed = maxStep / h
+        val maxSpeedSq = maxSpeed * maxSpeed
         for (b in 0 until end) {
             if (state[b] != ACTIVE || asleep[b]) continue
             val k = kind[b]
@@ -1094,25 +1126,34 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
             prevX[b] = x[b]
             prevY[b] = y[b]
             prevAngle[b] = angle[b]
+            prevCos[b] = cos[b]
+            prevSin[b] = sin[b]
             if (k == DYNAMIC) {
                 val ownLinear = linearDamping[b]
                 val linearKeep = if (ownLinear == 0f) keep else keep * exp(-ownLinear * h)
                 val ownAngular = angularDamping[b]
                 val angularKeep = if (ownAngular == 0f) keep else keep * exp(-ownAngular * h)
-                vx[b] = (vx[b] + gx * h) * linearKeep
-                vy[b] = (vy[b] + gy * h) * linearKeep
+                var bx = (vx[b] + gxH) * linearKeep
+                var by = (vy[b] + gyH) * linearKeep
                 omega[b] *= angularKeep
-                val move = sqrt(vx[b] * vx[b] + vy[b] * vy[b]) * h
-                if (move > maxStep && !bullet[b]) {
-                    vx[b] *= maxStep / move
-                    vy[b] *= maxStep / move
+                val speedSq = bx * bx + by * by
+                if (speedSq > maxSpeedSq && !bullet[b]) {
+                    val scale = maxSpeed / sqrt(speedSq)
+                    bx *= scale
+                    by *= scale
                 }
+                vx[b] = bx
+                vy[b] = by
             }
             x[b] += vx[b] * h
             y[b] += vy[b] * h
-            angle[b] += omega[b] * h
-            cos[b] = kotlin.math.cos(angle[b])
-            sin[b] = kotlin.math.sin(angle[b])
+            val dAngle = omega[b] * h
+            if (dAngle != 0f || turned[b] != 0f) {
+                val a = angle[b] + dAngle
+                angle[b] = a
+                cos[b] = kotlin.math.cos(a)
+                sin[b] = kotlin.math.sin(a)
+            }
             movedX[b] = 0f
             movedY[b] = 0f
             turned[b] = 0f
@@ -1126,7 +1167,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     internal fun updateVelocities(h: Float) {
         for (b in 0 until end) {
-            if (!isAwakeDynamic(b)) continue
+            if (state[b] != ACTIVE || invMass[b] == 0f) continue
             vx[b] += movedX[b] / h
             vy[b] += movedY[b] / h
             omega[b] += turned[b] / h
@@ -1140,18 +1181,40 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
      */
     @Suppress("NOTHING_TO_INLINE")
     internal inline fun shove(b: Int, px: Float, py: Float, rx: Float, ry: Float) {
+        shoveWithTorque(b, px, py, rx * py - ry * px)
+    }
+
+    /**
+     * Moves body [b] by positional impulse ([px], [py]) and angular impulse [torque], updating
+     * `(cos, sin)` with a 3rd-order Taylor step for small turns (sub-ULP accurate for `|turn| < 0.02`).
+     */
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun shoveWithTorque(b: Int, px: Float, py: Float, torque: Float) {
         val w = invMass[b]
         if (w == 0f) return
-        val turn = (rx * py - ry * px) * invInertia[b]
-        x[b] += px * w
-        y[b] += py * w
+        val dx = px * w
+        val dy = py * w
+        val turn = torque * invInertia[b]
+        x[b] += dx
+        y[b] += dy
         if (turn != 0f) {
-            angle[b] += turn
-            cos[b] = kotlin.math.cos(angle[b])
-            sin[b] = kotlin.math.sin(angle[b])
+            val a = angle[b] + turn
+            angle[b] = a
+            if (abs(turn) < SMALL_TURN) {
+                val t2 = turn * turn
+                val dc = 1f - 0.5f * t2
+                val ds = turn * (1f - t2 * INV_SIX)
+                val c = cos[b]
+                val s = sin[b]
+                cos[b] = c * dc - s * ds
+                sin[b] = s * dc + c * ds
+            } else {
+                cos[b] = kotlin.math.cos(a)
+                sin[b] = kotlin.math.sin(a)
+            }
         }
-        movedX[b] += px * w
-        movedY[b] += py * w
+        movedX[b] += dx
+        movedY[b] += dy
         turned[b] += turn
     }
 
@@ -1237,6 +1300,8 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         angularDamping = angularDamping.copyOf(size)
         cos = cos.copyOf(size)
         sin = sin.copyOf(size)
+        prevCos = prevCos.copyOf(size)
+        prevSin = prevSin.copyOf(size)
     }
 
     override fun toString(): String = "RigidBodies(size=$size, asleep=$sleepingCount)"
@@ -1260,6 +1325,9 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         internal const val FREE: Byte = 0
         internal const val ACTIVE: Byte = 1
         internal const val DISABLED: Byte = 2
+
+        private const val SMALL_TURN = 0.02f
+        private const val INV_SIX = 1f / 6f
     }
 }
 

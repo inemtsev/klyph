@@ -279,7 +279,10 @@ public class Constraints internal constructor(private val particles: Particles) 
     internal fun setTear(link: Int, stretch: Float) {
         require(stretch == 0f || stretch > 1f) { "Tear stretch $stretch is neither 0 for never nor more than 1." }
         linkTear[link] = stretch
+        if (stretch > 0f) anyTearable = true
     }
+
+    private var anyTearable = false
 
     /**
      * Returns the stretch [link] breaks at, or 0 when it never does.
@@ -387,7 +390,11 @@ public class Constraints internal constructor(private val particles: Particles) 
         requireCompliance(compliance)
         val area = areas.take()
         if (area == areaStart.size) growAreas()
-        if (ringUsed + ring.size > ringParticles.size) ringParticles = ringParticles.copyOf(maxOf(ringParticles.size * 2, ringUsed + ring.size))
+        if (ringUsed + ring.size > ringParticles.size) {
+            val compacted = compactRingPool(ringParticles, areaStart, areaLength, areas, area, ring.size)
+            ringParticles = compacted.pool
+            ringUsed = compacted.used
+        }
         ring.copyInto(ringParticles, ringUsed)
         areaStart[area] = ringUsed
         areaLength[area] = ring.size
@@ -594,6 +601,7 @@ public class Constraints internal constructor(private val particles: Particles) 
         areas.clear()
         bends.clear()
         ringUsed = 0
+        anyTearable = false
     }
 
     /** Removes every link, pin, area and bend that holds particle [p], so a particle that takes its slot next inherits none. */
@@ -634,6 +642,7 @@ public class Constraints internal constructor(private val particles: Particles) 
 
     /** Breaks every link stretched past its tear limit, and the bends across it. Once a step. */
     internal fun tear() {
+        if (!anyTearable) return
         for (link in 0 until links.end) {
             val limit = linkTear[link]
             if (limit == 0f || !links.isAlive(link)) continue
@@ -654,35 +663,33 @@ public class Constraints internal constructor(private val particles: Particles) 
     /** One pass over every constraint, for a substep of [h] seconds. */
     internal fun solve(h: Float) {
         val hh = h * h
-        for (c in 0 until links.end) if (links.isAlive(c)) solveLink(c, hh)
+        solveLinks(hh)
         for (c in 0 until pins.end) if (pins.isAlive(c)) solvePin(c, hh)
         for (c in 0 until areas.end) if (areas.isAlive(c)) solveArea(c, hh)
         for (c in 0 until bends.end) if (bends.isAlive(c)) solveBend(c, hh)
     }
 
-    private fun solveLink(c: Int, hh: Float) {
-        val a = linkA[c]
-        val b = linkB[c]
-        val ps = particles
-        if (ps.flags[a] and Particles.ALIVE == 0 || ps.flags[b] and Particles.ALIVE == 0) return
-        val wa = ps.invMass[a]
-        val wb = ps.invMass[b]
-        if (wa + wb == 0f) return
-        val dx = ps.x[a] - ps.x[b]
-        val dy = ps.y[a] - ps.y[b]
-        val length = sqrt(dx * dx + dy * dy)
-        if (length < 1e-6f) return
-        val error = length - linkRest[c]
-        if (error < 0f && linkFlags[c] and ROPE != 0) return
-        val softness = linkCompliance[c] / hh
-        val change = (-error - softness * linkLambda[c]) / (wa + wb + softness)
-        linkLambda[c] += change
-        val nx = dx / length
-        val ny = dy / length
-        ps.x[a] += wa * change * nx
-        ps.y[a] += wa * change * ny
-        ps.x[b] -= wb * change * nx
-        ps.y[b] -= wb * change * ny
+    private fun solveLinks(hh: Float) {
+        val ps = particles; val px = ps.x; val py = ps.y; val invMass = ps.invMass; val pFlags = ps.flags
+        val la = linkA; val lb = linkB; val rest = linkRest; val comp = linkCompliance; val lambda = linkLambda
+        for (c in 0 until links.end) {
+            if (!links.isAlive(c)) continue
+            val a = la[c]; val b = lb[c]
+            if (pFlags[a] and Particles.ALIVE == 0 || pFlags[b] and Particles.ALIVE == 0) continue
+            val wa = invMass[a]; val wb = invMass[b]; val wSum = wa + wb
+            if (wSum == 0f) continue
+            val dx = px[a] - px[b]; val dy = py[a] - py[b]
+            val length = sqrt(dx * dx + dy * dy)
+            if (length < 1e-6f) continue
+            val error = length - rest[c]
+            if (error < 0f && linkFlags[c] and ROPE != 0) continue
+            val softness = comp[c] / hh
+            val change = (-error - softness * lambda[c]) / (wSum + softness)
+            lambda[c] += change
+            val nx = dx / length; val ny = dy / length
+            px[a] += wa * change * nx; py[a] += wa * change * ny
+            px[b] -= wb * change * nx; py[b] -= wb * change * ny
+        }
     }
 
     private fun solvePin(c: Int, hh: Float) {
@@ -932,4 +939,30 @@ internal class Slots(world: Int = 0) {
     }
 
     override fun toString(): String = "Slots(count=$count, end=$end)"
+}
+
+private class CompactedRingPool(val pool: IntArray, val used: Int)
+
+private fun compactRingPool(
+    ringParticles: IntArray,
+    areaStart: IntArray,
+    areaLength: IntArray,
+    areas: Slots,
+    exclude: Int,
+    needed: Int,
+): CompactedRingPool {
+    var live = 0
+    for (a in 0 until areas.end) if (a != exclude && areas.isAlive(a)) live += areaLength[a]
+    val total = live + needed
+    val next = IntArray(if (total <= ringParticles.size) ringParticles.size else maxOf(ringParticles.size * 2, total))
+    var cursor = 0
+    for (a in 0 until areas.end) {
+        if (a != exclude && areas.isAlive(a)) {
+            val length = areaLength[a]
+            ringParticles.copyInto(next, cursor, areaStart[a], areaStart[a] + length)
+            areaStart[a] = cursor
+            cursor += length
+        }
+    }
+    return CompactedRingPool(next, cursor)
 }

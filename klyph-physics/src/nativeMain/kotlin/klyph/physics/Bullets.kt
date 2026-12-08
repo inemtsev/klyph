@@ -47,6 +47,7 @@ internal class Bullets(private val world: PhysicsWorld) {
     /** Sweeps every awake rigid bullet over the substep just moved. */
     fun sweepBodies() {
         val bs = bodies
+        if (bs.bulletCount == 0) return
         for (b in 0 until bs.end) {
             if (!bs.bullet[b] || !bs.isAwakeDynamic(b) || bs.sensor[b]) continue
             sweep(b)
@@ -211,6 +212,7 @@ internal class Bullets(private val world: PhysicsWorld) {
      * first reaches into one, keeping its velocity.
      */
     fun sweepParticles(particles: Particles) {
+        if (particles.bulletCount == 0) return
         val grid = world.solids ?: return
         val step = grid.tileSize / 4f
         for (p in 0 until particles.end) {

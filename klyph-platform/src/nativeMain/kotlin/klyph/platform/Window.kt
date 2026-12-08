@@ -255,6 +255,21 @@ public class Window internal constructor(
         queuedCaptures += path
     }
 
+    /** Whether at least one frame capture is queued by [capture]. */
+    @KlyphPlatformApi
+    public val hasQueuedCapture: Boolean
+        get() = queuedCaptures.isNotEmpty()
+
+    /** Width in pixels of the swapchain texture last acquired for this window. */
+    @KlyphPlatformApi
+    public val swapchainPixelWidth: Int
+        get() = swapchainWidth
+
+    /** Height in pixels of the swapchain texture last acquired for this window. */
+    @KlyphPlatformApi
+    public val swapchainPixelHeight: Int
+        get() = swapchainHeight
+
     /** Returns the paths queued by [capture] and empties the queue, or returns `null` when it is empty. */
     internal fun takeQueuedCapturesOrNull(): List<String>? {
         if (queuedCaptures.isEmpty()) return null
@@ -263,8 +278,12 @@ public class Window internal constructor(
         return paths
     }
 
-    /** Destroys the window and frees the image cursor of [setCursor]. Using it afterwards is an error. */
+    private var isClosed = false
+
+    /** Destroys the window and frees the image cursor of [setCursor]. Calling it again does nothing. */
     override fun close() {
+        if (isClosed) return
+        isClosed = true
         resetCursor()
         SDL_DestroyWindow(handle)
     }

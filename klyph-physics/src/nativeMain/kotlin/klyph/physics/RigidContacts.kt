@@ -1,9 +1,7 @@
 package klyph.physics
 
 import kotlin.math.abs
-import kotlin.math.cos
 import kotlin.math.min
-import kotlin.math.sin
 import kotlin.math.sqrt
 
 /**
@@ -105,6 +103,10 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     // The pairs of bodies looked at closely, for the next substep: see [PairMemory].
     private val pairMemory = PairMemory()
 
+    // Per-body motion cache for the current substep, computed once per awake body in [find].
+    private var bodyMoved = FloatArray(16)
+    private var bodyTurnedLittle = BooleanArray(16)
+
     // Whether there are joints at all, so that two bodies a joint connects needn't be looked for otherwise.
     private var anyJoints = false
 
@@ -181,6 +183,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             bp.add(body, min(x, x + dx) - r, min(y, y + dy) - r, maxOf(x, x + dx) + r, maxOf(y, y + dy) + r)
         }
         if (bp.count > 1) bp.build()
+        pairMemory.ensureCapacity(bp.pairCount)
     }
 
     /** Finds every contact for this substep, with the bodies where they are now. */
@@ -193,8 +196,42 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         anyJoints = world.joints.size > 0
         // first wake what's been hit, so the bodies it wakes find their contacts with each other too
         if (bodies.sleepingCount > 0) for (i in 0 until bp.pairCount) wakeIfHit(pairs[2 * i], pairs[2 * i + 1])
-        for (i in 0 until bp.pairCount) bodyAgainstBody(pairs[2 * i], pairs[2 * i + 1])
+        cacheBodyMotion()
+        for (i in 0 until bp.pairCount) bodyAgainstBody(i, pairs[2 * i], pairs[2 * i + 1])
         findAgainstSolids()
+    }
+
+    private fun cacheBodyMotion() {
+        val bs = bodies
+        val end = bs.end
+        if (bodyMoved.size < end) {
+            var size = bodyMoved.size
+            while (size < end) size *= 2
+            bodyMoved = FloatArray(size)
+            bodyTurnedLittle = BooleanArray(size)
+        }
+        val x = bs.x
+        val y = bs.y
+        val px = bs.prevX
+        val py = bs.prevY
+        val ang = bs.angle
+        val pang = bs.prevAngle
+        val reach = bs.reach
+        val state = bs.state
+        val asleep = bs.asleep
+        for (b in 0 until end) {
+            if (state[b] != RigidBodies.ACTIVE || asleep[b]) {
+                bodyMoved[b] = 0f
+                bodyTurnedLittle[b] = true
+            } else {
+                val dx = x[b] - px[b]
+                val dy = y[b] - py[b]
+                val dTurn = abs(ang[b] - pang[b])
+                val lin = if (dx == 0f && dy == 0f) 0f else sqrt(dx * dx + dy * dy)
+                bodyMoved[b] = lin + dTurn * reach[b]
+                bodyTurnedLittle[b] = dTurn < MAX_SPECULATIVE_TURN
+            }
+        }
     }
 
     /**
@@ -391,7 +428,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             val t = oldTwin[o]
             if (t > o) pair(first + (o - oldFirst), first + (t - oldFirst))
         }
-        pairMemory.add(p, q, first, count - first, pairMemory.relXOf(k), pairMemory.relYOf(k), pairMemory.relTurnOf(k))
+        pairMemory.keep(k, first, count - first)
         keptCount++
     }
 
@@ -436,8 +473,8 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             val x = bodies.x[body]
             val y = bodies.y[body]
             edges.near(x - reach, y - reach, x + reach, y + reach)
-            prevCos = cos(bodies.prevAngle[body])
-            prevSin = sin(bodies.prevAngle[body])
+            prevCos = bodies.prevCos[body]
+            prevSin = bodies.prevSin[body]
             for (k in 0 until edges.foundCount) bodyAgainstEdge(body, edges.found[k])
             for (k in 0 until moving.size) bodyAgainstSolid(body, moving[k], k)
         }
@@ -461,7 +498,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             val w = solid.right - solid.left
             val h = solid.bottom - solid.top
             if (w <= 0f || h <= 0f) continue
-            val box = solidBox(w, h)
+            val box = solidBox(k, w, h)
             val cx = (solid.left + solid.right) / 2f
             val cy = (solid.top + solid.bottom) / 2f
             for (shape in bodies.shapes[body]!!) {
@@ -481,7 +518,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      * sets up a frame for what it holds, and this is the commonest path of all.
      */
     @Suppress("NOTHING_TO_INLINE")
-    private inline fun bodyAgainstBody(p: Int, q: Int) {
+    private inline fun bodyAgainstBody(pairIndex: Int, p: Int, q: Int) {
         val bs = bodies
         if (!bs.isActive(p) || !bs.isActive(q)) return
         if (bs.filtered(p, q)) return
@@ -491,32 +528,27 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         }
         if (bs.invMass[p] == 0f && bs.invMass[q] == 0f) return
         if (anyJoints && world.joints.connected(p, q)) return
-        // Speculative: a pair that moved more than the margin this substep, and more than half the
-        // thinner of the two, so far it could be past the middle of it, is looked at where it was at
-        // the start of it, as far apart as it moved, so the normal is the one from the side it came
-        // from, even if it's gone right through since. The solver measures how far the two points are
-        // apart along it from where the bodies are now. Not for a body that turned far, whose points
-        // from the start of the substep needn't be the ones touching now; nor for a bullet, whose own
-        // sweep has already stopped it on the near side.
-        val moved = moved(p) + moved(q)
-        val thinner = minOf(bodies.thickness[p], bodies.thickness[q])
-        val speculative = moved > MARGIN && moved > thinner / 2f &&
-            !bodies.bullet[p] && !bodies.bullet[q] && turnedLittle(p) && turnedLittle(q)
+        val moved = bodyMoved[p] + bodyMoved[q]
+        val thinner = minOf(bs.thickness[p], bs.thickness[q])
+        val speculative = moved > MARGIN && moved > thinner * 0.5f &&
+            !bs.bullet[p] && !bs.bullet[q] && bodyTurnedLittle[p] && bodyTurnedLittle[q]
         // where q is from p: if that's hardly changed since they were last looked at, nor are their contacts
-        val dqx = bodies.x[q] - bodies.x[p]
-        val dqy = bodies.y[q] - bodies.y[p]
-        val relX = bodies.cos[p] * dqx + bodies.sin[p] * dqy
-        val relY = -bodies.sin[p] * dqx + bodies.cos[p] * dqy
-        val relTurn = bodies.angle[q] - bodies.angle[p]
-        if (!speculative && keeping) {
-            val k = pairMemory.recall(p, q)
+        val dqx = bs.x[q] - bs.x[p]
+        val dqy = bs.y[q] - bs.y[p]
+        val relX = bs.cos[p] * dqx + bs.sin[p] * dqy
+        val relY = -bs.sin[p] * dqx + bs.cos[p] * dqy
+        val relTurn = bs.angle[q] - bs.angle[p]
+        if (!speculative && keeping && pairMemory.has(pairIndex)) {
             val memory = pairMemory
-            if (k >= 0 && abs(relX - memory.relXOf(k)) < KEEP_MOVE && abs(relY - memory.relYOf(k)) < KEEP_MOVE && abs(relTurn - memory.relTurnOf(k)) < KEEP_TURN) {
-                keep(p, q, k)
+            if (abs(relX - memory.relXOf(pairIndex)) < KEEP_MOVE &&
+                abs(relY - memory.relYOf(pairIndex)) < KEEP_MOVE &&
+                abs(relTurn - memory.relTurnOf(pairIndex)) < KEEP_TURN
+            ) {
+                keep(p, q, pairIndex)
                 return
             }
         }
-        lookClosely(p, q, speculative, moved, relX, relY, relTurn)
+        lookClosely(pairIndex, p, q, speculative, moved, relX, relY, relTurn)
     }
 
     /**
@@ -524,17 +556,17 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      * the start of the substep, if they've [moved] that far together. Notes where [q] was from [p], for
      * [keep], unless speculatively.
      */
-    private fun lookClosely(p: Int, q: Int, speculative: Boolean, moved: Float, relX: Float, relY: Float, relTurn: Float) {
+    private fun lookClosely(pairIndex: Int, p: Int, q: Int, speculative: Boolean, moved: Float, relX: Float, relY: Float, relTurn: Float) {
         val shapesP = bodies.shapes[p]!!
         val shapesQ = bodies.shapes[q]!!
         val first = count
         val rollingResistance = Material.mixRollingResistance(bodies.rollingResistance[p], bodies.rollingResistance[q])
         if (speculative) {
             narrow.margin = MARGIN + moved
-            prevCosP = cos(bodies.prevAngle[p])
-            prevSinP = sin(bodies.prevAngle[p])
-            prevCosQ = cos(bodies.prevAngle[q])
-            prevSinQ = sin(bodies.prevAngle[q])
+            prevCosP = bodies.prevCos[p]
+            prevSinP = bodies.prevSin[p]
+            prevCosQ = bodies.prevCos[q]
+            prevSinQ = bodies.prevSin[q]
         }
         for (i in shapesP.indices) for (j in shapesQ.indices) {
             val sp = shapesP[i]
@@ -567,25 +599,17 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         }
         narrow.margin = MARGIN
         // found speculatively, from where they were, they're looked at again next substep
-        if (!speculative) pairMemory.add(p, q, first, count - first, relX, relY, relTurn)
+        if (!speculative) {
+            pairMemory.recordAnchor(pairIndex, relX, relY, relTurn)
+            pairMemory.keep(pairIndex, first, count - first)
+        }
     }
 
-    // The turns of the two bodies [bodyAgainstBody] looks at, at the start of the substep.
+    // The turns of the two bodies [lookClosely] looks at, at the start of the substep.
     private var prevCosP = 1f
     private var prevSinP = 0f
     private var prevCosQ = 1f
     private var prevSinQ = 0f
-
-    @Suppress("NOTHING_TO_INLINE")
-    private inline fun turnedLittle(b: Int): Boolean = abs(bodies.angle[b] - bodies.prevAngle[b]) < MAX_SPECULATIVE_TURN
-
-    /** How far body [b] moved this substep, its farthest point: along, and round as it turned. */
-    @Suppress("NOTHING_TO_INLINE")
-    private inline fun moved(b: Int): Float {
-        val dx = bodies.x[b] - bodies.prevX[b]
-        val dy = bodies.y[b] - bodies.prevY[b]
-        return sqrt(dx * dx + dy * dy) + abs(bodies.angle[b] - bodies.prevAngle[b]) * bodies.reach[b]
-    }
 
     /**
      * Where the point ([wx], [wy]) of body [b], where it was at the start of the substep, turned by
@@ -705,8 +729,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                 val ay = shape.vy[i]
                 val sx = shape.vx[j] - ax
                 val sy = shape.vy[j] - ay
-                val ll = sx * sx + sy * sy
-                val t = if (ll == 0f) 0f else (((lx - ax) * sx + (ly - ay) * sy) / ll).coerceIn(0f, 1f)
+                val t = clampedFraction((lx - ax) * sx + (ly - ay) * sy, sx * sx + sy * sy)
                 val px = ax + sx * t
                 val py = ay + sy * t
                 val d = (lx - px) * (lx - px) + (ly - py) * (ly - py)
@@ -748,7 +771,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val w = solid.right - solid.left
         val h = solid.bottom - solid.top
         if (w <= 0f || h <= 0f) return
-        val box = solidBox(w, h)
+        val box = solidBox(index, w, h)
         val cx = (solid.left + solid.right) / 2f
         val cy = (solid.top + solid.bottom) / 2f
         val m = solid.material
@@ -769,17 +792,27 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         }
     }
 
-    // One box per size, for the moving solids, made the first time it's needed.
-    private var boxWidth = 0f
-    private var boxHeight = 0f
-    private var box: Shape? = null
+    // One cached Shape per moving solid index, rebuilt only when that solid's dimensions change,
+    // so Shape stays immutable (valid boundRadius, area, inertia) with zero allocations after warm-up.
+    private var solidBoxWidths = FloatArray(4)
+    private var solidBoxHeights = FloatArray(4)
+    private var solidBoxes = arrayOfNulls<Shape>(4)
 
-    private fun solidBox(w: Float, h: Float): Shape {
-        val current = box
-        if (current != null && w == boxWidth && h == boxHeight) return current
-        boxWidth = w
-        boxHeight = h
-        return Shape.box(w, h).also { box = it }
+    private fun solidBox(index: Int, w: Float, h: Float): Shape {
+        if (index >= solidBoxes.size) {
+            var size = solidBoxes.size
+            while (size <= index) size *= 2
+            solidBoxWidths = solidBoxWidths.copyOf(size)
+            solidBoxHeights = solidBoxHeights.copyOf(size)
+            solidBoxes = solidBoxes.copyOf(size)
+        }
+        val existing = solidBoxes[index]
+        if (existing != null && w == solidBoxWidths[index] && h == solidBoxHeights[index]) return existing
+        val created = Shape.box(w, h)
+        solidBoxWidths[index] = w
+        solidBoxHeights[index] = h
+        solidBoxes[index] = created
+        return created
     }
 
     /**
@@ -966,8 +999,25 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             solveOne(d)
             return
         }
-        if (l1 > 0f) push(c, l1, c1x, c1y, c2x, c2y)
-        if (l2 > 0f) push(d, l2, mw1x, mw1y, mw2x, mw2y)
+        if (l1 > 0f && l2 > 0f) {
+            lambdaN[c] += l1
+            lambdaN[d] += l2
+            val total = l1 + l2
+            val n1 = nx[c]
+            val n2 = ny[c]
+            val p = a[c]
+            val q = b[c]
+            val torqueP = -((l1 * c1x + l2 * mw1x) * n2 - (l1 * c1y + l2 * mw1y) * n1)
+            bodies.shoveWithTorque(p, -total * n1, -total * n2, torqueP)
+            if (q >= 0) {
+                val torqueQ = (l1 * c2x + l2 * mw2x) * n2 - (l1 * c2y + l2 * mw2y) * n1
+                bodies.shoveWithTorque(q, total * n1, total * n2, torqueQ)
+            }
+        } else if (l1 > 0f) {
+            push(c, l1, c1x, c1y, c2x, c2y)
+        } else if (l2 > 0f) {
+            push(d, l2, mw1x, mw1y, mw2x, mw2y)
+        }
     }
 
     // How far a push at each of a pair's points moves each apart: see [pairResponse].
@@ -1046,17 +1096,16 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         if (b[c] >= 0) bodies.shove(b[c], amount * n1, amount * n2, w2x, w2y)
     }
 
-    // What [slide] found: each point from its body's centre, and how far B's point has slid past A's along the surface.
+    // What [slide] found: each point from its body's centre, and signed slide along unit tangent (-ny, nx).
     private var sw1x = 0f
     private var sw1y = 0f
     private var sw2x = 0f
     private var sw2y = 0f
-    private var slideX = 0f
-    private var slideY = 0f
+    private var slideSigned = 0f
 
     /**
-     * Measures how far contact [c]'s friction anchor on A is from its anchor on B along the surface,
-     * into the `s` fields, with the points it's held at, from each body's centre.
+     * Measures how far contact [c]'s friction anchor on A is from its anchor on B along the unit
+     * tangent `(-ny, nx)`, into the `s` fields, with the points it's held at from each body's centre.
      */
     @Suppress("NOTHING_TO_INLINE")
     private inline fun slide(c: Int) {
@@ -1078,9 +1127,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             dx -= f2x[c]
             dy -= f2y[c]
         }
-        val along = dx * nx[c] + dy * ny[c]
-        slideX = dx - along * nx[c]
-        slideY = dy - along * ny[c]
+        slideSigned = -dx * ny[c] + dy * nx[c]
     }
 
 
@@ -1092,7 +1139,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     @Suppress("NOTHING_TO_INLINE")
     private inline fun staticFriction(c: Int) {
         slide(c)
-        hold(c, c, lambdaN[c], slideX, slideY, sw1x, sw1y, sw2x, sw2y)
+        hold(c, c, lambdaN[c], slideSigned, sw1x, sw1y, sw2x, sw2y)
     }
 
     /**
@@ -1105,29 +1152,29 @@ internal class RigidContacts(private val world: PhysicsWorld) {
     private inline fun staticFrictionPair(c: Int, d: Int) {
         val pushed = lambdaN[c] + lambdaN[d]
         slide(c)
-        hold(c, c, pushed, slideX, slideY, sw1x, sw1y, sw2x, sw2y)
+        hold(c, c, pushed, slideSigned, sw1x, sw1y, sw2x, sw2y)
         slide(d)
-        hold(d, c, pushed, slideX, slideY, sw1x, sw1y, sw2x, sw2y)
+        hold(d, c, pushed, slideSigned, sw1x, sw1y, sw2x, sw2y)
         slipped[d] = slipped[c]
     }
 
 
     /**
-     * Undoes the slide ([dx], [dy]) between the points ([w1x], [w1y]) and ([w2x], [w2y]) from the
-     * centres of contact [c]'s bodies, if the push along the surface that takes, with what contact
-     * [kept] has pushed that way so far this substep, is under its static friction times [pushed], the
-     * push holding it on.
+     * Undoes the signed slide [signedSlide] along unit tangent `(-ny, nx)` between the points
+     * ([w1x], [w1y]) and ([w2x], [w2y]) from the centres of contact [c]'s bodies, if the push along
+     * the surface that takes, with what contact [kept] has pushed that way so far this substep, is
+     * under its static friction times [pushed], the push holding it on.
      */
     @Suppress("NOTHING_TO_INLINE")
-    private inline fun hold(c: Int, kept: Int, pushed: Float, dx: Float, dy: Float, w1x: Float, w1y: Float, w2x: Float, w2y: Float) {
-        val slide = sqrt(dx * dx + dy * dy)
+    private inline fun hold(c: Int, kept: Int, pushed: Float, signedSlide: Float, w1x: Float, w1y: Float, w2x: Float, w2y: Float) {
+        val slide = abs(signedSlide)
         if (slide < 1e-6f) return
-        val ux = dx / slide
-        val uy = dy / slide
+        val tx = -ny[c]
+        val ty = nx[c]
         val bs = bodies
         val p = a[c]
         val q = b[c]
-        val w = bs.inverseMassAt(p, w1x, w1y, ux, uy) + (if (q >= 0) bs.inverseMassAt(q, w2x, w2y, ux, uy) else 0f)
+        val w = bs.inverseMassAt(p, w1x, w1y, tx, ty) + (if (q >= 0) bs.inverseMassAt(q, w2x, w2y, tx, ty) else 0f)
         if (w == 0f) return
         val amount = slide / w
         if (lambdaT[kept] + amount >= hold[c] * pushed) {
@@ -1135,8 +1182,9 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             return
         }
         lambdaT[kept] += amount
-        bs.shove(p, -amount * ux, -amount * uy, w1x, w1y)
-        if (q >= 0) bs.shove(q, amount * ux, amount * uy, w2x, w2y)
+        val signedPush = if (signedSlide > 0f) amount else -amount
+        bs.shove(p, -signedPush * tx, -signedPush * ty, w1x, w1y)
+        if (q >= 0) bs.shove(q, signedPush * tx, signedPush * ty, w2x, w2y)
     }
 
 
@@ -1158,6 +1206,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      *   every substep until it falls.
      */
     internal fun solveVelocities(h: Float, bounceSpeed: Float, passes: Int) {
+        val invH = 1f / h
         for (c in 0 until count) {
             slip[c] = 0f
             rolled[c] = 0f
@@ -1170,12 +1219,12 @@ internal class RigidContacts(private val world: PhysicsWorld) {
                     if (lambdaN[c] == 0f && lambdaN[t] == 0f) continue
                     if (lambdaN[c] > 0f && lambdaN[t] > 0f) bouncePair(c, t, bounceSpeed) else bounce(if (lambdaN[c] > 0f) c else t, bounceSpeed)
                     resistRolling(c, lambdaN[c] + lambdaN[t], h)
-                    dynamicFrictionPair(c, t, h)
+                    dynamicFrictionPair(c, t, invH)
                 } else {
                     if (lambdaN[c] == 0f) continue
                     bounce(c, bounceSpeed)
                     resistRolling(c, lambdaN[c], h)
-                    dynamicFriction(c, h)
+                    dynamicFriction(c, invH)
                 }
             }
         }
@@ -1289,21 +1338,24 @@ internal class RigidContacts(private val world: PhysicsWorld) {
      * friction times the impulse its push gave over [h], either way.
      */
     @Suppress("NOTHING_TO_INLINE")
-    private inline fun dynamicFriction(c: Int, h: Float) {
+    private inline fun dynamicFriction(c: Int, invH: Float) {
         leaving(c)
-        strike(c, grip[c] * lambdaN[c] / h, vw1x, vw1y, vw2x, vw2y)
+        strike(c, grip[c] * lambdaN[c] * invH, vw1x, vw1y, vw2x, vw2y)
     }
 
     /** [dynamicFriction] for the two points of a face on a face: one strike, between them, up to what both their pushes allow. */
     @Suppress("NOTHING_TO_INLINE")
-    private inline fun dynamicFrictionPair(c: Int, d: Int, h: Float) {
+    private inline fun dynamicFrictionPair(c: Int, d: Int, invH: Float) {
         leaving(c)
         val c1x = vw1x
         val c1y = vw1y
         val c2x = vw2x
         val c2y = vw2y
         leaving(d)
-        strike(c, grip[c] * (lambdaN[c] + lambdaN[d]) / h, (c1x + vw1x) / 2f, (c1y + vw1y) / 2f, (c2x + vw2x) / 2f, (c2y + vw2y) / 2f)
+        strike(
+            c, grip[c] * (lambdaN[c] + lambdaN[d]) * invH,
+            (c1x + vw1x) * 0.5f, (c1y + vw1y) * 0.5f, (c2x + vw2x) * 0.5f, (c2y + vw2y) * 0.5f,
+        )
     }
 
     /**

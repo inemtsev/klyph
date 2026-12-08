@@ -85,8 +85,8 @@ particle: a rope ties a crate to a hook. A particle doesn't bump into the body i
 
 ## 🧪 Try it
 
-`./gradlew :games:physics:run`, press `→` until **Crates and Blobs**, the 11th scene ([`CratesAndBlobsScene.kt`](../../games/physics/src/nativeMain/kotlin/klyph/physics/demo/CratesAndBlobsScene.kt)): a crate sits on a big
-blob, a blob knocks a tower down, a crate on a rope swings through three more, and a crate bounces
+`./gradlew :games:physics:run`, press `→` until **Crates and Blobs**, the 11th scene ([`CratesAndBlobsScene.kt`](../../games/physics/src/nativeMain/kotlin/klyph/physics/demo/CratesAndBlobsScene.kt)): a crate sits on two
+blobs, a blob knocks a tower down, a crate on a rope swings through three more, and a crate bounces
 on a trampoline of round particles. Right click to drop blobs on the crates. Grab a crate and squash
 a blob with it. 🎯 Press `→` three more times for **Drum** ([`DrumScene.kt`](../../games/physics/src/nativeMain/kotlin/klyph/physics/demo/DrumScene.kt)): blobs, crates and sand tumbling together in one kinematic body.
 

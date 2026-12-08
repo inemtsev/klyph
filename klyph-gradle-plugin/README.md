@@ -34,7 +34,7 @@ klyph {
     assetsDir = layout.projectDirectory.dir("assets")   // default
     assetExcludes = listOf("README.md")                 // default
     sdl3Prefix = "/opt/sdl3"                            // default: unset, see below
-    sdl3Version = "3.4.18"                              // only used for a download
+    sdl3Version = "3.4.22"                              // only used for a download
     targets = listOf("host")                            // or listOf("all"), or target names
 }
 ```
@@ -45,7 +45,7 @@ klyph {
 | `assetsDir` | Folder copied to `assets/` next to each executable and into each distribution. A missing folder copies nothing. |
 | `assetExcludes` | Ant-style patterns, relative to `assetsDir`, of files left out of both copies, such as `"*.psd"` or `"drafts/**"`. Defaults to `listOf("README.md")`; an empty list copies everything. |
 | `sdl3Prefix` | Folder holding `include/SDL3/SDL.h` and the SDL3 library (plus `bin/SDL3.dll` on Windows). See [Where SDL3 comes from](#where-sdl3-comes-from) for the library folders it tries. |
-| `sdl3Version` | SDL release to download when none is installed. The plugin pins the SHA-256 of 3.4.18; any other version needs `-Pklyph.sdl3.sha256=<hash>`. |
+| `sdl3Version` | SDL release to download when none is installed. The plugin pins the SHA-256 of 3.4.22; any other version needs `-Pklyph.sdl3.sha256=<hash>`. |
 | `targets` | `host` (default), `all`, or any of `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`. See [Targets](#targets). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`

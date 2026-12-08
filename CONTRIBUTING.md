@@ -75,7 +75,7 @@ opting the game in.
 - SDL3 3.4 or newer. On macOS, `brew install sdl3`. The build finds Homebrew, `/usr/local` and
   `/usr` on its own; pass `-Psdl3.prefix=<path>` for anything else. On Windows, use SDL's
   `SDL3-devel-<version>-mingw.zip` and pass its `x86_64-w64-mingw32` folder with forward slashes,
-  such as `-Psdl3.prefix=C:/SDL3-3.4.18/x86_64-w64-mingw32`. To move the plugin's SDL3 download
+  such as `-Psdl3.prefix=C:/SDL3-3.4.22/x86_64-w64-mingw32`. To move the plugin's SDL3 download
   to a new release, run `tools/bump-sdl3.sh <version>`, which rewrites the default version and
   the pinned SHA-256 hashes in `Sdl3Release.kt`.
 - [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross), only to change a shader.

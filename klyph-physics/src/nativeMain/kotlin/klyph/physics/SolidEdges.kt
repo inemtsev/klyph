@@ -91,12 +91,16 @@ internal class SolidEdges {
     fun near(left: Float, top: Float, right: Float, bottom: Float) {
         foundCount = 0
         val g = grid ?: return
-        val t = g.tileSize
-        val col0 = max(0, floor(left / t).toInt())
-        val col1 = min(g.columns - 1, floor(right / t).toInt())
-        val row0 = max(0, floor(top / t).toInt())
-        val row1 = min(g.rows - 1, floor(bottom / t).toInt())
+        val inv = g.invTile
+        val col0 = max(0, floor(left * inv).toInt())
+        val col1 = min(g.columns - 1, floor(right * inv).toInt())
+        val row0 = max(0, floor(top * inv).toInt())
+        val row1 = min(g.rows - 1, floor(bottom * inv).toInt())
         if (col0 > col1 || row0 > row1) return
+        if (stampNow == Int.MAX_VALUE) {
+            stamp.fill(0)
+            stampNow = 0
+        }
         stampNow++
         for (row in row0..row1) for (col in col0..col1) {
             val cell = row * g.columns + col

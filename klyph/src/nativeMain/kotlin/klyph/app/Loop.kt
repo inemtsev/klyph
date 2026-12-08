@@ -27,7 +27,7 @@ import klyph.platform.AudioDevice
 import klyph.platform.EventPump
 import klyph.platform.Files
 import klyph.platform.GpuDevice
-import klyph.platform.PlatformEvent
+import klyph.platform.PlatformEventKind
 import klyph.platform.PresentMode
 import klyph.platform.Sdl
 import klyph.platform.SdlException
@@ -324,7 +324,7 @@ private class FrameLoop(
         // Parented colliders need this frame's world transforms before detection.
         app.world.propagateTransforms()
         mark = lap(FrameStats.PROPAGATION, mark)
-        app.collisions.detect(app.world, app.events, app.scenes)
+        app.collisions.detect(app.world, app.events, app.scenes, refreshSolids = steps == 0)
         mark = lap(FrameStats.COLLISION, mark)
 
         app.run(Phase.UPDATE)
@@ -359,6 +359,7 @@ private class FrameLoop(
         app.applyFrameTransitions()
         time.endFrame()
         if (isLimitReached()) app.quit()
+        if (!pass.wasDrawn && !app.isQuitRequested) Sdl.delay(MINIMIZED_SLEEP_MS)
         stats.entityCount = app.world.entityCount
         stats.publish(
             totalNanos = start.elapsedNow().inWholeNanoseconds,
@@ -421,45 +422,60 @@ private class FrameLoop(
     private fun translatePlatformEvents() {
         val events = app.events
         val input = app.input
-        while (true) {
-            val event = pump.pollOrNull() ?: return
-            input.handle(event)
-            when (event) {
-                PlatformEvent.Quit -> {
+        while (pump.pollNext()) {
+            input.handle(pump)
+            when (pump.eventKind) {
+                PlatformEventKind.QUIT -> {
                     events.publish(QuitRequested)
                     app.quit()
                 }
-                is PlatformEvent.KeyDown -> events.publish(KeyPressed(event.key, isRepeat = event.isRepeat, event.scancode))
-                is PlatformEvent.KeyUp -> events.publish(KeyReleased(event.key, event.scancode))
-                is PlatformEvent.MouseMoved -> events.publish(MouseMoved(x = event.x, y = event.y, dx = event.dx, dy = event.dy))
-                is PlatformEvent.MouseButtonDown ->
-                    events.publish(MouseButtonPressed(event.button, x = event.x, y = event.y, clicks = event.clicks))
-                is PlatformEvent.MouseButtonUp -> events.publish(MouseButtonReleased(event.button, x = event.x, y = event.y))
-                is PlatformEvent.MouseWheelScrolled -> events.publish(MouseWheelScrolled(dx = event.dx, dy = event.dy))
-                is PlatformEvent.GamepadConnected -> events.publish(GamepadConnected(event.id, event.name))
-                is PlatformEvent.GamepadDisconnected -> events.publish(GamepadDisconnected(event.id))
-                is PlatformEvent.GamepadButtonDown -> events.publish(GamepadButtonPressed(event.id, event.button))
-                is PlatformEvent.GamepadButtonUp -> events.publish(GamepadButtonReleased(event.id, event.button))
-                // Axis motion is state only: App.input holds the latest value.
-                is PlatformEvent.GamepadAxisMoved -> {}
-                PlatformEvent.WindowFocusGained -> events.publish(WindowFocusGained)
-                PlatformEvent.WindowFocusLost -> events.publish(WindowFocusLost)
-                is PlatformEvent.WindowResized -> {
-                    pass.resize(event.pixelWidth, event.pixelHeight)
-                    pixelWidth = event.pixelWidth
-                    pixelHeight = event.pixelHeight
+                PlatformEventKind.KEY_DOWN ->
+                    events.publish(KeyPressed(pump.keyCode, isRepeat = pump.isRepeat, pump.scancode))
+                PlatformEventKind.KEY_UP -> events.publish(KeyReleased(pump.keyCode, pump.scancode))
+                PlatformEventKind.MOUSE_MOVED ->
+                    events.publish(MouseMoved(x = pump.mouseX, y = pump.mouseY, dx = pump.mouseDx, dy = pump.mouseDy))
+                PlatformEventKind.MOUSE_BUTTON_DOWN -> events.publish(
+                    MouseButtonPressed(pump.mouseButton, x = pump.mouseX, y = pump.mouseY, clicks = pump.mouseClicks),
+                )
+                PlatformEventKind.MOUSE_BUTTON_UP ->
+                    events.publish(MouseButtonReleased(pump.mouseButton, x = pump.mouseX, y = pump.mouseY))
+                PlatformEventKind.MOUSE_WHEEL ->
+                    events.publish(MouseWheelScrolled(dx = pump.mouseDx, dy = pump.mouseDy))
+                else -> publishDeviceOrWindowEvent()
+            }
+        }
+    }
+
+    private fun publishDeviceOrWindowEvent() {
+        val events = app.events
+        when (pump.eventKind) {
+            PlatformEventKind.GAMEPAD_CONNECTED -> events.publish(GamepadConnected(pump.gamepadId, pump.gamepadName))
+            PlatformEventKind.GAMEPAD_DISCONNECTED -> events.publish(GamepadDisconnected(pump.gamepadId))
+            PlatformEventKind.GAMEPAD_BUTTON_DOWN ->
+                events.publish(GamepadButtonPressed(pump.gamepadId, pump.gamepadButton))
+            PlatformEventKind.GAMEPAD_BUTTON_UP ->
+                events.publish(GamepadButtonReleased(pump.gamepadId, pump.gamepadButton))
+            // Axis motion is state only: App.input holds the latest value.
+            PlatformEventKind.GAMEPAD_AXIS_MOVED -> Unit
+            PlatformEventKind.WINDOW_FOCUS_GAINED -> events.publish(WindowFocusGained)
+            PlatformEventKind.WINDOW_FOCUS_LOST -> events.publish(WindowFocusLost)
+            PlatformEventKind.WINDOW_RESIZED -> {
+                pass.resize(pump.pixelWidth, pump.pixelHeight)
+                pixelWidth = pump.pixelWidth
+                pixelHeight = pump.pixelHeight
+                updateViewport()
+                events.publish(WindowResized(pixelWidth = pump.pixelWidth, pixelHeight = pump.pixelHeight))
+            }
+            PlatformEventKind.WINDOW_DENSITY_CHANGED -> {
+                // The platform also reports content scale changes that leave the density as it was.
+                if (pump.pixelDensity != pixelDensity) {
+                    pixelDensity = pump.pixelDensity
+                    pass.updateDensity(pixelDensity)
                     updateViewport()
-                    events.publish(WindowResized(pixelWidth = event.pixelWidth, pixelHeight = event.pixelHeight))
-                }
-                is PlatformEvent.WindowDensityChanged -> {
-                    // The platform also reports content scale changes that leave the density as it was.
-                    if (event.pixelDensity != pixelDensity) {
-                        pixelDensity = event.pixelDensity
-                        updateViewport()
-                        events.publish(WindowDensityChanged(event.pixelDensity))
-                    }
+                    events.publish(WindowDensityChanged(pixelDensity))
                 }
             }
+            else -> Unit
         }
     }
 
@@ -474,4 +490,8 @@ private class FrameLoop(
     }
 
     override fun toString(): String = "FrameLoop(app=$app)"
+
+    private companion object {
+        const val MINIMIZED_SLEEP_MS = 16
+    }
 }

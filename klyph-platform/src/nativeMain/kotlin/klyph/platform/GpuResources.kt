@@ -6,19 +6,22 @@ import cnames.structs.SDL_GPUSampler
 import cnames.structs.SDL_GPUShader
 import cnames.structs.SDL_GPUTexture
 import cnames.structs.SDL_GPUTransferBuffer
+import kotlin.native.internal.NativePtr
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.cstr
+import kotlinx.cinterop.interpretCPointer
+import kotlinx.cinterop.interpretPointed
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.plus
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.set
 import kotlinx.cinterop.sizeOf
 import kotlinx.cinterop.usePinned
+import kotlinx.cinterop.value
 import platform.posix.memset
 import sdl3.SDL_CreateGPUBuffer
 import sdl3.SDL_CreateGPUGraphicsPipeline
@@ -105,12 +108,38 @@ public value class TransferBuffer internal constructor(internal val handle: CPoi
  */
 @KlyphPlatformApi
 public value class MappedFloats @PublishedApi internal constructor(
-    @PublishedApi internal val address: CPointer<FloatVar>,
+    @PublishedApi internal val rawAddress: NativePtr,
 ) {
     /** Writes [value] at float [index]. No bounds check: the caller owns the buffer size. */
     @Suppress("NOTHING_TO_INLINE")
     public inline operator fun set(index: Int, value: Float) {
-        address[index] = value
+        interpretPointed<FloatVar>(rawAddress + (index.toLong() shl 2)).value = value
+    }
+
+    /**
+     * Copies [count] floats from [source] starting at [sourceStart] into this mapping at
+     * [destinationIndex]. The caller owns the mapped buffer size.
+     *
+     * @throws IllegalArgumentException if [destinationIndex] is negative or the source slice is out of bounds.
+     */
+    public fun copyFrom(
+        source: FloatArray,
+        destinationIndex: Int,
+        sourceStart: Int = 0,
+        count: Int = source.size - sourceStart,
+    ) {
+        require(destinationIndex >= 0) { "Destination index $destinationIndex is negative." }
+        require(sourceStart in 0..source.size && count in 0..(source.size - sourceStart)) {
+            "Copy slice [$sourceStart, $count] is outside 0..${source.size}."
+        }
+        if (count == 0) return
+        source.usePinned { pinned ->
+            platform.posix.memcpy(
+                interpretCPointer<FloatVar>(rawAddress + (destinationIndex.toLong() shl 2)),
+                pinned.addressOf(sourceStart),
+                (count.toLong() * 4L).convert(),
+            )
+        }
     }
 
     override fun toString(): String = "MappedFloats"
@@ -263,7 +292,7 @@ public enum class Cycle {
 public fun GpuDevice.map(buffer: TransferBuffer, cycle: Cycle): MappedFloats {
     val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
         ?: sdlFailure("SDL_MapGPUTransferBuffer")
-    return MappedFloats(address.reinterpret())
+    return MappedFloats(address.rawValue)
 }
 
 /** Ends a mapping started with [map]. The [MappedFloats] handed out is invalid afterwards. */
@@ -279,17 +308,41 @@ public fun GpuDevice.unmap(buffer: TransferBuffer) {
  * @throws SdlException if mapping fails.
  */
 @KlyphPlatformApi
-public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int = 0) {
-    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, false)
+public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int = 0, cycle: Cycle = Cycle.KEEP) {
+    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
         ?: sdlFailure("SDL_MapGPUTransferBuffer")
-    bytes.usePinned { pinned ->
-        platform.posix.memcpy(
-            address.reinterpret<kotlinx.cinterop.ByteVar>() + offset,
-            pinned.addressOf(0),
-            bytes.size.convert(),
-        )
+    try {
+        bytes.usePinned { pinned ->
+            platform.posix.memcpy(
+                address.reinterpret<kotlinx.cinterop.ByteVar>() + offset,
+                pinned.addressOf(0),
+                bytes.size.convert(),
+            )
+        }
+    } finally {
+        SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
     }
-    SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
+}
+
+/**
+ * Copies the first [count] floats of [floats] into [buffer] in one contiguous copy.
+ *
+ * @throws IllegalArgumentException if [count] is negative or exceeds [floats].size.
+ * @throws SdlException if mapping fails.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.write(buffer: TransferBuffer, floats: FloatArray, count: Int, cycle: Cycle = Cycle.CYCLE) {
+    require(count in 0..floats.size) { "Count $count is outside 0..${floats.size}." }
+    if (count == 0) return
+    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
+        ?: sdlFailure("SDL_MapGPUTransferBuffer")
+    try {
+        floats.usePinned { pinned ->
+            platform.posix.memcpy(address, pinned.addressOf(0), (count.toLong() * 4L).convert())
+        }
+    } finally {
+        SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
+    }
 }
 
 /**
@@ -368,18 +421,13 @@ public fun GpuDevice.createTexture(image: Image): GpuTexture {
 @KlyphPlatformApi
 public fun GpuDevice.uploadToTexture(texture: GpuTexture, image: Image, x: Int, y: Int) {
     require(x >= 0 && y >= 0) { "Upload corner ($x, $y) is negative." }
-    val staging = createTransferBuffer(image.pixels.size)
-    try {
-        write(staging, image.pixels)
-        val commands = acquireCommandBuffer()
-        val copy = commands.beginCopyPass()
-        copy.uploadToTexture(staging, texture, image.width, image.height, x = x, y = y)
-        copy.end()
-        commands.submit()
-    } finally {
-        // SDL defers the release until the submitted copy has finished with it.
-        release(staging)
-    }
+    val staging = ensureUploadStaging(image.pixels.size)
+    write(staging, image.pixels, cycle = Cycle.CYCLE)
+    val commands = acquireCommandBuffer()
+    val copy = commands.beginCopyPass()
+    copy.uploadToTexture(staging, texture, image.width, image.height, x = x, y = y)
+    copy.end()
+    commands.submit()
 }
 
 /** Frees [texture]. Never call this on a swapchain texture. */
