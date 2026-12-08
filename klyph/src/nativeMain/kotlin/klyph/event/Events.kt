@@ -21,6 +21,7 @@ import kotlin.reflect.KClass
  */
 public class Events {
     private val channels = HashMap<KClass<*>, Channel>()
+    private val channelList = ArrayList<Channel>()
 
     /**
      * Adds [event] to the bus. Readers of its class see it from now until the end of the frame,
@@ -70,14 +71,16 @@ public class Events {
      * that publishes many events of one class looks the class up once. Adding to the channel is
      * the same as [publish]; the caller must add only events of exactly class [type].
      */
-    internal fun channelFor(type: KClass<*>): Channel = channels.getOrPut(type) { Channel() }
+    internal fun channelFor(type: KClass<*>): Channel = channels.getOrPut(type) {
+        Channel().also { channelList.add(it) }
+    }
 
     /**
      * Marks the frame boundary: drops every event of the frame that just ended. The engine calls
      * it once per frame, before input handling. Must not be called from inside [forEach].
      */
     internal fun endFrame() {
-        for (channel in channels.values) channel.clear()
+        for (i in 0 until channelList.size) channelList[i].clear()
     }
 
     /**

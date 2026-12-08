@@ -9,7 +9,6 @@ import klyph.event.Events
 import klyph.scene.SceneStack
 import kotlin.math.abs
 import kotlin.math.floor
-import kotlin.math.max
 import kotlin.time.Duration
 
 /**
@@ -113,10 +112,12 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
     private var sortedBoxes = FloatArray(INITIAL_COLLIDERS * BOX_STRIDE)
     private var sortedLayers = IntArray(INITIAL_COLLIDERS)
     private var sortedMasks = IntArray(INITIAL_COLLIDERS)
+    private var sortedFirstFlags = ByteArray(INITIAL_COLLIDERS)
 
-    // One entry per (collider, cell) pair, in gathering order: the cell and the collider.
+    // One entry per (collider, cell) pair, in gathering order: the cell, collider and 2-bit first-cell flags.
     private var entryCells = IntArray(INITIAL_COLLIDERS)
     private var entryColliders = IntArray(INITIAL_COLLIDERS)
+    private var entryFirstFlags = ByteArray(INITIAL_COLLIDERS)
     private var entryCount = 0
 
     // Open-addressing hash table from cell key to cell number, a power of two in size and at most
@@ -184,8 +185,8 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
      * Detects overlaps as `detect(world, events)` does, leaving out every collider owned by a scene
      * that [scenes] holds frozen below its top. The engine's once-per-frame call.
      */
-    internal fun detect(world: World, events: Events, scenes: SceneStack?) {
-        solids.refresh(world, scenes, cellSize)
+    internal fun detect(world: World, events: Events, scenes: SceneStack?, refreshSolids: Boolean = true) {
+        if (refreshSolids) solids.refresh(world, scenes, cellSize) else solids.refreshMovingIfStale()
         gather(world, scenes)
         buildGrid()
         findPairs(events)
@@ -674,11 +675,13 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
             isLarge[c] = false
             ensureEntryCapacity(entryCount + cells.toInt())
             for (cy in y0..y1) {
+                val yFlag = if (cy == y0) 2 else 0
                 for (cx in x0..x1) {
                     val cell = cellOrAdd(cx, cy)
                     cellCursors[cell]++
                     entryCells[entryCount] = cell
                     entryColliders[entryCount] = c
+                    entryFirstFlags[entryCount] = (yFlag or if (cx == x0) 1 else 0).toByte()
                     entryCount++
                 }
             }
@@ -698,8 +701,10 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
             sortedBoxes = FloatArray(size * BOX_STRIDE)
             sortedLayers = IntArray(size)
             sortedMasks = IntArray(size)
+            sortedFirstFlags = ByteArray(size)
         }
         val boxes = sortedBoxes
+        val firstFlags = sortedFirstFlags
         for (e in 0 until entryCount) {
             val position = cellCursors[entryCells[e]]++
             val c = entryColliders[e]
@@ -712,6 +717,7 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
             boxes[d + 3] = bounds[o + 3]
             sortedLayers[position] = layerBits[c]
             sortedMasks[position] = maskBits[c]
+            firstFlags[position] = entryFirstFlags[e]
         }
     }
 
@@ -727,14 +733,11 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
         val boxes = sortedBoxes
         val layers = sortedLayers
         val masks = sortedMasks
-        val inverse = gridInverseCell
+        val firstFlags = sortedFirstFlags
         for (cell in 0 until cellCount) {
             val start = cellStarts[cell]
             val end = cellStarts[cell + 1]
             if (end - start < 2) continue
-            val key = cellKeys[cell]
-            val cellX = (key shr 32).toInt()
-            val cellY = key.toInt()
             for (p in start until end - 1) {
                 val d = p * BOX_STRIDE
                 val aMinX = boxes[d]
@@ -743,6 +746,7 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
                 val aMaxY = boxes[d + 3]
                 val layersA = layers[p]
                 val maskA = masks[p]
+                val firstA = firstFlags[p].toInt()
                 for (q in p + 1 until end) {
                     val e = q * BOX_STRIDE
                     val bMinX = boxes[e]
@@ -750,7 +754,8 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
                     // Non-short-circuit `and` makes one branch instead of four hard-to-predict ones.
                     if (!((aMinX < boxes[e + 2]) and (bMinX < aMaxX) and (aMinY < boxes[e + 3]) and (bMinY < aMaxY))) continue
                     if (maskA and layers[q] == 0 && masks[q] and layersA == 0) continue
-                    if (cellOf(max(aMinX, bMinX), inverse) != cellX || cellOf(max(aMinY, bMinY), inverse) != cellY) continue
+                    // The top-left intersection cell is this cell iff at least one box starts here on each axis.
+                    if ((firstA or firstFlags[q].toInt()) != 3) continue
                     val i = sorted[p]
                     val j = sorted[q]
                     if (!shapesOverlap(i, j)) continue
@@ -788,21 +793,26 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
     }
 
     /** Returns whether the shapes of colliders [i] and [j], whose bounding boxes overlap, overlap. */
-    private fun shapesOverlap(i: Int, j: Int): Boolean {
+    @Suppress("NOTHING_TO_INLINE")
+    private inline fun shapesOverlap(i: Int, j: Int): Boolean {
         val circleI = isCircle[i]
         val circleJ = isCircle[j]
-        if (!circleI && !circleJ) return true
-        val io = i * STRIDE
-        val jo = j * STRIDE
-        if (circleI && circleJ) {
-            return circlesOverlap(bounds[io + 4], bounds[io + 5], bounds[io + 6], bounds[jo + 4], bounds[jo + 5], bounds[jo + 6])
+        return when {
+            !circleI && !circleJ -> true
+            circleI && circleJ -> {
+                val io = i * STRIDE
+                val jo = j * STRIDE
+                circlesOverlap(bounds[io + 4], bounds[io + 5], bounds[io + 6], bounds[jo + 4], bounds[jo + 5], bounds[jo + 6])
+            }
+            else -> {
+                val circle = (if (circleI) i else j) * STRIDE
+                val box = (if (circleI) j else i) * STRIDE
+                circleOverlapsBox(
+                    bounds[circle + 4], bounds[circle + 5], bounds[circle + 6],
+                    bounds[box], bounds[box + 1], bounds[box + 2], bounds[box + 3],
+                )
+            }
         }
-        val circle = if (circleI) io else jo
-        val box = if (circleI) jo else io
-        return circleOverlapsBox(
-            bounds[circle + 4], bounds[circle + 5], bounds[circle + 6],
-            bounds[box], bounds[box + 1], bounds[box + 2], bounds[box + 3],
-        )
     }
 
     /**
@@ -948,6 +958,7 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
         while (grown < size) grown *= 2
         entryCells = entryCells.copyOf(grown)
         entryColliders = entryColliders.copyOf(grown)
+        entryFirstFlags = entryFirstFlags.copyOf(grown)
     }
 
     /** Makes room for [size] colliders. The snapshot is rewritten by every detection, so nothing is copied. */
@@ -1042,7 +1053,8 @@ private inline fun slotOf(store: ComponentStore<*>, index: Int, raw: Long): Int 
 private inline fun <T> Array<Any?>.itemAt(slot: Int): T = this[slot] as T
 
 /** Returns whether the circles at ([ax], [ay]) of radius [ar] and at ([bx], [by]) of radius [br] share interior area. */
-internal fun circlesOverlap(ax: Float, ay: Float, ar: Float, bx: Float, by: Float, br: Float): Boolean {
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun circlesOverlap(ax: Float, ay: Float, ar: Float, bx: Float, by: Float, br: Float): Boolean {
     val dx = bx - ax
     val dy = by - ay
     val reach = ar + br
@@ -1053,7 +1065,8 @@ internal fun circlesOverlap(ax: Float, ay: Float, ar: Float, bx: Float, by: Floa
  * Returns whether two axis-aligned boxes, given by their min and max corners, share interior area.
  * The non-short-circuit `and` compiles to one branch, which mispredicts far less than four.
  */
-internal fun boxesOverlap(
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun boxesOverlap(
     aMinX: Float, aMinY: Float, aMaxX: Float, aMaxY: Float,
     bMinX: Float, bMinY: Float, bMaxX: Float, bMaxY: Float,
 ): Boolean = (aMinX < bMaxX) and (bMinX < aMaxX) and (aMinY < bMaxY) and (bMinY < aMaxY)
@@ -1062,7 +1075,8 @@ internal fun boxesOverlap(
  * Returns whether the circle at ([cx], [cy]) of radius [radius] and the axis-aligned box from
  * ([minX], [minY]) to ([maxX], [maxY]) share interior area, by the box point closest to the center.
  */
-internal fun circleOverlapsBox(cx: Float, cy: Float, radius: Float, minX: Float, minY: Float, maxX: Float, maxY: Float): Boolean {
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun circleOverlapsBox(cx: Float, cy: Float, radius: Float, minX: Float, minY: Float, maxX: Float, maxY: Float): Boolean {
     val dx = cx - cx.coerceIn(minX, maxX)
     val dy = cy - cy.coerceIn(minY, maxY)
     return dx * dx + dy * dy < radius * radius

@@ -2,10 +2,10 @@ package klyph.collision
 
 import klyph.entity.ComponentStore
 import klyph.entity.Entity
+import klyph.entity.Parent
 import klyph.entity.Transform
 import klyph.entity.Velocity
 import klyph.entity.World
-import klyph.entity.WorldTransform
 import klyph.scene.SceneStack
 import kotlin.math.abs
 import kotlin.math.floor
@@ -186,7 +186,7 @@ internal class SolidGrid {
         if (solids != null && solids.size > 0) {
             ensureSolidCapacity(solids.size)
             val locals = world.storeOrNull(Transform)
-            val worlds = world.storeOrNull(WorldTransform)
+            val parents = world.storeOrNull(Parent)
             val velocities = world.storeOrNull(Velocity)
             val frozen = if (scenes != null && scenes.hasFrozen) scenes else null
             for (k in 0 until solids.size) {
@@ -197,27 +197,15 @@ internal class SolidGrid {
                 checkNotNull(collider) { "Entity $entity has a Solid but no Collider; add a Collider with a Shape.Box." }
                 val shape = collider.shape
                 check(shape is Shape.Box) { "Entity $entity has a Solid whose collider shape $shape is not a Box." }
-                check(world.parentOrNull(entity) == null) {
+                check(parents?.getOrNull(entity) == null) {
                     "Entity $entity has a Solid and a parent, but a solid must be a root entity; " +
                         "remove the parent or move the Solid and its Collider to the root."
                 }
-                val x: Float
-                val y: Float
-                val scaleX: Float
-                val scaleY: Float
-                val worldTransform = worlds?.getOrNull(entity)
-                if (worldTransform != null) {
-                    x = worldTransform.x
-                    y = worldTransform.y
-                    scaleX = worldTransform.scaleX
-                    scaleY = worldTransform.scaleY
-                } else {
-                    val transform = locals?.getOrNull(entity) ?: continue
-                    x = transform.x
-                    y = transform.y
-                    scaleX = transform.scaleX
-                    scaleY = transform.scaleY
-                }
+                val transform = locals?.getOrNull(entity) ?: continue
+                val x = transform.x
+                val y = transform.y
+                val scaleX = transform.scaleX
+                val scaleY = transform.scaleY
                 val sx = if (collider.scalesWithTransform) scaleX else 1f
                 val sy = if (collider.scalesWithTransform) scaleY else 1f
                 val centerX = x + collider.offsetX * sx
@@ -347,6 +335,14 @@ internal class SolidGrid {
             shiftY[solid] = 0f
         }
         shiftedCount = 0
+    }
+
+    /** Rebuilds the moving-solid cells if shifts were cleared since the last refresh. */
+    fun refreshMovingIfStale() {
+        if (isMovingStale) {
+            buildMoving()
+            isMovingStale = false
+        }
     }
 
     /** Refreshes against the world of the last [refresh] if a solid or a collider was added, replaced or removed since. */

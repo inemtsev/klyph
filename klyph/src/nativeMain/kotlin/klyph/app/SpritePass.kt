@@ -22,7 +22,6 @@ import klyph.render.Canvas
 import klyph.render.DrawSpace
 import klyph.render.QuadBuffer
 import klyph.render.SpriteRenderer
-import klyph.particle.extractParticles
 import klyph.text.extractTexts
 import kotlin.time.TimeSource
 
@@ -129,7 +128,6 @@ internal class SpritePass(
             wasDrawn = true
 
             world.extractTexts(fixedStepAlpha, textQuads)
-            world.extractParticles(textQuads)
             val count = renderer.extract(world, camera, fixedStepAlpha, textQuads, canvas.quads)
             spriteCount = count
             now = clock.markNow()

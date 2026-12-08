@@ -14,6 +14,9 @@ public class SpriteSheet(public val texture: Texture, regions: List<TextureRegio
     /** The regions in index order. */
     public val regions: List<TextureRegion> = regions.toList()
 
+    /** Direct array view of [regions] for hot rendering loops without `List` dispatch. */
+    internal val regionArray: Array<TextureRegion> = this.regions.toTypedArray()
+
     init {
         this.regions.forEachIndexed { index, region ->
             require(region.texture === texture) { "Region $index is on ${region.texture}, not on the sheet's $texture." }

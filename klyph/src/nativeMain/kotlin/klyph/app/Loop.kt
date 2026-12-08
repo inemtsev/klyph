@@ -324,7 +324,7 @@ private class FrameLoop(
         // Parented colliders need this frame's world transforms before detection.
         app.world.propagateTransforms()
         mark = lap(FrameStats.PROPAGATION, mark)
-        app.collisions.detect(app.world, app.events, app.scenes)
+        app.collisions.detect(app.world, app.events, app.scenes, refreshSolids = steps == 0)
         mark = lap(FrameStats.COLLISION, mark)
 
         app.run(Phase.UPDATE)

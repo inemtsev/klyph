@@ -2,6 +2,7 @@ package klyph.collision
 
 import klyph.entity.ComponentType
 import klyph.entity.Entity
+import klyph.entity.Parent
 import klyph.entity.Transform
 import klyph.entity.Velocity
 import klyph.entity.World
@@ -286,6 +287,7 @@ private fun SolidGrid.moveEachBody(world: World, deltaSeconds: Float, scenes: Sc
     val colliders = world.storeOrNull(Collider)
     val velocities = world.storeOrNull(Velocity)
     val solids = world.storeOrNull(Solid)
+    val parents = world.storeOrNull(Parent)
     val frozen = if (scenes != null && scenes.hasFrozen) scenes else null
     for (k in 0 until bodies.size) {
         val entity = Entity(bodies.entities[k])
@@ -303,7 +305,7 @@ private fun SolidGrid.moveEachBody(world: World, deltaSeconds: Float, scenes: Sc
         checkNotNull(collider) { "Entity $entity has a KinematicBody but no Collider." }
         val shape = collider.shape
         check(shape is Shape.Box) { "Entity $entity has a KinematicBody whose collider shape $shape is not a Box." }
-        check(world.parentOrNull(entity) == null) { "Entity $entity has a KinematicBody and a parent, but a body must be a root entity." }
+        check(parents?.getOrNull(entity) == null) { "Entity $entity has a KinematicBody and a parent, but a body must be a root entity." }
         check(body.dx.isFinite() && body.dy.isFinite()) {
             "Entity $entity has a KinematicBody whose speed (${body.dx}, ${body.dy}) is not finite."
         }
@@ -324,11 +326,20 @@ private fun SolidGrid.moveBody(body: KinematicBody, transform: Transform, collid
     val halfWidth = shape.width * abs(scaleX) * 0.5f
     val halfHeight = shape.height * abs(scaleY) * 0.5f
     val mask = collider.mask.bits
-    val box = bodyBox.set(transform, offsetX, offsetY, halfWidth, halfHeight, mask, body.dropLine)
-    // A moved floor the body has jumped off is left to the body's own move, which goes through it.
-    val leftFloor = if (body.isOnFloor) -1 else movedFloorOf(body)
-    // The solids that moved act first: the body's floor carries it, and the others push it.
-    val crushed = carryAndPush(body, box)
+    val leftFloor: Int
+    val crushed: Boolean
+    if (shiftedCount > 0) {
+        val box = bodyBox.set(transform, offsetX, offsetY, halfWidth, halfHeight, mask, body.dropLine)
+        // A moved floor the body has jumped off is left to the body's own move, which goes through it.
+        leftFloor = if (body.isOnFloor) -1 else movedFloorOf(body)
+        // The solids that moved act first: the body's floor carries it, and the others push it.
+        crushed = carryAndPush(body, box)
+    } else {
+        leftFloor = -1
+        crushed = false
+        body.wasCarried = false
+        body.wasPushedOut = false
+    }
     // The sweeps below skip the solids a box starts inside, so the body is first pushed out of them,
     // unless a crush left it inside a moving solid on purpose.
     val pushes = if (crushed) 0 else pushOut(transform, offsetX, offsetY, halfWidth, halfHeight, mask, ignored = leftFloor)

@@ -9,9 +9,34 @@ internal class Parent(var entity: Entity) {
 
 /** Children of an entity in attach order. Removed from the entity when the last child leaves. */
 internal class Children {
-    val entities: MutableList<Entity> = ArrayList(4)
+    var entities: LongArray = LongArray(INITIAL_CAPACITY)
+        private set
 
-    override fun toString(): String = "Children($entities)"
+    var size: Int = 0
+        private set
 
-    companion object : ComponentType<Children>("Children")
+    fun add(entity: Entity) {
+        if (size == entities.size) entities = entities.copyOf(size * 2)
+        entities[size++] = entity.raw
+    }
+
+    fun remove(entity: Entity) {
+        val raw = entity.raw
+        for (i in 0 until size) {
+            if (entities[i] == raw) {
+                val remaining = size - i - 1
+                if (remaining > 0) entities.copyInto(entities, i, i + 1, size)
+                size--
+                return
+            }
+        }
+    }
+
+    fun toList(): List<Entity> = List(size) { Entity(entities[it]) }
+
+    override fun toString(): String = "Children(size=$size)"
+
+    companion object : ComponentType<Children>("Children") {
+        private const val INITIAL_CAPACITY = 4
+    }
 }

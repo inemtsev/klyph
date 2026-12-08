@@ -16,5 +16,12 @@ package klyph.entity
  * @sample samples.entity.Components.componentType
  */
 public abstract class ComponentType<T : Any>(public val name: String) {
+    /** Monotonic id used by [World] to index component stores directly in an array. */
+    internal val id: Int = nextId++
+
     override fun toString(): String = "ComponentType($name)"
+
+    private companion object {
+        private var nextId = 0
+    }
 }

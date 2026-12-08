@@ -37,12 +37,15 @@ public fun World.propagateTransforms() {
     val worldStore = worlds ?: store(WorldTransform)
     // Every entity in a hierarchy descends from exactly one root: an entity with children and no
     // parent. Walking each root's tree reaches every child once.
+    val parentSparse = parents.sparse
     var written = 0
     var i = 0
     while (i < children.size) {
-        val raw = children.entities[i++]
-        if (slotOf(parents.sparse, parents.entities, raw) >= 0) continue
-        written += propagateBelow(raw, locals, worldStore, children)
+        val raw = children.entities[i]
+        if (parentSparse[Entity(raw).index] < 0) {
+            written += propagateBelow(raw, i, locals, worldStore, children)
+        }
+        i++
     }
     if (worldStore.size > written) removeStaleWorldTransforms(worldStore, locals, parents)
 }
@@ -68,56 +71,63 @@ private inline fun slotOf(sparse: IntArray, entities: LongArray, raw: Long): Int
  */
 private fun World.propagateBelow(
     root: Long,
+    rootChildrenSlot: Int,
     locals: ComponentStore<Transform>,
     worlds: ComponentStore<WorldTransform>,
     children: ComponentStore<Children>,
 ): Int {
+    val localSparse = locals.sparse
+    val localItems = locals.items
+    var worldSparse = worlds.sparse
+    var worldItems = worlds.items
+    val childSparse = children.sparse
+    val childItems = children.items
     var stack = transformStack
+    var slots = transformSlots
     var top = 0
     var written = 0
-    stack[top++] = root
+    stack[top] = root
+    slots[top++] = rootChildrenSlot
     while (top > 0) {
         val node = stack[--top]
-        val childrenSlot = slotOf(children.sparse, children.entities, node)
-        if (childrenSlot < 0) continue
-        // The parent transform: the root's Transform, a child's WorldTransform written above, or
-        // the identity for an entity without a Transform.
+        val childrenSlot = slots[top]
         var px = 0f
         var py = 0f
         var rotation = 0f
         var scaleX = 1f
         var scaleY = 1f
-        val localSlot = slotOf(locals.sparse, locals.entities, node)
+        val nodeIndex = Entity(node).index
+        val localSlot = localSparse[nodeIndex]
         if (localSlot >= 0) {
             if (node == root) {
-                val local = locals.items.itemAt<Transform>(localSlot)
-                px = local.x
-                py = local.y
-                rotation = local.rotation
-                scaleX = local.scaleX
-                scaleY = local.scaleY
+                val local = localItems.itemAt<Transform>(localSlot)
+                px = local.x; py = local.y; rotation = local.rotation; scaleX = local.scaleX; scaleY = local.scaleY
             } else {
-                val parentWorld = worlds.items.itemAt<WorldTransform>(slotOf(worlds.sparse, worlds.entities, node))
-                px = parentWorld.x
-                py = parentWorld.y
-                rotation = parentWorld.rotation
-                scaleX = parentWorld.scaleX
-                scaleY = parentWorld.scaleY
+                val parentWorld = worldItems.itemAt<WorldTransform>(worldSparse[nodeIndex])
+                px = parentWorld.x; py = parentWorld.y; rotation = parentWorld.rotation
+                scaleX = parentWorld.scaleX; scaleY = parentWorld.scaleY
             }
         }
-        val list = children.items.itemAt<Children>(childrenSlot).entities
-        val cos = cos(rotation)
-        val sin = sin(rotation)
-        for (k in 0 until list.size) {
-            val child = list[k].raw
-            val childLocal = slotOf(locals.sparse, locals.entities, child)
+        val kids = childItems.itemAt<Children>(childrenSlot)
+        val kidEntities = kids.entities
+        val kidCount = kids.size
+        val cos = if (rotation == 0f) 1f else cos(rotation)
+        val sin = if (rotation == 0f) 0f else sin(rotation)
+        for (k in 0 until kidCount) {
+            val child = kidEntities[k]
+            val childIndex = Entity(child).index
+            val childLocal = localSparse[childIndex]
             if (childLocal >= 0) {
-                val local = locals.items.itemAt<Transform>(childLocal)
-                val worldSlot = slotOf(worlds.sparse, worlds.entities, child)
+                val local = localItems.itemAt<Transform>(childLocal)
+                val worldSlot = worldSparse[childIndex]
                 val world = if (worldSlot >= 0) {
-                    worlds.items.itemAt<WorldTransform>(worldSlot)
+                    worldItems.itemAt<WorldTransform>(worldSlot)
                 } else {
-                    WorldTransform().also { worlds.set(Entity(child), it) }
+                    WorldTransform().also {
+                        worlds.set(Entity(child), it)
+                        worldSparse = worlds.sparse
+                        worldItems = worlds.items
+                    }
                 }
                 val lx = local.x * scaleX
                 val ly = local.y * scaleY
@@ -128,13 +138,19 @@ private fun World.propagateBelow(
                 world.scaleY = scaleY * local.scaleY
                 written++
             }
-            if (slotOf(children.sparse, children.entities, child) >= 0) {
-                if (top == stack.size) stack = stack.copyOf(top * 2)
-                stack[top++] = child
+            val grandSlot = childSparse[childIndex]
+            if (grandSlot >= 0) {
+                if (top == stack.size) {
+                    stack = stack.copyOf(top * 2)
+                    slots = slots.copyOf(top * 2)
+                }
+                stack[top] = child
+                slots[top++] = grandSlot
             }
         }
     }
     transformStack = stack
+    transformSlots = slots
     return written
 }
 

@@ -3,7 +3,8 @@ package klyph.input
 import klyph.math.Vec2
 import klyph.platform.MouseButton
 import klyph.render.Camera
-import klyph.render.screenToWorld
+import kotlin.math.cos
+import kotlin.math.sin
 
 /**
  * Holds the mouse's position, its movement and scrolling this frame, and which buttons are down,
@@ -129,7 +130,21 @@ public class Mouse internal constructor(clock: StepClock) {
         if (position.x != x || position.y != y) position = Vec2(x, y)
         delta = vectorOf(delta, deltaX, deltaY)
         wheel = vectorOf(wheel, wheelX, wheelY)
-        worldPosition = camera.screenToWorld(position)
+        val vx = (x - camera.viewportWidth * 0.5f) / camera.zoom
+        val vy = (y - camera.viewportHeight * 0.5f) / camera.zoom
+        val rot = camera.rotation
+        val worldX: Float
+        val worldY: Float
+        if (rot == 0f) {
+            worldX = camera.x + camera.offsetX + vx
+            worldY = camera.y + camera.offsetY + vy
+        } else {
+            val c = cos(rot)
+            val s = sin(rot)
+            worldX = camera.x + camera.offsetX + c * vx - s * vy
+            worldY = camera.y + camera.offsetY + s * vx + c * vy
+        }
+        worldPosition = vectorOf(worldPosition, worldX, worldY)
     }
 
     override fun toString(): String = "Mouse(position=$position, down=${buttons.downCount})"

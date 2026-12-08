@@ -71,11 +71,10 @@ internal class SpriteOrder {
     /** Next position [place] hands out per group, starting from the predicted start. */
     internal var placeCursors = IntArray(16)
 
-    // The previous finish's groups: count, keys, sizes and first positions. place() assumes this
-    // frame has the same ones.
+    // The previous finish's groups: count, keys and first positions. place() assumes this frame
+    // starts each group at the same position.
     private var predictedCount = 0
     private var predictedKeys = LongArray(16)
-    private var predictedSizes = IntArray(16)
     private var predictedStarts = IntArray(16)
 
     /**
@@ -204,13 +203,52 @@ internal class SpriteOrder {
     internal inline fun groupFor(layer: Int, texture: Texture, space: DrawSpace): Int =
         if (space === DrawSpace.WORLD) groupFor(layer, texture) else uncachedGroupOf(space, layer, texture)
 
+    /** Adds [count] sprites of [group] in storage order without recording positions. */
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun addRunWithoutPosition(group: Int, count: Int) {
+        if (count <= 0) return
+        val index = size
+        enter(group, index)
+        size = index + count
+    }
+
+    /** Adds [count] sprites of [group] in storage order, recording their group for [claimPosition]. */
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun addRun(group: Int, count: Int) {
+        if (count <= 0) return
+        val index = size
+        enter(group, index)
+        val needed = index + count
+        if (needed > keys.size) growKeys(needed)
+        keys.fill(group, index, needed)
+        size = needed
+    }
+
+    /** Adds [count] sprites of [group] and returns the first predicted position for the run. */
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun placeRun(group: Int, count: Int): Int {
+        if (count <= 0) return placeCursors[group]
+        val index = size
+        enter(group, index)
+        size = index + count
+        val position = placeCursors[group]
+        placeCursors[group] = position + count
+        return position
+    }
+
+    internal fun growKeys(needed: Int) {
+        var grown = keys.size * 2
+        while (grown < needed) grown *= 2
+        keys = keys.copyOf(grown)
+    }
+
     /** Returns the [DrawSpace.WORLD] group of [layer] and [texture], creating it if new. */
     @Suppress("NOTHING_TO_INLINE")
     internal inline fun groupFor(layer: Int, texture: Texture): Int {
         val state = textureState
         val base = texture.id * TEXTURE_STRIDE
         if (base < state.size && state[base] == frame) {
-            val entry = base + PAIRS + ((layer and 3) shl 1)
+            val entry = base + PAIRS + (((layer xor (layer ushr 3) xor (layer ushr 6)) and 3) shl 1)
             if (state[entry] == layer) {
                 val group = state[entry + 1]
                 if (group != 0) return group - 1
@@ -237,20 +275,9 @@ internal class SpriteOrder {
         if (last >= 0) groupSizes[last] += size - stretchStart
         lastGroup = -1
         val count = groupCount
-        var held = count == predictedCount
-        if (held) {
-            for (group in 0 until count) {
-                if (groupKeys[group] != predictedKeys[group] || groupSizes[group] != predictedSizes[group]) {
-                    held = false
-                    break
-                }
-            }
-        }
-        predictionHeld = held
         if (predictedKeys.size < count) {
-            predictedKeys = LongArray(groupKeys.size)
-            predictedSizes = IntArray(groupKeys.size)
-            predictedStarts = IntArray(groupKeys.size)
+            predictedKeys = predictedKeys.copyOf(groupKeys.size)
+            predictedStarts = predictedStarts.copyOf(groupKeys.size)
         }
         if (sortedKeys.size < count) sortedKeys = LongArray(groupKeys.size)
         groupKeys.copyInto(sortedKeys, 0, 0, count)
@@ -258,6 +285,7 @@ internal class SpriteOrder {
         sortedKeys.sort(0, count)
         // Groups are numbered in first-added order, so stretches in sorted order number 0, 1, 2...
         var sorted = entries == count
+        var held = true
         var start = 0
         var worldRun = -1
         var screenRun = -1
@@ -265,6 +293,9 @@ internal class SpriteOrder {
             val key = sortedKeys[k]
             val group = find(key)
             if (group != k) sorted = false
+            if (group >= predictedCount || groupKeys[group] != predictedKeys[group] || predictedStarts[group] != start) {
+                held = false
+            }
             val groupSize = groupSizes[group]
             groupCursors[group] = start
             predictedStarts[group] = start
@@ -290,8 +321,8 @@ internal class SpriteOrder {
         firstWorldRun = if (worldRun < 0) runCount else worldRun
         firstScreenRun = if (screenRun < 0) runCount else screenRun
         isSorted = sorted
+        predictionHeld = held
         groupKeys.copyInto(predictedKeys, 0, 0, count)
-        groupSizes.copyInto(predictedSizes, 0, 0, count)
         predictedCount = count
     }
 
@@ -322,7 +353,7 @@ internal class SpriteOrder {
      */
     internal fun groupOf(layer: Int, texture: Texture): Int {
         val group = groupOf(keyOf(WORLD_SPACE, layer, slotOf(texture)))
-        val entry = texture.id * TEXTURE_STRIDE + PAIRS + ((layer and 3) shl 1)
+        val entry = texture.id * TEXTURE_STRIDE + PAIRS + (((layer xor (layer ushr 3) xor (layer ushr 6)) and 3) shl 1)
         textureState[entry] = layer
         textureState[entry + 1] = group + 1
         return group

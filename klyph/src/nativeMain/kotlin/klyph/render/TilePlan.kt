@@ -40,13 +40,13 @@ internal class TilePlan {
     /** The record of the cell [next] found last. */
     val template: FloatArray = FloatArray(SPRITE_RECORD_FLOATS)
 
-    private var layers = arrayOfNulls<TileLayer>(INITIAL_SLOTS)
+    internal var layers = arrayOfNulls<TileLayer>(INITIAL_SLOTS)
 
     /** Per slot, [RANGE_INTS] ints: the first column and row in view, and the column and row after the last. */
-    private var ranges = IntArray(INITIAL_SLOTS * RANGE_INTS)
+    internal var ranges = IntArray(INITIAL_SLOTS * RANGE_INTS)
 
     /** Per slot, [GEOMETRY_FLOATS] floats: the layer's top-left corner and the size of a cell, in world units. */
-    private var geometry = FloatArray(INITIAL_SLOTS * GEOMETRY_FLOATS)
+    internal var geometry = FloatArray(INITIAL_SLOTS * GEOMETRY_FLOATS)
 
     // The area the camera sees: the box along the world's axes around the view.
     private var minX = 0f
@@ -94,6 +94,85 @@ internal class TilePlan {
             val local = if (layer.isVisible) transforms.getOrNull(entity) else null
             if (local != null) planLayer(entity, layer, local, previous, parents, alpha)
         }
+    }
+
+    /**
+     * Writes every non-empty cell in view of the layer in [slot] directly into [records], up to
+     * [limit] records in all, obtaining each cell's target record index from [positionOf]. Hoists
+     * the layer's geometry, regions and tint outside the cell loop. Returns the new total count.
+     */
+    inline fun writeLayer(
+        slot: Int,
+        records: FloatArray,
+        count: Int,
+        limit: Int,
+        positionOf: (index: Int) -> Int,
+    ): Int {
+        val layer = layers[slot] ?: return count
+        val rBase = slot * RANGE_INTS
+        val firstCol = ranges[rBase]
+        val endCol = ranges[rBase + 2]
+        val endRow = ranges[rBase + 3]
+        val gBase = slot * GEOMETRY_FLOATS
+        val originX = geometry[gBase]
+        val originY = geometry[gBase + 1]
+        val cellW = geometry[gBase + 2]
+        val cellH = geometry[gBase + 3]
+        val cells = layer.cells
+        val columns = layer.columns
+        val regions = layer.tileSet.sheet.regionArray
+        val color = layer.color
+        val red = color.red
+        val green = color.green
+        val blue = color.blue
+        val alpha = color.alpha
+        var written = count
+        var row = ranges[rBase + 1]
+        while (row < endRow && written < limit) {
+            val rowOffset = row * columns
+            val centerY = originY + (row + 0.5f) * cellH
+            var col = firstCol
+            while (col < endCol && written < limit) {
+                val cell = cells[rowOffset + col]
+                if (cell != 0) {
+                    val position = positionOf(written)
+                    if (position < limit) {
+                        val base = position * SPRITE_RECORD_FLOATS
+                        val tile = Tile(cell)
+                        records[base] = originX + (col + 0.5f) * cellW
+                        records[base + 1] = centerY
+                        writeTileOrientation(records, base, tile, regions[tile.id], gBase)
+                        records[base + 12] = red
+                        records[base + 13] = green
+                        records[base + 14] = blue
+                        records[base + 15] = alpha
+                    }
+                    written++
+                }
+                col++
+            }
+            row++
+        }
+        return written
+    }
+
+    @Suppress("NOTHING_TO_INLINE")
+    internal inline fun writeTileOrientation(records: FloatArray, base: Int, tile: Tile, region: TextureRegion, gBase: Int) {
+        val cellW = geometry[gBase + 2]
+        val cellH = geometry[gBase + 3]
+        val diagonal = tile.isFlippedDiagonally
+        val flipX = if (diagonal) tile.isFlippedY else tile.isFlippedX
+        val flipY = if (diagonal) !tile.isFlippedX else tile.isFlippedY
+        records[base + 2] = if (diagonal) QUARTER_TURN else 0f
+        records[base + 3] = 0f
+        records[base + 4] = if (diagonal) cellH else cellW
+        records[base + 5] = if (diagonal) cellW else cellH
+        records[base + 6] = 0.5f
+        records[base + 7] = 0.5f
+        records[base + 8] = if (flipX) region.u1 else region.u0
+        records[base + 9] = if (flipY) region.v1 else region.v0
+        records[base + 10] = if (flipX) region.u0 else region.u1
+        records[base + 11] = if (flipY) region.v0 else region.v1
     }
 
     /** Returns the [TileLayer] of [slot]. */
@@ -238,7 +317,7 @@ internal class TilePlan {
         record[15] = color.alpha
     }
 
-    private companion object {
+    internal companion object {
         const val INITIAL_SLOTS = 4
 
         /** Ints of [ranges] per slot. */

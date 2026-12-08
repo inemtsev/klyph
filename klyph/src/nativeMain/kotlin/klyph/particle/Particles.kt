@@ -8,6 +8,7 @@ import klyph.entity.WorldTransform
 import klyph.render.DrawSpace
 import klyph.render.QuadBuffer
 import klyph.render.SPRITE_RECORD_FLOATS
+import klyph.render.SpriteOrder
 import klyph.scene.SceneStack
 
 /**
@@ -57,6 +58,19 @@ internal fun World.advanceParticles(delta: Float, scenes: SceneStack? = null, co
 }
 
 /**
+ * Returns the total number of live particles across every visible [ParticleEmitter] whose entity
+ * has a [Transform].
+ */
+internal fun World.countVisibleParticles(): Int {
+    if (count(ParticleEmitter) == 0) return 0
+    var total = 0
+    forEach(ParticleEmitter, Transform) { _, emitter, _ ->
+        if (emitter.isVisible) total += emitter.particleCount
+    }
+    return total
+}
+
+/**
  * Appends one [DrawSpace.WORLD] quad per live particle of every visible [ParticleEmitter] whose
  * entity has a [Transform] to [destination], and returns how many were added. Each quad is centered
  * on its particle, turned by its rotation, in the emitter's layer, with the color and size blended
@@ -75,9 +89,67 @@ internal fun World.extractParticles(destination: QuadBuffer): Int {
 private fun QuadBuffer.addParticles(emitter: ParticleEmitter) {
     val count = emitter.particleCount
     if (count == 0) return
+    val first = reserve(count, emitter.region.texture, emitter.layer, DrawSpace.WORLD)
+    writeParticleRecords(emitter, records, first, count)
+}
+
+/** Appends every visible [ParticleEmitter]'s live particles directly into [records] in storage order. */
+internal fun World.appendParticles(order: SpriteOrder, records: FloatArray, count: Int, limit: Int): Int {
+    var written = count
+    forEach(ParticleEmitter, Transform) { _, emitter, _ ->
+        if (emitter.isVisible && written < limit) {
+            val take = minOf(emitter.particleCount, limit - written)
+            if (take > 0) {
+                val group = order.groupFor(emitter.layer, emitter.region.texture)
+                order.addRunWithoutPosition(group, take)
+                writeParticleRecords(emitter, records, written, take)
+                written += take
+            }
+        }
+    }
+    return written
+}
+
+/** Places every visible [ParticleEmitter]'s live particles directly into [records] at predicted positions. */
+internal fun World.placeParticles(order: SpriteOrder, records: FloatArray, count: Int, limit: Int): Int {
+    var written = count
+    forEach(ParticleEmitter, Transform) { _, emitter, _ ->
+        if (emitter.isVisible && written < limit) {
+            val take = minOf(emitter.particleCount, limit - written)
+            if (take > 0) {
+                val group = order.groupFor(emitter.layer, emitter.region.texture)
+                val position = order.placeRun(group, take)
+                if (position <= limit - take) writeParticleRecords(emitter, records, position, take)
+                written += take
+            }
+        }
+    }
+    return written
+}
+
+/** Writes every visible [ParticleEmitter]'s live particles into [scratch], recording their groups. */
+internal fun World.scratchParticles(order: SpriteOrder, scratch: FloatArray, index: Int, count: Int): Int {
+    var next = index
+    forEach(ParticleEmitter, Transform) { _, emitter, _ ->
+        if (emitter.isVisible && next < count) {
+            val take = minOf(emitter.particleCount, count - next)
+            if (take > 0) {
+                val group = order.groupFor(emitter.layer, emitter.region.texture)
+                order.addRun(group, take)
+                writeParticleRecords(emitter, scratch, next, take)
+                next += take
+            }
+        }
+    }
+    return next
+}
+
+/**
+ * Writes the first [count] live particles of [emitter] as 16-float sprite records into
+ * [destination] starting at record [firstRecord].
+ */
+internal fun writeParticleRecords(emitter: ParticleEmitter, destination: FloatArray, firstRecord: Int, count: Int) {
     val region = emitter.region
-    val first = reserve(count, region.texture, emitter.layer, DrawSpace.WORLD)
-    val records = records
     val width = region.width.toFloat()
     val height = region.height.toFloat()
     val u0 = region.u0
@@ -102,30 +174,30 @@ private fun QuadBuffer.addParticles(emitter: ParticleEmitter) {
     val ages = emitter.ages
     val lifetimes = emitter.lifetimes
     val rotations = emitter.rotations
-    var base = first * SPRITE_RECORD_FLOATS
+    var base = firstRecord * SPRITE_RECORD_FLOATS
     for (i in 0 until count) {
         val lifetime = lifetimes[i]
         // A particle with no lifetime is drawn once, as emitted.
         val t = if (lifetime > 0f) ages[i] / lifetime else 0f
         val size = scale + scaleChange * t
         // The layout QuadBuffer.add writes.
-        records[base] = xs[i]
-        records[base + 1] = ys[i]
-        records[base + 2] = rotations[i]
-        records[base + 3] = 0f
-        records[base + 4] = width * size
-        records[base + 5] = height * size
+        destination[base] = xs[i]
+        destination[base + 1] = ys[i]
+        destination[base + 2] = rotations[i]
+        destination[base + 3] = 0f
+        destination[base + 4] = width * size
+        destination[base + 5] = height * size
         // The origin is the center, as QuadBuffer.add puts it.
-        records[base + 6] = 0.5f
-        records[base + 7] = 0.5f
-        records[base + 8] = u0
-        records[base + 9] = v0
-        records[base + 10] = u1
-        records[base + 11] = v1
-        records[base + 12] = red + redChange * t
-        records[base + 13] = green + greenChange * t
-        records[base + 14] = blue + blueChange * t
-        records[base + 15] = alpha + alphaChange * t
+        destination[base + 6] = 0.5f
+        destination[base + 7] = 0.5f
+        destination[base + 8] = u0
+        destination[base + 9] = v0
+        destination[base + 10] = u1
+        destination[base + 11] = v1
+        destination[base + 12] = red + redChange * t
+        destination[base + 13] = green + greenChange * t
+        destination[base + 14] = blue + blueChange * t
+        destination[base + 15] = alpha + alphaChange * t
         base += SPRITE_RECORD_FLOATS
     }
 }

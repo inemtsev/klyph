@@ -54,12 +54,15 @@ public class Input internal constructor() {
         set(value) {
             require(value >= 0f && value < 1f) { "Dead zone $value is outside 0 until 1." }
             field = value
-            for (gamepad in connected) gamepad.deadZone = value
+            for (i in 0 until connected.size) connected[i].deadZone = value
         }
 
     /** Returns the connected gamepad [id], or `null` when no gamepad with that id is connected. */
     public fun gamepadOrNull(id: GamepadId): Gamepad? {
-        for (gamepad in connected) if (gamepad.id == id) return gamepad
+        for (i in 0 until connected.size) {
+            val gamepad = connected[i]
+            if (gamepad.id == id) return gamepad
+        }
         return null
     }
 
@@ -67,7 +70,7 @@ public class Input internal constructor() {
     internal fun beginFrame() {
         keyboard.clearEdges()
         mouse.beginFrame()
-        for (gamepad in connected) gamepad.beginFrame()
+        for (i in 0 until connected.size) connected[i].beginFrame()
     }
 
     /** Applies the current event on [pump] to the input state without allocating a [PlatformEvent]. */
