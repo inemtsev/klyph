@@ -19,6 +19,7 @@ import klyph.platform.GpuBuffer
 import klyph.platform.GpuDevice
 import klyph.platform.GpuShader
 import klyph.platform.GraphicsPipeline
+import klyph.platform.MappedFloats
 import klyph.platform.RenderPass
 import klyph.platform.Sampler
 import klyph.platform.SamplerAddress
@@ -35,9 +36,11 @@ import klyph.platform.createSampler
 import klyph.platform.createShader
 import klyph.platform.createTransferBuffer
 import klyph.platform.draw
+import klyph.platform.map
 import klyph.platform.pushVertexUniformUInt
 import klyph.platform.pushVertexUniforms
 import klyph.platform.release
+import klyph.platform.unmap
 import klyph.platform.uploadToBuffer
 import klyph.platform.write
 import klyph.render.generated.SpriteFragmentShader
@@ -117,13 +120,11 @@ internal class SpriteRenderer(
     /** Live particles across visible emitters found by [prepare]. */
     private var visibleParticles = 0
 
-    /**
-     * Extraction mode chosen from previous frames: [MODE_SORTED] when sprites arrived in draw
-     * order, [MODE_PLACED] when group starts repeated, or [MODE_SCRATCH] when group starts keep
-     * shifting every frame so speculative placement would miss.
-     */
-    private var extractMode = MODE_SORTED
-    private var placeMisses = 0
+    /** Extraction mode chosen from previous frames. */
+    private val mode = SpriteExtractMode()
+
+    /** Current extraction mode, exposed for tests. */
+    internal val extractMode: Int get() = mode.current
 
     /** Number of sprites written by the last [extract]. */
     public var spriteCount: Int = 0
@@ -209,36 +210,13 @@ internal class SpriteRenderer(
     internal fun extract(world: World, camera: Camera, fixedStepAlpha: Float, first: QuadBuffer?, second: QuadBuffer?): Int {
         require(fixedStepAlpha >= 0f && fixedStepAlpha <= 1f) { "Fixed step alpha $fixedStepAlpha is not between 0 and 1." }
         prepare(world, camera, fixedStepAlpha, first, second)
-        val records = stagedFor(capacity)
-        val count = when (extractMode) {
-            MODE_SORTED -> extractSorted(world, fixedStepAlpha, first, second, records)
-            MODE_PLACED -> extractPlaced(world, fixedStepAlpha, first, second, records)
-            else -> extractDirectScratch(world, fixedStepAlpha, first, second, records)
+        val count = when (mode.current) {
+            SpriteExtractMode.MODE_SORTED -> extractSorted(world, fixedStepAlpha, first, second)
+            SpriteExtractMode.MODE_PLACED -> extractPlaced(world, fixedStepAlpha, first, second)
+            else -> extractDirectScratch(world, fixedStepAlpha, first, second)
         }
-        if (count > 0) device.write(staging, records, count * SPRITE_RECORD_FLOATS, Cycle.CYCLE)
-        updateExtractMode()
         spriteCount = count
         return count
-    }
-
-    private fun updateExtractMode() {
-        when {
-            order.isSorted -> {
-                extractMode = MODE_SORTED
-                placeMisses = 0
-            }
-            extractMode == MODE_SORTED -> {
-                extractMode = MODE_PLACED
-                placeMisses = 0
-            }
-            order.predictionHeld -> {
-                extractMode = MODE_PLACED
-                placeMisses = 0
-            }
-            extractMode == MODE_PLACED -> {
-                if (++placeMisses >= SCRATCH_FALLBACK_MISSES) extractMode = MODE_SCRATCH
-            }
-        }
     }
 
     // Separate sorted and placed walks keep each function well below LLVM's inlining cutoff.
@@ -247,32 +225,53 @@ internal class SpriteRenderer(
         alpha: Float,
         first: QuadBuffer?,
         second: QuadBuffer?,
-        records: FloatArray,
     ): Int {
         val limit = capacity
         val order = order
         order.begin()
         var count = 0
-        if (parallax.layerCount > 0) count = appendLayers(world, records, count, limit)
-        if (tiles.layerCount > 0) count = appendTiles(records, count, limit)
+        val records = device.map(staging, Cycle.CYCLE)
+        try {
+            if (parallax.layerCount > 0) count = appendLayers(world, records, count, limit)
+            if (tiles.layerCount > 0) count = appendTiles(records, count, limit)
+            count = appendSpritesSorted(world, records, count, limit, alpha)
+            if (first != null && first.count > 0) count = appendInOrder(first, records, count, limit)
+            if (visibleParticles > 0) count = appendParticles(world, records, count, limit)
+            if (second != null && second.count > 0) count = appendInOrder(second, records, count, limit)
+            order.finish()
+            if (!order.isSorted) {
+                fillScratch(world, count, alpha, first, second)
+                val staged = stagedFor(limit)
+                scatter(staged, count)
+                records.copyFrom(staged, 0, 0, count * SPRITE_RECORD_FLOATS)
+            }
+        } finally {
+            device.unmap(staging)
+        }
+        mode.update(order.isSorted, predictionHeld = false)
+        return count
+    }
+
+    /** Writes ordinary sprites straight into mapped staging memory in storage order. */
+    private fun appendSpritesSorted(
+        world: World,
+        records: MappedFloats,
+        count: Int,
+        limit: Int,
+        alpha: Float,
+    ): Int {
+        val order = order
+        var written = count
         forEachSprite(world) { local, hierarchy, previous, sprite ->
-            if (count < limit) {
+            if (written < limit) {
                 order.addWithoutPosition(sprite.layer, sprite.region.texture)
                 writeRecord(
-                    world, tiledCoordinates, count * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
+                    world, tiledCoordinates, written * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
                 ) { index, value -> records[index] = value }
-                count++
+                written++
             }
         }
-        if (first != null && first.count > 0) count = appendInOrder(first, records, count, limit)
-        if (visibleParticles > 0) count = world.appendParticles(order, records, count, limit)
-        if (second != null && second.count > 0) count = appendInOrder(second, records, count, limit)
-        order.finish()
-        if (!order.isSorted) {
-            fillScratch(world, count, alpha, first, second)
-            scatter(records, count)
-        }
-        return count
+        return written
     }
 
     private fun extractPlaced(
@@ -280,9 +279,9 @@ internal class SpriteRenderer(
         alpha: Float,
         first: QuadBuffer?,
         second: QuadBuffer?,
-        records: FloatArray,
     ): Int {
         val limit = capacity
+        val records = stagedFor(limit)
         val order = order
         order.begin()
         var count = 0
@@ -304,10 +303,13 @@ internal class SpriteRenderer(
         if (visibleParticles > 0) count = world.placeParticles(order, records, count, limit)
         if (second != null && second.count > 0) count = appendPlaced(second, records, count, limit)
         order.finish()
-        if (!order.predictionHeld) {
+        val held = order.predictionHeld
+        if (!held) {
             fillScratch(world, count, alpha, first, second)
             scatter(records, count)
         }
+        if (count > 0) device.write(staging, records, count * SPRITE_RECORD_FLOATS, Cycle.CYCLE)
+        mode.update(order.isSorted, held)
         return count
     }
 
@@ -316,16 +318,18 @@ internal class SpriteRenderer(
         alpha: Float,
         first: QuadBuffer?,
         second: QuadBuffer?,
-        records: FloatArray,
     ): Int {
         val count = fillScratch(world, capacity, alpha, first, second)
         if (count > 0) {
             if (order.isSorted) {
-                scratch.copyInto(records, 0, 0, count * SPRITE_RECORD_FLOATS)
+                device.write(staging, scratch, count * SPRITE_RECORD_FLOATS, Cycle.CYCLE)
             } else {
+                val records = stagedFor(capacity)
                 scatter(records, count)
+                device.write(staging, records, count * SPRITE_RECORD_FLOATS, Cycle.CYCLE)
             }
         }
+        mode.update(order.isSorted, order.predictionHeld)
         return count
     }
 
@@ -349,7 +353,7 @@ internal class SpriteRenderer(
      * expected to be sorted and writes them at the next positions of [records], from [count] up
      * to [limit] records in all. Returns the new count. The ordinary sprites come after them.
      */
-    private fun appendLayers(world: World, records: FloatArray, count: Int, limit: Int): Int {
+    private fun appendLayers(world: World, records: MappedFloats, count: Int, limit: Int): Int {
         val plan = parallax
         var written = count
         for (slot in 0 until plan.layerCount) {
@@ -361,7 +365,7 @@ internal class SpriteRenderer(
                 if (written >= limit) break
                 order.addGroupWithoutPosition(group)
                 plan.placeCopy(slot, copy)
-                plan.template.copyInto(records, written * SPRITE_RECORD_FLOATS)
+                records.copyFrom(plan.template, written * SPRITE_RECORD_FLOATS, 0, SPRITE_RECORD_FLOATS)
                 written++
             }
         }
@@ -419,8 +423,9 @@ internal class SpriteRenderer(
         return next
     }
 
-    /** Writes the `TileLayer` cells in view directly into [records] in storage order. */
-    private fun appendTiles(records: FloatArray, count: Int, limit: Int): Int {
+    /** Writes the `TileLayer` cells in view into [records] in storage order via a contiguous staged copy. */
+    private fun appendTiles(records: MappedFloats, count: Int, limit: Int): Int {
+        val staged = stagedFor(limit)
         val plan = tiles
         val order = order
         var written = count
@@ -428,10 +433,25 @@ internal class SpriteRenderer(
             if (written >= limit) break
             val layer = plan.layerOf(slot)
             val group = order.groupFor(layer.layer, layer.tileSet.sheet.texture)
-            written = plan.writeLayer(slot, records, written, limit) { index ->
+            written = plan.writeLayer(slot, staged, written, limit) { index ->
                 order.addGroupWithoutPosition(group)
                 index
             }
+        }
+        if (written > count) {
+            val start = count * SPRITE_RECORD_FLOATS
+            records.copyFrom(staged, start, start, (written - count) * SPRITE_RECORD_FLOATS)
+        }
+        return written
+    }
+
+    /** Writes live particles into [records] in storage order via a contiguous staged copy. */
+    private fun appendParticles(world: World, records: MappedFloats, count: Int, limit: Int): Int {
+        val staged = stagedFor(limit)
+        val written = world.appendParticles(order, staged, count, limit)
+        if (written > count) {
+            val start = count * SPRITE_RECORD_FLOATS
+            records.copyFrom(staged, start, start, (written - count) * SPRITE_RECORD_FLOATS)
         }
         return written
     }
@@ -475,16 +495,15 @@ internal class SpriteRenderer(
      * the next positions of [records], from [count] up to [limit] records in all. Returns the new
      * count.
      */
-    private fun appendInOrder(quads: QuadBuffer, records: FloatArray, count: Int, limit: Int): Int {
+    private fun appendInOrder(quads: QuadBuffer, records: MappedFloats, count: Int, limit: Int): Int {
+        val take = minOf(quads.count, limit - count)
+        if (take <= 0) return count
         val order = order
-        val source = quads.records
-        var written = count
         var lastLayer = 0
         var lastTexture: Texture? = null
         var lastSpace: DrawSpace? = null
         var lastGroup = -1
-        for (quad in 0 until quads.count) {
-            if (written >= limit) break
+        for (quad in 0 until take) {
             val layer = quads.layers[quad]
             val texture = quads.textureAt(quad)
             val space = quads.spaceAt(quad)
@@ -495,11 +514,9 @@ internal class SpriteRenderer(
                 lastGroup = order.groupFor(layer, texture, space)
             }
             order.addGroupWithoutPosition(lastGroup)
-            val from = quad * SPRITE_RECORD_FLOATS
-            source.copyInto(records, written * SPRITE_RECORD_FLOATS, from, from + SPRITE_RECORD_FLOATS)
-            written++
         }
-        return written
+        records.copyFrom(quads.records, count * SPRITE_RECORD_FLOATS, 0, take * SPRITE_RECORD_FLOATS)
+        return count + take
     }
 
     /**
@@ -782,10 +799,46 @@ internal class SpriteRenderer(
 
         /** Floats in the projection uniform block (slot 0): a 4x4 matrix. */
         private const val PROJECTION_FLOATS = 16
-        private const val MODE_SORTED = 0
-        private const val MODE_PLACED = 1
-        private const val MODE_SCRATCH = 2
-        private const val SCRATCH_FALLBACK_MISSES = 2
+    }
+}
+
+/**
+ * Tracks which extraction path [SpriteRenderer] uses on the next frame: [MODE_SORTED] when
+ * sprites arrived in draw order, [MODE_PLACED] when group starts repeat across frames, or
+ * [MODE_SCRATCH] when group starts shift every frame so speculative placement would miss.
+ */
+internal class SpriteExtractMode {
+    var current: Int = MODE_SORTED
+        private set
+    private var placeMisses = 0
+
+    fun update(isSorted: Boolean, predictionHeld: Boolean) {
+        when {
+            isSorted -> {
+                current = MODE_SORTED
+                placeMisses = 0
+            }
+            current == MODE_SORTED -> {
+                current = MODE_PLACED
+                placeMisses = 0
+            }
+            predictionHeld -> {
+                current = MODE_PLACED
+                placeMisses = 0
+            }
+            current == MODE_PLACED -> {
+                if (++placeMisses >= SCRATCH_FALLBACK_MISSES) current = MODE_SCRATCH
+            }
+        }
+    }
+
+    override fun toString(): String = "SpriteExtractMode(current=$current, placeMisses=$placeMisses)"
+
+    internal companion object {
+        const val MODE_SORTED = 0
+        const val MODE_PLACED = 1
+        const val MODE_SCRATCH = 2
+        const val SCRATCH_FALLBACK_MISSES = 2
     }
 }
 
@@ -809,47 +862,64 @@ internal inline fun writeRecord(
     set: (Int, Float) -> Unit,
 ) {
     drawnTransform(local, hierarchy, previous, alpha) { x, y, rotation, scaleX, scaleY ->
-        val region = sprite.region
-        val isFlippedX = sprite.isFlippedX
-        val isFlippedY = sprite.isFlippedY
         val originX = sprite.originX
         val originY = sprite.originY
-        val color = sprite.color
         if (!(originX.isFinite() && originY.isFinite())) sprite.checkOrigin(world)
+        val isFlippedX = sprite.isFlippedX
+        val isFlippedY = sprite.isFlippedY
+        val u0: Float
+        val v0: Float
+        val u1: Float
+        val v1: Float
+        if (sprite.tileWidth == 0f && sprite.tileHeight == 0f) {
+            val region = sprite.region
+            if (isFlippedX) {
+                u0 = region.u1
+                u1 = region.u0
+            } else {
+                u0 = region.u0
+                u1 = region.u1
+            }
+            if (isFlippedY) {
+                v0 = region.v1
+                v1 = region.v0
+            } else {
+                v0 = region.v0
+                v1 = region.v1
+            }
+        } else {
+            // A sprite with a tile size is rare, so its coordinates come from a call and the path above stays as it was.
+            sprite.tiledUv(world, tiledCoordinates)
+            u0 = tiledCoordinates[0]
+            v0 = tiledCoordinates[1]
+            u1 = tiledCoordinates[2]
+            v1 = tiledCoordinates[3]
+        }
+        val width = sprite.width * scaleX
+        val height = sprite.height * scaleY
+        val color = sprite.color
+        val red = color.red
+        val green = color.green
+        val blue = color.blue
+        val colorAlpha = color.alpha
         set(base, x)
         set(base + 1, y)
         set(base + 2, rotation)
         set(base + 3, 0f)
-        set(base + 4, sprite.width * scaleX)
-        set(base + 5, sprite.height * scaleY)
+        set(base + 4, width)
+        set(base + 5, height)
         // A flip swaps the texture coordinates of the corners, which mirrors the picture inside the quad.
         // For it to mirror about the origin and not about the middle of the quad, the quad has to sit
         // mirrored too, so a flipped axis records 1 minus its origin.
         set(base + 6, if (isFlippedX) 1f - originX else originX)
         set(base + 7, if (isFlippedY) 1f - originY else originY)
-        if (sprite.tileWidth == 0f && sprite.tileHeight == 0f) {
-            if (isFlippedX) {
-                set(base + 8, region.u1)
-                set(base + 10, region.u0)
-            } else {
-                set(base + 8, region.u0)
-                set(base + 10, region.u1)
-            }
-            if (isFlippedY) {
-                set(base + 9, region.v1)
-                set(base + 11, region.v0)
-            } else {
-                set(base + 9, region.v0)
-                set(base + 11, region.v1)
-            }
-        } else {
-            // A sprite with a tile size is rare, so its coordinates come from a call and the path above stays as it was.
-            sprite.tiledUv(world, tiledCoordinates)
-            for (k in 0 until 4) set(base + 8 + k, tiledCoordinates[k])
-        }
-        set(base + 12, color.red)
-        set(base + 13, color.green)
-        set(base + 14, color.blue)
-        set(base + 15, color.alpha)
+        set(base + 8, u0)
+        set(base + 9, v0)
+        set(base + 10, u1)
+        set(base + 11, v1)
+        set(base + 12, red)
+        set(base + 13, green)
+        set(base + 14, blue)
+        set(base + 15, colorAlpha)
     }
 }

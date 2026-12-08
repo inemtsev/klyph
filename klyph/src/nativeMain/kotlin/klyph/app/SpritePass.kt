@@ -118,8 +118,9 @@ internal class SpritePass(
 
             textQuads.clear()
             if (acquired == null) {
-                commands.cancel()
+                // SDL owns the command buffer once cancel is called, whether or not it throws.
                 submitted = true
+                commands.cancel()
                 wasDrawn = false
                 spriteCount = 0
                 drawCallCount = 0
@@ -135,8 +136,9 @@ internal class SpritePass(
             mark = now
 
             val capture = recordFrame(commands, acquired, camera, clearColor, count)
-            submitFrame(commands, capture, clock, mark, stats)
+            // SDL owns the buffer from the submit call on, whether or not submit or waitFor throws.
             submitted = true
+            submitFrame(commands, capture, clock, mark, stats)
         } finally {
             if (!submitted) {
                 // SDL forbids cancelling a command buffer once a swapchain texture has been acquired into it.
@@ -186,8 +188,11 @@ internal class SpritePass(
             val fence = commands.submitAndAcquireFence()
             val now = clock.markNow()
             stats.add(FrameStats.RECORDING, (now - start).inWholeNanoseconds)
-            device.waitFor(fence)
-            device.release(fence)
+            try {
+                device.waitFor(fence)
+            } finally {
+                device.release(fence)
+            }
             // The read-back is mapped and written to disk here, so a capture's cost counts as GPU wait.
             capture?.save()
             stats.add(FrameStats.GPU_WAIT, now.elapsedNow().inWholeNanoseconds)
