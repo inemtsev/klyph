@@ -498,7 +498,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
             val w = solid.right - solid.left
             val h = solid.bottom - solid.top
             if (w <= 0f || h <= 0f) continue
-            val box = solidBox(w, h)
+            val box = solidBox(k, w, h)
             val cx = (solid.left + solid.right) / 2f
             val cy = (solid.top + solid.bottom) / 2f
             for (shape in bodies.shapes[body]!!) {
@@ -771,7 +771,7 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         val w = solid.right - solid.left
         val h = solid.bottom - solid.top
         if (w <= 0f || h <= 0f) return
-        val box = solidBox(w, h)
+        val box = solidBox(index, w, h)
         val cx = (solid.left + solid.right) / 2f
         val cy = (solid.top + solid.bottom) / 2f
         val m = solid.material
@@ -792,26 +792,27 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         }
     }
 
-    // One reusable box shape for moving solids: vertices are updated in place to avoid allocating
-    // when a world has moving solids of different sizes. Normals stay axis-aligned for every box.
-    private var boxWidth = 1f
-    private var boxHeight = 1f
-    private val box: Shape = Shape.box(1f, 1f)
+    // One cached Shape per moving solid index, rebuilt only when that solid's dimensions change,
+    // so Shape stays immutable (valid boundRadius, area, inertia) with zero allocations after warm-up.
+    private var solidBoxWidths = FloatArray(4)
+    private var solidBoxHeights = FloatArray(4)
+    private var solidBoxes = arrayOfNulls<Shape>(4)
 
-    private fun solidBox(w: Float, h: Float): Shape {
-        if (w != boxWidth || h != boxHeight) {
-            boxWidth = w
-            boxHeight = h
-            val hw = w / 2f
-            val hh = h / 2f
-            val vx = box.vx
-            val vy = box.vy
-            vx[0] = -hw; vy[0] = -hh
-            vx[1] = hw; vy[1] = -hh
-            vx[2] = hw; vy[2] = hh
-            vx[3] = -hw; vy[3] = hh
+    private fun solidBox(index: Int, w: Float, h: Float): Shape {
+        if (index >= solidBoxes.size) {
+            var size = solidBoxes.size
+            while (size <= index) size *= 2
+            solidBoxWidths = solidBoxWidths.copyOf(size)
+            solidBoxHeights = solidBoxHeights.copyOf(size)
+            solidBoxes = solidBoxes.copyOf(size)
         }
-        return box
+        val existing = solidBoxes[index]
+        if (existing != null && w == solidBoxWidths[index] && h == solidBoxHeights[index]) return existing
+        val created = Shape.box(w, h)
+        solidBoxWidths[index] = w
+        solidBoxHeights[index] = h
+        solidBoxes[index] = created
+        return created
     }
 
     /**

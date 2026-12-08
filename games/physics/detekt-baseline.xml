@@ -14,7 +14,6 @@
     <ID>MaxLineLength:ClothScene.kt:ClothScene.Run$440f</ID>
     <ID>MaxLineLength:ClothScene.kt:ClothScene.Run$heavyBall = w.particles.add(440f + (NET_COLS - 1) * SPACING / 2f, 40f, mass = BALL_MASS, radius = BALL_RADIUS, bodyCollision = BodyCollision.COLLIDE)</ID>
     <ID>MaxLineLength:CratesAndBlobsScene.kt:CratesAndBlobsScene.Run$swinger = world.rigidBody(Shape.box(SWINGER, SWINGER), endX + dx * SWINGER / 2f, endY + dy * SWINGER / 2f, angle = PULLED_BACK, density = SWINGER_DENSITY)</ID>
-    <ID>MaxLineLength:CratesAndBlobsScene.kt:CratesAndBlobsScene.Run$val cushion = world.softBody(SoftBodyShape.semiDisc(CUSHION_RADIUS, arcSegments = 22, baseSegments = 12, coreMass = 34f), CUSHION_X, floor)</ID>
     <ID>MaxLineLength:CratesAndBlobsScene.kt:CratesAndBlobsScene.Run$val tower = List(TOWER) { world.rigidBody(Shape.box(TOWER_CRATE, TOWER_CRATE), TOWER_X, floor - TOWER_CRATE / 2f - it * TOWER_CRATE) }</ID>
     <ID>MaxLineLength:DrumScene.kt:DrumScene.Run$for (i in 0 until CRATES) add(world.rigidBody(Shape.box(CRATE, CRATE), CENTER_X + (i - 2f) * 34f, CENTER_Y + 40f, angle = i * 0.4f))</ID>
     <ID>MaxLineLength:GripAndBounceScene.kt:GripAndBounceScene.Run$ps.add((26 + i * 5) * t, DROP_ROW * t, radius = BALL_RADIUS, bodyCollision = BodyCollision.COLLIDE, material = Material(restitution = RESTITUTIONS[i]))</ID>

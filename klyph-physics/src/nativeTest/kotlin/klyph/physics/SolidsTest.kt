@@ -361,4 +361,17 @@ class SolidsTest {
         resolve(grid)
         assertTrue(particles.xOf(p) >= 120f, "pushed clear of column 3: x=${particles.xOf(p)}")
     }
+
+    @Test
+    fun aBoxRestsOnAMovingSolidCentredOrNot() {
+        for (x in listOf(320f, 300f, 340f)) {
+            val grid = SolidGrid(40, 30, 16f)
+            for (c in 0 until grid.columns) for (r in 28 until 30) grid.fill(c, r)
+            grid.add(Solid.moving(left = 280f, top = 200f, right = 360f, bottom = 216f))
+            val world = PhysicsWorld().apply { solids = grid }
+            val box = world.rigidBody(Shape.box(20f, 20f), x, 150f)
+            repeat((1f / TestBodies.DT).toInt()) { world.step(TestBodies.DT) }
+            assertEquals(190f, world.rigidBodies.yOf(box), 1f, "box dropped at x=$x")
+        }
+    }
 }

@@ -22,8 +22,8 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 /**
- * Soft meets rigid. On the left, a crate rests on a big blob and squashes it a little, and the blob
- * holds it up. In the middle, after a second, a blob is thrown at a tower of crates and knocks it
+ * Soft meets rigid. On the left, a crate rests on two blobs and squashes them a little, and they
+ * hold it up. In the middle, after a second, a blob is thrown at a tower of crates and knocks it
  * down. On the right, a heavy crate tied to a rope swings down through three blobs and scatters them.
  * Up on the left, a trampoline: a stretchy strand of round particles pinned at both ends, and a crate
  * dropped on it bounces. Each side moves the other: a crate is pushed back by what it hits, and
@@ -33,9 +33,10 @@ object CratesAndBlobsScene : Scene {
     override val name = "Crates and Blobs"
     override val blurb = "soft meets rigid: crates squash blobs, blobs knock crates over"
 
-    /** The big blob a crate sits on, and the crate. */
+    /** The two blobs a crate sits between, and the crate. */
     const val CUSHION_X = 56f
-    const val CUSHION_RADIUS = 26f
+    const val CUSHION_SPAN = 18f
+    const val CUSHION_RADIUS = 22f
     const val CRATE = 28f
 
     /** The tower: how many crates, how big, and where. */
@@ -92,8 +93,18 @@ object CratesAndBlobsScene : Scene {
         private var time = 0f
         private var thrown = false
 
-        val cushion = world.softBody(SoftBodyShape.semiDisc(CUSHION_RADIUS, arcSegments = 22, baseSegments = 12, coreMass = 34f), CUSHION_X, floor)
-        val crate = world.rigidBody(Shape.box(CRATE, CRATE), CUSHION_X, floor - CUSHION_RADIUS * 0.9f - CRATE / 2f - 2f)
+        val cushions = listOf(CUSHION_X - CUSHION_SPAN, CUSHION_X + CUSHION_SPAN).map { cx ->
+            world.softBody(
+                SoftBodyShape.semiDisc(CUSHION_RADIUS, arcSegments = 18, baseSegments = 10, coreMass = 34f),
+                cx,
+                floor,
+            )
+        }
+        val crate = world.rigidBody(
+            Shape.box(CRATE, CRATE),
+            CUSHION_X,
+            floor - CUSHION_RADIUS * 0.9f - CRATE / 2f - 2f,
+        )
 
         val tower = List(TOWER) { world.rigidBody(Shape.box(TOWER_CRATE, TOWER_CRATE), TOWER_X, floor - TOWER_CRATE / 2f - it * TOWER_CRATE) }
 
@@ -136,7 +147,7 @@ object CratesAndBlobsScene : Scene {
             tie = world.attach(rope.last, swinger)
         }
 
-        override val blobs: List<SoftBody> get() = listOf(cushion, ball) + targets + spawned
+        override val blobs: List<SoftBody> get() = cushions + listOf(ball) + targets + spawned
 
         /** Blobs dropped with a right click. */
         private val spawned = ArrayList<SoftBody>()
@@ -170,7 +181,7 @@ object CratesAndBlobsScene : Scene {
                 val pinned = ps.inverseMassOf(p) == 0f
                 debug.square(canvas, ps.xOf(p), ps.yOf(p), if (pinned) 6f else 2f * SPRING_RADIUS, if (pinned) ANCHOR else TRAMPOLINE)
             }
-            debug.softBody(canvas, world, cushion, BLOB)
+            for (c in cushions) debug.softBody(canvas, world, c, BLOB)
             for (t in targets) debug.softBody(canvas, world, t, BLOB)
             for (s in spawned) debug.softBody(canvas, world, s, BLOB)
             debug.softBody(canvas, world, ball, THROWN)
