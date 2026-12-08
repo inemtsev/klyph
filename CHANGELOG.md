@@ -6,6 +6,12 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.5.0] - 2026-12-09
+
+Physics in action: scene-scoped physics worlds, impulses, impact speeds, rolling resistance and
+safe handles proved in two new physics games, plus SDL3 3.4.22 and a performance pass across
+rendering, physics and the platform layer.
+
 ### Added
 
 - `SceneBuilder.addPhysics`: a physics world per scene, new each time it enters, frozen under a
@@ -26,6 +32,8 @@ All notable changes to klyph are recorded here. The format follows
 - `Material.rollingResistance`: a rolling ball slows to a stop and rests on gentle slopes.
 - `RigidBodies.disable` and `enable`: take a body out of the world and put it back, keeping its handle.
 - `RigidBodies.setKind`: hold a body still as kinematic or static, and let it go again as dynamic.
+- `games/topple`: a slingshot destruction game built on `klyph-physics`.
+- `games/flipper`: The Last Orbit, a pinball table built on `klyph-physics`.
 
 ### Changed
 
@@ -34,6 +42,12 @@ All notable changes to klyph are recorded here. The format follows
   they used to act on whatever had taken the slot, and removing twice did nothing.
 - A `PhysicsBody` link puts its entity on the body when it is linked, not after the first step, so a table built while paused is drawn in place.
 - `Touch` is a class whose objects each `Touches` list reuses every step: keep its sides, not the touch.
+- Default downloaded SDL3 release bumped from `3.4.18` to `3.4.22`.
+- Performance pass across SDL3 GPU/event/audio plumbing, ECS/transform propagation, sprite/tile/particle extraction and `klyph-physics` (rigid solver, narrowphase, particles and coupling).
+
+### Fixed
+
+- SDL3 swapchain frame capture, minimized-window spin, Ogg Vorbis buffer pinning, and physics pool and allocation bugs.
 
 ### Deprecated
 
@@ -253,7 +267,8 @@ First release, on Maven Central as `com.eventslooped.klyph:klyph` and
 - Sample games: a top-down shooter and a bug-squishing game for young children.
 - Benchmarks: `sprites`, `hierarchy`, `collisions`, `particles` and `mixer`.
 
-[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.4.0...HEAD
+[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.5.0...HEAD
+[1.5.0]: https://github.com/inemtsev/klyph/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/inemtsev/klyph/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/inemtsev/klyph/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/inemtsev/klyph/compare/v1.1.0...v1.2.0

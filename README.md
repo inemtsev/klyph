@@ -31,9 +31,9 @@ fun main() {
 The whole build file is three lines:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.4.0" }
+plugins { id("com.eventslooped.klyph") version "1.5.0" }
 klyph { entryPoint = "mygame.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.4.0") } }
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.5.0") } }
 ```
 
 `./gradlew run` plays it. `./gradlew distribute` zips it with SDL3 for your players. The
@@ -77,8 +77,8 @@ template" and you have a window, a ship that flies, and CI on three desktops.
 
 ## Fast and stable
 
-On an Apple M4 Pro, 100,000 moving sprites draw in 2.5 ms a frame and 100,000 particles in
-2.4 ms, through the full game loop. [BENCHMARKS.md](BENCHMARKS.md) has the numbers and the
+On an Apple M4 Pro, 100,000 moving sprites draw in 2.6 ms a frame and 100,000 particles in
+1.1 ms, through the full game loop. [BENCHMARKS.md](BENCHMARKS.md) has the numbers and the
 method.
 
 klyph 1.0 is out, and code you write for it keeps working in every 1.x release. The one

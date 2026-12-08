@@ -11,6 +11,28 @@ times the pixels they did. The benchmarks spread sprites over the window's size 
 divide sprite sizes (and the hierarchy's ring radii) by the window's pixel density, so every
 sprite still covers the same pixels as in the earlier runs and the GPU fill work matches them.
 
+## Performance pass (2026-12-09)
+
+A pass across SDL3 plumbing, ECS/transform propagation, sprite/tile/particle extraction and
+`klyph-physics` (PR #98) with SDL 3.4.22 on Metal. Same Apple M4 Pro machine, release build,
+offscreen mode, 2,000 frames for GPU workloads and 600 steps for physics; "before" is `main`
+immediately before PR #98 measured on the same machine.
+
+| Benchmark | Stage | Before | 1.5.0 | Change |
+|---|---|---:|---:|---|
+| `particles` (100k) | `extract` / `frame` | 1.214 ms / 2.240 ms (446 fps) | 0.319 ms / 1.114 ms (897 fps) | 3.8x faster extract, 2.0x fps |
+| `tiles` (29,808 cells, 8 layers) | `extract` / `frame` | 0.522 ms / 1.163 ms (860 fps) | 0.151 ms / 0.787 ms (1269 fps) | 3.5x faster extract, 1.5x fps |
+| `hierarchy` (100k, depth 3) | `propagate` / `extract` / `frame` | 2.593 / 1.453 / 5.958 ms (168 fps) | 1.155 / 0.854 / 3.604 ms (277 fps) | 2.2x faster propagate, 1.6x fps |
+| `sprites` (100k, 8 textures) | `extract` / `frame` | 1.346 ms / 3.674 ms (272 fps) | 0.810 ms / 2.854 ms (350 fps) | 1.7x faster extract, 1.3x fps |
+| `sprites` (100k, 1 texture) | `extract` / `frame` | 0.563 ms / 2.619 ms (382 fps) | 0.568 ms / 2.575 ms (388 fps) | parity |
+| `collisions` (12k, 10% moving solids) | `collide` / `frame` | 0.699 ms / 1.321 ms (757 fps) | 0.650 ms / 1.264 ms (791 fps) | 7% faster collide |
+| `physics` (`everything`, 600 steps) | `average` / `p99` | 18.65 ms / 21.01 ms | 15.57 ms / 18.13 ms | 17% faster (under 16.7 ms) |
+
+Direct particle extraction (bypassing `QuadBuffer` and adding a run per emitter), hoisted tile
+layer writes, `NativePtr`-backed `MappedFloats` for `MODE_SORTED`, CPU-staged contiguous uploads
+for scattered `MODE_PLACED` writes, scratch-less SDL3 GPU/event commands, flat-array transform
+propagation and `klyph-physics` narrowphase/solver/coupling optimizations drive the gains.
+
 ## Automatic texture atlas (2026-11-20)
 
 `assets.region(path)` packs the files it loads into shared 2048 by 2048 atlas pages, so sprites
