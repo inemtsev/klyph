@@ -70,9 +70,9 @@ rootProject.name = "my-game"
 `build.gradle.kts` is three lines:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.4.0" }
+plugins { id("com.eventslooped.klyph") version "1.5.0" }
 klyph { entryPoint = "mygame.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.4.0") } }
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.5.0") } }
 ```
 
 The plugin applies Kotlin Multiplatform itself, so the build file does not declare Kotlin.
