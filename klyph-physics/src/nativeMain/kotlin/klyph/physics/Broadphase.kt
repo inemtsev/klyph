@@ -181,8 +181,11 @@ internal class Broadphase(
         val f = filed
         val box = filedBox
         for (bucket in 0 until buckets) {
+            val begin = start[bucket]
             val end = start[bucket + 1]
-            for (k in start[bucket] until end - 1) {
+            if (end - begin < 2) continue
+            if (!activeWithActive && f[FILED_INTS * (end - 1) + 5] == 0) continue
+            for (k in begin until end - 1) {
                 val i = FILED_INTS * k
                 // the passive come last in a bucket: from here on, none is paired with another
                 if (f[i + 5] == 1) break

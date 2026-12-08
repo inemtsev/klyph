@@ -278,7 +278,9 @@ public class Events internal constructor(
      * @throws IllegalArgumentException if [particle] was removed or belongs to another world.
      */
     public fun touchedParticleOrNull(particle: Particle): Particle? {
-        val bits = particles.contactABits[particles.slotOf(particle)]
+        val slot = particles.slotOf(particle)
+        if (!particles.contactBitsResolved) particles.resolveContactBits()
+        val bits = particles.contactABits[slot]
         return if (bits < 0L) null else Particle(bits)
     }
 
@@ -329,17 +331,21 @@ public class Events internal constructor(
      * now has ended. A touch held by a sleeping body is still there: sleeping, it's not looked at.
      */
     internal fun endStep() {
+        particles.resolveContactBits()
         for (i in 0 until touchedBefore.count) {
             val key = touchedBefore.key(i)
-            if (!touching.contains(key) && isFrozen(key)) {
-                touching.add(key)
-                stamp(key)
+            if (!touching.contains(key)) {
+                if (isFrozen(key)) {
+                    touching.add(key)
+                    stamp(key)
+                } else {
+                    publish(contactsEnded, key)
+                }
             }
         }
         for (i in 0 until touching.count) {
             if (!touchedBefore.contains(touching.key(i))) publish(contactsBegun, touching.key(i), touching.speed(i))
         }
-        for (i in 0 until touchedBefore.count) if (!touching.contains(touchedBefore.key(i))) publish(contactsEnded, touchedBefore.key(i))
         for (i in 0 until removedTouchCount) contactsEnded.add(TouchSide(removedTouches[2 * i]), TouchSide(removedTouches[2 * i + 1]))
         removedTouchCount = 0
         for (i in 0 until sensing.count) if (!sensedBefore.contains(sensing.key(i))) publish(sensorsEntered, sensing.key(i))

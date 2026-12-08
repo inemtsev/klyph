@@ -316,14 +316,17 @@ public class PhysicsWorld(
         val gx = config.gravity.x * h * h
         val gy = config.gravity.y * h * h
         val maxStep = config.maxStep
+        val maxStepSq = maxStep * maxStep
+        val flags = ps.flags
         for (p in 0 until ps.end) {
             if (invMass[p] == 0f) continue
             var dx = (x[p] - prevX[p]) * keep + gx
             var dy = (y[p] - prevY[p]) * keep + gy
-            val length = sqrt(dx * dx + dy * dy)
-            if (length > maxStep && ps.flags[p] and Particles.BULLET == 0) {
-                dx *= maxStep / length
-                dy *= maxStep / length
+            val distSq = dx * dx + dy * dy
+            if (distSq > maxStepSq && flags[p] and Particles.BULLET == 0) {
+                val scale = maxStep / sqrt(distSq)
+                dx *= scale
+                dy *= scale
             }
             prevX[p] = x[p]
             prevY[p] = y[p]

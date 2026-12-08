@@ -151,17 +151,22 @@ internal object HandleBits {
     /** All the bits a handle uses: [TouchSide] keeps its kind above them. */
     const val MASK: Long = (1L shl (WORLD_SHIFT + WORLD_BITS)) - 1
 
-    fun pack(index: Int, generation: Int, world: Int): Long =
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun pack(index: Int, generation: Int, world: Int): Long =
         (world.toLong() shl WORLD_SHIFT) or (generation.toLong() shl GENERATION_SHIFT) or index.toLong()
 
-    fun index(bits: Long): Int = bits.toInt() and INDEX_MASK
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun index(bits: Long): Int = bits.toInt() and INDEX_MASK
 
-    fun generation(bits: Long): Int = (bits ushr GENERATION_SHIFT).toInt() and GENERATION_MASK
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun generation(bits: Long): Int = (bits ushr GENERATION_SHIFT).toInt() and GENERATION_MASK
 
-    fun world(bits: Long): Int = (bits ushr WORLD_SHIFT).toInt() and WORLD_MASK
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun world(bits: Long): Int = (bits ushr WORLD_SHIFT).toInt() and WORLD_MASK
 
     /** The generation after [generation], wrapping to 0 past the largest. */
-    fun next(generation: Int): Int = (generation + 1) and GENERATION_MASK
+    @Suppress("NOTHING_TO_INLINE")
+    inline fun next(generation: Int): Int = (generation + 1) and GENERATION_MASK
 
     /** How a handle of [type] prints: its slot and generation. The world's number is internal bookkeeping. */
     fun format(type: String, bits: Long): String = "$type(slot=${index(bits)}, generation=${generation(bits)})"

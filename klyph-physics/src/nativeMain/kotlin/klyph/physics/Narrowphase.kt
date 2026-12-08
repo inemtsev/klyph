@@ -135,6 +135,17 @@ internal class Narrowphase {
         b: Shape, bx: Float, by: Float, bc: Float, bsn: Float,
         out: Manifold,
     ): Boolean {
+        val cax = ax + ac * a.boundX - asn * a.boundY
+        val cay = ay + asn * a.boundX + ac * a.boundY
+        val cbx = bx + bc * b.boundX - bsn * b.boundY
+        val cby = by + bsn * b.boundX + bc * b.boundY
+        val dx = cbx - cax
+        val dy = cby - cay
+        val reach = a.boundRadius + b.boundRadius + margin
+        if (dx * dx + dy * dy > reach * reach) {
+            out.count = 0
+            return false
+        }
         an = place(a, ax, ay, ac, asn, axs, ays, anx, any)
         ar = a.radius
         bn = place(b, bx, by, bc, bsn, bxs, bys, bnx, bny)
@@ -145,15 +156,59 @@ internal class Narrowphase {
     /**
      * Finds where a round point of [radius] at ([x], [y]), such as a particle, touches [b] at ([bx], [by])
      * turned by the angle with cosine [bc] and sine [bsn], into [out], with the point as the first shape.
+     * Tests in [b]'s local frame so none of [b]'s vertices or normals need transforming into the world.
      */
     internal fun collidePoint(x: Float, y: Float, radius: Float, b: Shape, bx: Float, by: Float, bc: Float, bsn: Float, out: Manifold): Boolean {
-        an = 1
-        axs[0] = x
-        ays[0] = y
-        ar = radius
-        bn = place(b, bx, by, bc, bsn, bxs, bys, bnx, bny)
-        br = b.radius
-        return collidePlaced(out)
+        out.count = 0
+        val dpx = x - bx
+        val dpy = y - by
+        val lx = bc * dpx + bsn * dpy
+        val ly = -bsn * dpx + bc * dpy
+        val brLocal = b.radius
+        var hit = false
+        if (b.vx.size == 1) {
+            var lnx = b.vx[0] - lx
+            var lny = b.vy[0] - ly
+            val dSq = lnx * lnx + lny * lny
+            val limit = radius + brLocal + margin
+            if (dSq <= limit * limit) {
+                val d = sqrt(dSq)
+                if (d < TINY) {
+                    lnx = 0f
+                    lny = 1f
+                } else {
+                    val invD = 1f / d
+                    lnx *= invD
+                    lny *= invD
+                }
+                val wnx = bc * lnx - bsn * lny
+                val wny = bsn * lnx + bc * lny
+                val wbx = bx + bc * b.vx[0] - bsn * b.vy[0]
+                val wby = by + bsn * b.vx[0] + bc * b.vy[0]
+                out.normalX = wnx
+                out.normalY = wny
+                out.add(x + wnx * radius, y + wny * radius, wbx - wnx * brLocal, wby - wny * brLocal, d - radius - brLocal, 0)
+                hit = true
+            }
+        } else {
+            pointAgainstCore(lx, ly, radius, b.vx, b.vy, b.nx, b.ny, b.vx.size, brLocal, out)
+            if (out.count > 0) {
+                val lnx = out.normalX
+                val lny = out.normalY
+                val wnx = bc * lnx - bsn * lny
+                val wny = bsn * lnx + bc * lny
+                val lbx = out.bx[0]
+                val lby = out.by[0]
+                out.normalX = wnx
+                out.normalY = wny
+                out.ax[0] = x + wnx * radius
+                out.ay[0] = y + wny * radius
+                out.bx[0] = bx + bc * lbx - bsn * lby
+                out.by[0] = by + bsn * lbx + bc * lby
+                hit = true
+            }
+        }
+        return hit
     }
 
     /**
@@ -211,15 +266,18 @@ internal class Narrowphase {
     private fun circles(out: Manifold) {
         var nx = bxs[0] - axs[0]
         var ny = bys[0] - ays[0]
-        val d = sqrt(nx * nx + ny * ny)
+        val dSq = nx * nx + ny * ny
+        val limit = ar + br + margin
+        if (dSq > limit * limit) return
+        val d = sqrt(dSq)
         val separation = d - ar - br
-        if (separation > margin) return
         if (d < TINY) {
             nx = 0f
             ny = 1f
         } else {
-            nx /= d
-            ny /= d
+            val invD = 1f / d
+            nx *= invD
+            ny *= invD
         }
         out.normalX = nx
         out.normalY = ny
@@ -231,79 +289,55 @@ internal class Narrowphase {
      * [px], [py] with radius [r], as the second.
      */
     private fun pointAgainstCore(cx: Float, cy: Float, cr: Float, px: FloatArray, py: FloatArray, pnx: FloatArray, pny: FloatArray, n: Int, r: Float, out: Manifold) {
+        val limit = cr + r + margin
         if (n >= 3) {
-            // Inside the core: out through the face it is least deep behind.
             var best = 0
             var deepest = -Float.MAX_VALUE
             for (i in 0 until n) {
                 val s = (cx - px[i]) * pnx[i] + (cy - py[i]) * pny[i]
-                if (s > deepest) {
-                    deepest = s
-                    best = i
-                }
+                if (s > limit) return
+                if (s > deepest) { deepest = s; best = i }
             }
             if (deepest <= 0f) {
-                // normal from the point to the polygon: into the face
-                val nx = -pnx[best]
-                val ny = -pny[best]
-                val separation = deepest - cr - r
-                out.normalX = nx
-                out.normalY = ny
-                // on the face, then out by the polygon's radius
-                val fx = cx + nx * deepest
-                val fy = cy + ny * deepest
-                out.add(cx + nx * cr, cy + ny * cr, fx - nx * r, fy - ny * r, separation, best)
+                val nx = -pnx[best]; val ny = -pny[best]
+                val fx = cx + nx * deepest; val fy = cy + ny * deepest
+                out.normalX = nx; out.normalY = ny
+                out.add(cx + nx * cr, cy + ny * cr, fx - nx * r, fy - ny * r, deepest - cr - r, best)
                 return
             }
         }
-        // Outside it: from the nearest point on it.
         var nearest = Float.MAX_VALUE
-        var qx = 0f
-        var qy = 0f
-        var feature = 0
+        var qx = 0f; var qy = 0f; var feature = 0
         val edges = if (n == 2) 1 else n
         for (i in 0 until edges) {
             val j = if (i + 1 == n) 0 else i + 1
-            val ex = px[j] - px[i]
-            val ey = py[j] - py[i]
-            val lengthSquared = ex * ex + ey * ey
-            val t = if (lengthSquared == 0f) 0f else (((cx - px[i]) * ex + (cy - py[i]) * ey) / lengthSquared).coerceIn(0f, 1f)
-            val x = px[i] + ex * t
-            val y = py[i] + ey * t
+            val ax = px[i]; val ay = py[i]
+            val ex = px[j] - ax; val ey = py[j] - ay
+            val dot = (cx - ax) * ex + (cy - ay) * ey
+            val t = clampedFraction(dot, ex * ex + ey * ey)
+            val x = ax + ex * t; val y = ay + ey * t
             val d = (cx - x) * (cx - x) + (cy - y) * (cy - y)
-            if (d < nearest) {
-                nearest = d
-                qx = x
-                qy = y
-                feature = i
-            }
+            if (d < nearest) { nearest = d; qx = x; qy = y; feature = i }
         }
-        val d = sqrt(nearest)
-        val separation = d - cr - r
-        if (separation > margin) return
-        var nx: Float
-        var ny: Float
-        if (d < TINY) {
-            // right on a segment's line: out along its normal, whichever side the point came from
-            nx = -pnx[feature]
-            ny = -pny[feature]
-        } else {
-            nx = (qx - cx) / d
-            ny = (qy - cy) / d
+        if (nearest <= limit * limit) {
+            val d = sqrt(nearest)
+            val nx = if (d < TINY) -pnx[feature] else (qx - cx) / d
+            val ny = if (d < TINY) -pny[feature] else (qy - cy) / d
+            out.normalX = nx; out.normalY = ny
+            out.add(cx + nx * cr, cy + ny * cr, qx - nx * r, qy - ny * r, d - cr - r, feature)
         }
-        out.normalX = nx
-        out.normalY = ny
-        out.add(cx + nx * cr, cy + ny * cr, qx - nx * r, qy - ny * r, separation, feature)
     }
 
     /** Two cores of two or more points each: polygons and segments. */
     private fun cores(out: Manifold) {
-        val edgeA = maxSeparation(axs, ays, anx, any, an, bxs, bys, bn)
-        val sepA = foundSeparation
-        val edgeB = maxSeparation(bxs, bys, bnx, bny, bn, axs, ays, an)
-        val sepB = foundSeparation
         val radii = ar + br
-        if (sepA > radii + margin || sepB > radii + margin) return
+        val limit = radii + margin
+        val edgeA = maxSeparation(axs, ays, anx, any, an, bxs, bys, bn, limit)
+        val sepA = foundSeparation
+        if (sepA > limit) return
+        val edgeB = maxSeparation(bxs, bys, bnx, bny, bn, axs, ays, an, limit)
+        val sepB = foundSeparation
+        if (sepB > limit) return
         // Prefer A's face unless B's is clearly better, so a resting stack keeps choosing the same one.
         val flip = sepB > sepA + TOLERANCE
         val sep = if (flip) sepB else sepA
@@ -388,16 +422,24 @@ internal class Narrowphase {
 
     /**
      * The face of core 1 that core 2 reaches through least, and in [foundSeparation] how far core 2 is
-     * outside it: negative when every face is reached through.
+     * outside it: negative when every face is reached through. Stops early once any face exceeds [limit].
      */
-    private fun maxSeparation(x1: FloatArray, y1: FloatArray, nx1: FloatArray, ny1: FloatArray, n1: Int, x2: FloatArray, y2: FloatArray, n2: Int): Int {
+    private fun maxSeparation(x1: FloatArray, y1: FloatArray, nx1: FloatArray, ny1: FloatArray, n1: Int, x2: FloatArray, y2: FloatArray, n2: Int, limit: Float): Int {
         var best = 0
         var bestSeparation = -Float.MAX_VALUE
         for (i in 0 until n1) {
+            val xi = x1[i]
+            val yi = y1[i]
+            val nxi = nx1[i]
+            val nyi = ny1[i]
             var least = Float.MAX_VALUE
             for (j in 0 until n2) {
-                val s = (x2[j] - x1[i]) * nx1[i] + (y2[j] - y1[i]) * ny1[i]
+                val s = (x2[j] - xi) * nxi + (y2[j] - yi) * nyi
                 if (s < least) least = s
+            }
+            if (least > limit) {
+                foundSeparation = least
+                return i
             }
             if (least > bestSeparation) {
                 bestSeparation = least
@@ -442,12 +484,9 @@ internal class Narrowphase {
         var p2y = iy[i1]
         var id1 = (edge shl 8) or incident
         var id2 = (edge shl 8) or i1
-        // Clip to between the face's two ends, along its tangent.
-        val tx = v2x - v1x
-        val ty = v2y - v1y
-        val length = sqrt(tx * tx + ty * ty)
-        val ux = tx / length
-        val uy = ty / length
+        // Clip to between the face's two ends, along its unit tangent (-ny, nx) (outward normal is (ey, -ex) / len).
+        val ux = -ny
+        val uy = nx
         val lo = v1x * ux + v1y * uy
         val hi = v2x * ux + v2y * uy
         var d1 = p1x * ux + p1y * uy
@@ -569,4 +608,12 @@ internal class Narrowphase {
         const val CLIPPED_HIGH = 1 shl 18
         const val ROUNDED = 1 shl 19
     }
+}
+
+/** Returns `dot / lengthSq` clamped to `0..1`, skipping the division at the endpoints. */
+@Suppress("NOTHING_TO_INLINE")
+internal inline fun clampedFraction(dot: Float, lengthSq: Float): Float = when {
+    dot <= 0f -> 0f
+    dot >= lengthSq -> 1f
+    else -> dot / lengthSq
 }

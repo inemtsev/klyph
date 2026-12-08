@@ -179,11 +179,35 @@ internal class Collisions(private val world: PhysicsWorld) {
         val core = bodies.core(body)
         val x = ps.x[core]
         val y = ps.y[core]
+        if (isInsideRing(body, x, y)) return
         nearestEdge(body, x, y)
-        if (nearInside) return
         val distance = sqrt(nearDistanceSquared)
-        if (distance < TOUCHING) return
-        separate(core, body, (nearX - x) / distance, (nearY - y) / distance, distance + SKIN)
+        if (!nearInside && distance >= TOUCHING) {
+            separate(core, body, (nearX - x) / distance, (nearY - y) / distance, distance + SKIN)
+        }
+    }
+
+    /** Fast winding-only inside test for [keepCoreInside], avoiding edge projections in the common case. */
+    private fun isInsideRing(body: Int, x: Float, y: Float): Boolean {
+        val n = bodies.ringCounts[body]
+        val pool = bodies.particlePool
+        val first = bodies.start[body]
+        val px = ps.x
+        val py = ps.y
+        var winding = 0
+        var a = pool[first]
+        for (e in 0 until n) {
+            val b = pool[first + if (e + 1 == n) 0 else e + 1]
+            val ay = py[a]
+            val by = py[b]
+            if ((ay <= y) != (by <= y)) {
+                val ax = px[a]
+                val crossingX = ax + (y - ay) / (by - ay) * (px[b] - ax)
+                if (crossingX > x) winding += if (by > ay) 1 else -1
+            }
+            a = b
+        }
+        return winding != 0
     }
 
     private fun measureBodies() {
@@ -330,8 +354,18 @@ internal class Collisions(private val world: PhysicsWorld) {
         val friction = ps.friction
         val staticFriction = ps.staticFriction
         val contact = ps.contact
+        val contactDepth = ps.contactDepth
+        val contactNx = ps.contactNx
+        val contactNy = ps.contactNy
+        val contactGrip = ps.contactGrip
+        val contactHold = ps.contactHold
+        val contactA = ps.contactA
+        val contactB = ps.contactB
+        val contactT = ps.contactT
+        val contactBody = ps.contactBody
         val ga = grainA
         val gb = grainB
+        var anyTouched = false
         for (i in 0 until grainCount) {
             val a = ga[i]
             val b = gb[i]
@@ -345,18 +379,33 @@ internal class Collisions(private val world: PhysicsWorld) {
             val w = wa + wb
             if (w == 0f) continue
             val distance = sqrt(distanceSquared)
-            val nx = dx / distance
-            val ny = dy / distance
-            val push = (reach - distance) / w
-            x[a] -= wa * push * nx
-            y[a] -= wa * push * ny
-            x[b] += wb * push * nx
-            y[b] += wb * push * ny
+            val invDist = 1f / distance
+            val nx = dx * invDist
+            val ny = dy * invDist
+            val depth = reach - distance
+            val push = depth / w
+            val px = push * nx
+            val py = push * ny
+            x[a] -= wa * px
+            y[a] -= wa * py
+            x[b] += wb * px
+            y[b] += wb * py
             // a push that lifts stands it on a floor: what Events.recordFloor does, without the call
             if (wb > 0f && ny < MIN_FLOOR_NORMAL_Y) contact[b] = contact[b] or Events.NOW
             if (wa > 0f && -ny < MIN_FLOOR_NORMAL_Y) contact[a] = contact[a] or Events.NOW
-            ps.touch(b, nx, ny, reach - distance, Material.mixFriction(friction[b], friction[a]), Material.mixFriction(staticFriction[b], staticFriction[a]), a, -1, 0f)
+            contactDepth[b] += depth
+            contact[b] = contact[b] or Events.TOUCHING
+            contactNx[b] = nx
+            contactNy[b] = ny
+            contactGrip[b] = Material.mixFriction(friction[b], friction[a])
+            contactHold[b] = Material.mixFriction(staticFriction[b], staticFriction[a])
+            contactA[b] = a
+            contactB[b] = -1
+            contactT[b] = 0f
+            contactBody[b] = -1
+            anyTouched = true
         }
+        if (anyTouched) ps.contactBitsResolved = false
     }
 
     /** Keeps each ring particle of [body] at least its self-thickness away from the edges it isn't on. */
@@ -412,12 +461,30 @@ internal class Collisions(private val world: PhysicsWorld) {
             val b = pool[first + if (e + 1 == n) 0 else e + 1]
             val ax = px[a]
             val ay = py[a]
-            val ex = px[b] - ax
-            val ey = py[b] - ay
-            val lengthSquared = ex * ex + ey * ey
-            val t = if (lengthSquared == 0f) 0f else (((x - ax) * ex + (y - ay) * ey) / lengthSquared).coerceIn(0f, 1f)
-            val qx = ax + ex * t
-            val qy = ay + ey * t
+            val bx = px[b]
+            val by = py[b]
+            val ex = bx - ax
+            val ey = by - ay
+            val dot = (x - ax) * ex + (y - ay) * ey
+            val t: Float
+            val qx: Float
+            val qy: Float
+            if (dot <= 0f) {
+                t = 0f
+                qx = ax
+                qy = ay
+            } else {
+                val lengthSquared = ex * ex + ey * ey
+                if (dot >= lengthSquared) {
+                    t = 1f
+                    qx = bx
+                    qy = by
+                } else {
+                    t = dot / lengthSquared
+                    qx = ax + ex * t
+                    qy = ay + ey * t
+                }
+            }
             val dx = x - qx
             val dy = y - qy
             val d = dx * dx + dy * dy
@@ -428,7 +495,6 @@ internal class Collisions(private val world: PhysicsWorld) {
                 nearX = qx
                 nearY = qy
             }
-            val by = py[b]
             if ((ay <= y) != (by <= y)) {
                 val crossingX = ax + (y - ay) / (by - ay) * ex
                 if (crossingX > x) winding += if (by > ay) 1 else -1

@@ -48,6 +48,13 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
     /** Whether any particle has ever been set to [SolidCollision.PASS]: until then, nobody need look. */
     internal var anyPassSolids = false
 
+    /** Number of live particles flagged as [Motion.BULLET]. */
+    internal var bulletCount: Int = 0
+        private set
+
+    /** Whether [contactABits] matches [contactA] for particles touched since the last resolution. */
+    internal var contactBitsResolved: Boolean = true
+
     /** Each particle's [Material], spread over three arrays. */
     internal var friction = FloatArray(initialCapacity)
     internal var staticFriction = FloatArray(initialCapacity)
@@ -161,7 +168,9 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
 
     internal fun removeAt(p: Int) {
         if (!isAliveAt(p)) return
+        if (!contactBitsResolved) resolveContactBits()
         for (i in 0 until holders.size) holders[i].letGo(p)
+        if (flags[p] and BULLET != 0) bulletCount--
         flags[p] = 0
         contactA[p] = -1
         contactABits[p] = -1L
@@ -182,6 +191,8 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         invMass.fill(0f, 0, end)
         anyFiltered = false
         anyPassSolids = false
+        bulletCount = 0
+        contactBitsResolved = true
         end = 0
         freeCount = 0
     }
@@ -375,7 +386,10 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
     internal fun setMaterial(p: Int, material: Material) = setMaterialAt(p, material)
 
     internal fun setBullet(p: Int, isBullet: Boolean) {
+        val was = flags[p] and BULLET != 0
+        if (was == isBullet) return
         flags[p] = if (isBullet) flags[p] or BULLET else flags[p] and BULLET.inv()
+        if (flags[p] and ALIVE != 0) bulletCount += if (isBullet) 1 else -1
     }
 
     internal fun isBullet(p: Int): Boolean = isBulletAt(p)
@@ -470,10 +484,25 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         contactGrip[p] = grip
         contactHold[p] = hold
         contactA[p] = a
-        contactABits[p] = if (a >= 0) generations.bits(a) else -1L
         contactB[p] = b
         contactT[p] = t
         contactBody[p] = -1
+        contactBitsResolved = false
+    }
+
+    /** Materializes [contactABits] from [contactA] for every particle touched since the last call. */
+    internal fun resolveContactBits() {
+        if (contactBitsResolved) return
+        val contactFlags = contact
+        val ca = contactA
+        val bits = contactABits
+        for (p in 0 until end) {
+            if (contactFlags[p] and Events.TOUCHING != 0) {
+                val a = ca[p]
+                bits[p] = if (a >= 0) generations.bits(a) else -1L
+            }
+        }
+        contactBitsResolved = true
     }
 
     /**
@@ -562,9 +591,8 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         // where the point it touched is now, from the body's centre, and how far it moved this substep
         val rx = bodies.cos[body] * lx - bodies.sin[body] * ly
         val ry = bodies.sin[body] * lx + bodies.cos[body] * ly
-        val before = bodies.prevAngle[body]
-        val c = kotlin.math.cos(before)
-        val s = kotlin.math.sin(before)
+        val c = bodies.prevCos[body]
+        val s = bodies.prevSin[body]
         val movedX = bodies.x[body] + rx - (bodies.prevX[body] + c * lx - s * ly)
         val movedY = bodies.y[body] + ry - (bodies.prevY[body] + s * lx + c * ly)
         val dx = x[p] - prevX[p] - movedX

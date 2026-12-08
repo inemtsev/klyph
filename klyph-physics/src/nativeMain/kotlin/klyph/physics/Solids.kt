@@ -186,7 +186,7 @@ public class SolidGrid(
     }
 
     private val cells = arrayOfNulls<Solid>(columns * rows)
-    private val invTile = 1f / tileSize
+    internal val invTile = 1f / tileSize
     private val maxNearRadius = tileSize * 0.999f
     private val near = BooleanArray(columns * rows)
     private var nearVersion = -1
@@ -292,12 +292,16 @@ public class SolidGrid(
         if (nearVersion != version) refreshNear()
         val x = particles.x
         val y = particles.y
+        val invMass = particles.invMass
+        val flags = particles.flags
+        val radius = particles.radius
+        val owner = particles.owner
         val passing = particles.anyPassSolids
         val hasDynamic = dynamic.isNotEmpty()
         for (p in 0 until particles.end) {
-            if (particles.invMass[p] == 0f || passing && particles.flags[p] and Particles.PASSES_SOLIDS != 0) continue
+            if (invMass[p] == 0f || passing && flags[p] and Particles.PASSES_SOLIDS != 0) continue
             // a soft body's particles look a little further, as near a solid they touch it, for events
-            val r = particles.radius[p] + events.touchReach(particles.owner[p])
+            val r = radius[p] + events.touchReach(owner[p])
             if (!isFarFromGrid(x[p], y[p], r)) collideGrid(particles, p, r, events, restingMove)
             if (hasDynamic) {
                 for (k in 0 until dynamic.size) push(particles, p, dynamic[k], events, restingMove)
@@ -317,19 +321,19 @@ public class SolidGrid(
     }
 
     private fun collideGrid(particles: Particles, p: Int, r: Float, events: Events, restingMove: Float) {
-        val tile = tileSize
+        val inv = invTile
         val px = particles.x[p]
         val py = particles.y[p]
         if (r == 0f) {
-            val solid = at(floor(px / tile).toInt(), floor(py / tile).toInt())
+            val solid = at(floor(px * inv).toInt(), floor(py * inv).toInt())
             if (solid != null) push(particles, p, solid, events, restingMove)
             return
         }
         // A round particle can reach into the tiles around the one its centre is in.
-        val col0 = floor((px - r) / tile).toInt()
-        val col1 = floor((px + r) / tile).toInt()
-        val row0 = floor((py - r) / tile).toInt()
-        val row1 = floor((py + r) / tile).toInt()
+        val col0 = floor((px - r) * inv).toInt()
+        val col1 = floor((px + r) * inv).toInt()
+        val row0 = floor((py - r) * inv).toInt()
+        val row1 = floor((py + r) * inv).toInt()
         for (row in row0..row1) for (col in col0..col1) {
             val solid = at(col, row) ?: continue
             push(particles, p, solid, events, restingMove)
