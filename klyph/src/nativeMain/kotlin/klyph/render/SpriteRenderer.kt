@@ -217,49 +217,52 @@ internal class SpriteRenderer(
         order.begin()
         var count = 0
         val records = device.map(staging, Cycle.CYCLE)
-        // The sprites with a ParallaxLayer go first, and only when there are some: a call here that found
-        // nothing to do still made the optimizer slow the walks below by about 40% at 100000 sprites.
-        val guessHeld = if (expectSorted) {
-            if (parallax.layerCount > 0) count = appendLayers(world, records, count, limit)
-            if (tiles.layerCount > 0) count = appendTiles(records, count, limit)
-            forEachSprite(world) { local, hierarchy, previous, sprite ->
-                if (count < limit) {
-                    order.addWithoutPosition(sprite.layer, sprite.region.texture)
-                    writeRecord(
-                        world, tiledCoordinates, count * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
-                    ) { index, value -> records.set(index, value) }
-                    count++
-                }
-            }
-            if (first != null) count = appendInOrder(first, records, count, limit)
-            if (second != null) count = appendInOrder(second, records, count, limit)
-            order.finish()
-            order.isSorted
-        } else {
-            if (parallax.layerCount > 0) count = placeLayers(world, records, count, limit)
-            if (tiles.layerCount > 0) count = placeTiles(records, count, limit)
-            forEachSprite(world) { local, hierarchy, previous, sprite ->
-                if (count < limit) {
-                    val position = order.place(sprite.layer, sprite.region.texture)
-                    // Out of range only when the guess is wrong, and then every record is rewritten.
-                    if (position < limit) {
+        try {
+            // The sprites with a ParallaxLayer go first, and only when there are some: a call here that found
+            // nothing to do still made the optimizer slow the walks below by about 40% at 100000 sprites.
+            val guessHeld = if (expectSorted) {
+                if (parallax.layerCount > 0) count = appendLayers(world, records, count, limit)
+                if (tiles.layerCount > 0) count = appendTiles(records, count, limit)
+                forEachSprite(world) { local, hierarchy, previous, sprite ->
+                    if (count < limit) {
+                        order.addWithoutPosition(sprite.layer, sprite.region.texture)
                         writeRecord(
-                            world, tiledCoordinates, position * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
+                            world, tiledCoordinates, count * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
                         ) { index, value -> records.set(index, value) }
+                        count++
                     }
-                    count++
                 }
+                if (first != null) count = appendInOrder(first, records, count, limit)
+                if (second != null) count = appendInOrder(second, records, count, limit)
+                order.finish()
+                order.isSorted
+            } else {
+                if (parallax.layerCount > 0) count = placeLayers(world, records, count, limit)
+                if (tiles.layerCount > 0) count = placeTiles(records, count, limit)
+                forEachSprite(world) { local, hierarchy, previous, sprite ->
+                    if (count < limit) {
+                        val position = order.place(sprite.layer, sprite.region.texture)
+                        // Out of range only when the guess is wrong, and then every record is rewritten.
+                        if (position < limit) {
+                            writeRecord(
+                                world, tiledCoordinates, position * SPRITE_RECORD_FLOATS, local, hierarchy, previous, alpha, sprite,
+                            ) { index, value -> records.set(index, value) }
+                        }
+                        count++
+                    }
+                }
+                if (first != null) count = appendPlaced(first, records, count, limit)
+                if (second != null) count = appendPlaced(second, records, count, limit)
+                order.finish()
+                order.predictionHeld
             }
-            if (first != null) count = appendPlaced(first, records, count, limit)
-            if (second != null) count = appendPlaced(second, records, count, limit)
-            order.finish()
-            order.predictionHeld
+            if (!guessHeld) {
+                fillScratch(world, count, alpha, first, second)
+                scatter(records, count)
+            }
+        } finally {
+            device.unmap(staging)
         }
-        if (!guessHeld) {
-            fillScratch(world, count, alpha, first, second)
-            scatter(records, count)
-        }
-        device.unmap(staging)
         expectSorted = order.isSorted
         spriteCount = count
         return count

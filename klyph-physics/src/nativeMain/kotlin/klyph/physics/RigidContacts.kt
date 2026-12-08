@@ -769,17 +769,26 @@ internal class RigidContacts(private val world: PhysicsWorld) {
         }
     }
 
-    // One box per size, for the moving solids, made the first time it's needed.
-    private var boxWidth = 0f
-    private var boxHeight = 0f
-    private var box: Shape? = null
+    // One reusable box shape for moving solids: vertices are updated in place to avoid allocating
+    // when a world has moving solids of different sizes. Normals stay axis-aligned for every box.
+    private var boxWidth = 1f
+    private var boxHeight = 1f
+    private val box: Shape = Shape.box(1f, 1f)
 
     private fun solidBox(w: Float, h: Float): Shape {
-        val current = box
-        if (current != null && w == boxWidth && h == boxHeight) return current
-        boxWidth = w
-        boxHeight = h
-        return Shape.box(w, h).also { box = it }
+        if (w != boxWidth || h != boxHeight) {
+            boxWidth = w
+            boxHeight = h
+            val hw = w / 2f
+            val hh = h / 2f
+            val vx = box.vx
+            val vy = box.vy
+            vx[0] = -hw; vy[0] = -hh
+            vx[1] = hw; vy[1] = -hh
+            vx[2] = hw; vy[2] = hh
+            vx[3] = -hw; vy[3] = hh
+        }
+        return box
     }
 
     /**

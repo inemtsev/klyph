@@ -11,6 +11,7 @@ import klyph.platform.TextureUsage
 import klyph.platform.Window
 import klyph.platform.acquireSwapchainTexture
 import klyph.platform.beginRenderPass
+import klyph.platform.blit
 import klyph.platform.createTexture
 import klyph.platform.recordCaptureOrNull
 import klyph.platform.release
@@ -63,6 +64,10 @@ internal class SpritePass(
     var drawCallCount: Int = 0
         private set
 
+    /** Whether the last [render] had a drawable target (`false` while minimized). */
+    var wasDrawn: Boolean = false
+        private set
+
     /** Notes that the window's drawable area is now [width] by [height] pixels. */
     fun resize(width: Int, height: Int) {
         pixelWidth = width
@@ -95,62 +100,108 @@ internal class SpritePass(
         var mark = clock.markNow()
 
         val commands = device.acquireCommandBuffer()
-        val targetTexture = acquireTarget(commands)
-        var now = clock.markNow()
-        stats.add(FrameStats.ACQUISITION, (now - mark).inWholeNanoseconds)
-        mark = now
+        var acquired: GpuTexture? = null
+        var submitted = false
+        try {
+            acquired = acquireTarget(commands)
+            var now = clock.markNow()
+            stats.add(FrameStats.ACQUISITION, (now - mark).inWholeNanoseconds)
+            mark = now
 
-        var count = 0
-        textQuads.clear()
-        if (targetTexture != null) {
+            textQuads.clear()
+            if (acquired == null) {
+                commands.cancel()
+                submitted = true
+                wasDrawn = false
+                spriteCount = 0
+                drawCallCount = 0
+                return
+            }
+            wasDrawn = true
+
             world.extractTexts(fixedStepAlpha, textQuads)
             world.extractParticles(textQuads)
-            count = renderer.extract(world, camera, fixedStepAlpha, textQuads, canvas.quads)
+            val count = renderer.extract(world, camera, fixedStepAlpha, textQuads, canvas.quads)
+            spriteCount = count
+            now = clock.markNow()
+            stats.add(FrameStats.EXTRACTION, (now - mark).inWholeNanoseconds)
+            mark = now
+
+            val capture = recordFrame(commands, acquired, camera, clearColor, count)
+            submitFrame(commands, capture, clock, mark, stats)
+            submitted = true
+        } finally {
+            if (!submitted) {
+                // SDL forbids cancelling a command buffer once a swapchain texture has been acquired into it.
+                if (target == RenderTarget.WINDOW && acquired != null) commands.submit() else commands.cancel()
+            }
         }
-        spriteCount = count
-        now = clock.markNow()
-        stats.add(FrameStats.EXTRACTION, (now - mark).inWholeNanoseconds)
-        mark = now
+    }
+
+    private fun recordFrame(
+        commands: CommandBuffer,
+        acquired: GpuTexture,
+        camera: Camera,
+        clearColor: Color,
+        count: Int,
+    ): FrameCapture? {
+        val captureWindow = target == RenderTarget.WINDOW && window.hasQueuedCapture
+        val targetWidth = drawableWidth
+        val targetHeight = drawableHeight
+        val renderTarget = if (captureWindow) ensureOffscreenTexture(targetWidth, targetHeight) ?: acquired else acquired
 
         var calls = 0
-        var capture: FrameCapture? = null
-        if (targetTexture != null) {
-            if (count > 0) renderer.upload(commands)
-            val pass = commands.beginRenderPass(targetTexture, clearColor)
-            if (count > 0) {
-                val density = window.pixelDensity
-                val screenWidth = (pixelWidth / density).coerceAtLeast(1f)
-                val screenHeight = (pixelHeight / density).coerceAtLeast(1f)
-                calls = renderer.draw(commands, pass, camera, screenWidth, screenHeight)
-            }
-            pass.end()
-            capture = recordCapture(commands, targetTexture)
+        if (count > 0) renderer.upload(commands)
+        val pass = commands.beginRenderPass(renderTarget, clearColor)
+        if (count > 0) {
+            val density = window.pixelDensity
+            val screenWidth = (targetWidth / density).coerceAtLeast(1f)
+            val screenHeight = (targetHeight / density).coerceAtLeast(1f)
+            calls = renderer.draw(commands, pass, camera, screenWidth, screenHeight)
+        }
+        pass.end()
+        if (captureWindow && renderTarget != acquired) {
+            commands.blit(renderTarget, acquired, targetWidth, targetHeight)
         }
         drawCallCount = calls
+        return recordCapture(commands, renderTarget)
+    }
+
+    private fun submitFrame(
+        commands: CommandBuffer,
+        capture: FrameCapture?,
+        clock: TimeSource.Monotonic,
+        start: TimeSource.Monotonic.ValueTimeMark,
+        stats: FrameStats,
+    ) {
         if (gpuSync == GpuSync.WAIT_EACH_FRAME || capture != null) {
             val fence = commands.submitAndAcquireFence()
-            now = clock.markNow()
-            stats.add(FrameStats.RECORDING, (now - mark).inWholeNanoseconds)
-            mark = now
+            val now = clock.markNow()
+            stats.add(FrameStats.RECORDING, (now - start).inWholeNanoseconds)
             device.waitFor(fence)
             device.release(fence)
             // The read-back is mapped and written to disk here, so a capture's cost counts as GPU wait.
             capture?.save()
-            stats.add(FrameStats.GPU_WAIT, mark.elapsedNow().inWholeNanoseconds)
+            stats.add(FrameStats.GPU_WAIT, now.elapsedNow().inWholeNanoseconds)
         } else {
             commands.submit()
-            stats.add(FrameStats.RECORDING, mark.elapsedNow().inWholeNanoseconds)
+            stats.add(FrameStats.RECORDING, start.elapsedNow().inWholeNanoseconds)
         }
     }
+
+    private val drawableWidth: Int
+        get() = if (target == RenderTarget.WINDOW && window.swapchainPixelWidth > 0) window.swapchainPixelWidth else pixelWidth
+
+    private val drawableHeight: Int
+        get() = if (target == RenderTarget.WINDOW && window.swapchainPixelHeight > 0) window.swapchainPixelHeight else pixelHeight
 
     /**
      * Records a read-back of [texture] into [commands] when `Window.capture` has queued one, and
      * returns it, or returns `null`. With nothing queued this is one check of the window's queue.
      */
     private fun recordCapture(commands: CommandBuffer, texture: GpuTexture): FrameCapture? {
-        // For the swapchain texture the platform reads back the size SDL acquired it with instead.
-        val width = if (target == RenderTarget.OFFSCREEN) offscreenWidth else pixelWidth
-        val height = if (target == RenderTarget.OFFSCREEN) offscreenHeight else pixelHeight
+        val width = if (offscreenTexture != null && texture == offscreenTexture) offscreenWidth else pixelWidth
+        val height = if (offscreenTexture != null && texture == offscreenTexture) offscreenHeight else pixelHeight
         return commands.recordCaptureOrNull(device, window, texture, width, height, colorFormat)
     }
 
@@ -160,15 +211,23 @@ internal class SpritePass(
      */
     private fun acquireTarget(commands: CommandBuffer): GpuTexture? {
         if (target == RenderTarget.WINDOW) return commands.acquireSwapchainTexture(window)
+        return ensureOffscreenTexture(pixelWidth, pixelHeight)
+    }
+
+    private fun ensureOffscreenTexture(width: Int, height: Int): GpuTexture? {
         val existing = offscreenTexture
-        if (existing != null && offscreenWidth == pixelWidth && offscreenHeight == pixelHeight) return existing
-        if (pixelWidth <= 0 || pixelHeight <= 0) return null
-        existing?.let { device.release(it) }
-        val created = device.createTexture(pixelWidth, pixelHeight, colorFormat, TextureUsage.RENDER_TARGET)
-        offscreenTexture = created
-        offscreenWidth = pixelWidth
-        offscreenHeight = pixelHeight
-        return created
+        return when {
+            existing != null && offscreenWidth == width && offscreenHeight == height -> existing
+            width <= 0 || height <= 0 -> null
+            else -> {
+                existing?.let { device.release(it) }
+                device.createTexture(width, height, colorFormat, TextureUsage.RENDER_TARGET).also {
+                    offscreenTexture = it
+                    offscreenWidth = width
+                    offscreenHeight = height
+                }
+            }
+        }
     }
 
     override fun close() {

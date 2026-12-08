@@ -314,7 +314,7 @@ internal class Narrowphase {
         var d = 0f
         if (radii > 0f && sep > SLOP || sep > margin) {
             d = nearestCores()
-            if (d - radii > margin) return
+            if (d - radii > margin || d <= TINY) return
             nx = (nearBX - nearAX) / d
             ny = (nearBY - nearAY) / d
             measured = true

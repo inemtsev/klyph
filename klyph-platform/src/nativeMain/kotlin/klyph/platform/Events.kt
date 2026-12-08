@@ -391,7 +391,11 @@ public class EventPump : AutoCloseable {
         return PlatformEvent.GamepadDisconnected(GamepadId(id))
     }
 
+    private var isClosed = false
+
     override fun close() {
+        if (isClosed) return
+        isClosed = true
         for (gamepad in gamepads.values) SDL_CloseGamepad(gamepad)
         gamepads.clear()
         nativeHeap.free(event)

@@ -6,6 +6,7 @@ import cnames.structs.SDL_GPUFence
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.toKString
 import sdl3.SDL_AcquireGPUCommandBuffer
+import sdl3.SDL_CancelGPUCommandBuffer
 import sdl3.SDL_ClaimWindowForGPUDevice
 import sdl3.SDL_CreateGPUDevice
 import sdl3.SDL_DestroyGPUDevice
@@ -145,7 +146,11 @@ public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GP
     public fun acquireCommandBuffer(): CommandBuffer =
         CommandBuffer(SDL_AcquireGPUCommandBuffer(handle) ?: sdlFailure("SDL_AcquireGPUCommandBuffer"))
 
+    private var isClosed = false
+
     override fun close() {
+        if (isClosed) return
+        isClosed = true
         SDL_DestroyGPUDevice(handle)
     }
 
@@ -191,6 +196,16 @@ public value class CommandBuffer internal constructor(internal val handle: CPoin
      */
     public fun submitAndAcquireFence(): GpuFence =
         GpuFence(SDL_SubmitGPUCommandBufferAndAcquireFence(handle) ?: sdlFailure("SDL_SubmitGPUCommandBufferAndAcquireFence"))
+
+    /**
+     * Discards this command buffer without sending it to the GPU. Valid only before a swapchain
+     * texture has been acquired into it, or when acquisition returned `null`.
+     *
+     * @throws SdlException if cancellation fails.
+     */
+    public fun cancel() {
+        if (!SDL_CancelGPUCommandBuffer(handle)) sdlFailure("SDL_CancelGPUCommandBuffer")
+    }
 
     override fun toString(): String = "CommandBuffer"
 }

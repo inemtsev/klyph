@@ -387,7 +387,11 @@ public class Constraints internal constructor(private val particles: Particles) 
         requireCompliance(compliance)
         val area = areas.take()
         if (area == areaStart.size) growAreas()
-        if (ringUsed + ring.size > ringParticles.size) ringParticles = ringParticles.copyOf(maxOf(ringParticles.size * 2, ringUsed + ring.size))
+        if (ringUsed + ring.size > ringParticles.size) {
+            val compacted = compactRingPool(ringParticles, areaStart, areaLength, areas, area, ring.size)
+            ringParticles = compacted.pool
+            ringUsed = compacted.used
+        }
         ring.copyInto(ringParticles, ringUsed)
         areaStart[area] = ringUsed
         areaLength[area] = ring.size
@@ -932,4 +936,30 @@ internal class Slots(world: Int = 0) {
     }
 
     override fun toString(): String = "Slots(count=$count, end=$end)"
+}
+
+private class CompactedRingPool(val pool: IntArray, val used: Int)
+
+private fun compactRingPool(
+    ringParticles: IntArray,
+    areaStart: IntArray,
+    areaLength: IntArray,
+    areas: Slots,
+    exclude: Int,
+    needed: Int,
+): CompactedRingPool {
+    var live = 0
+    for (a in 0 until areas.end) if (a != exclude && areas.isAlive(a)) live += areaLength[a]
+    val total = live + needed
+    val next = IntArray(if (total <= ringParticles.size) ringParticles.size else maxOf(ringParticles.size * 2, total))
+    var cursor = 0
+    for (a in 0 until areas.end) {
+        if (a != exclude && areas.isAlive(a)) {
+            val length = areaLength[a]
+            ringParticles.copyInto(next, cursor, areaStart[a], areaStart[a] + length)
+            areaStart[a] = cursor
+            cursor += length
+        }
+    }
+    return CompactedRingPool(next, cursor)
 }

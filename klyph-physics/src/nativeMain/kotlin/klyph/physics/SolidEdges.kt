@@ -97,6 +97,10 @@ internal class SolidEdges {
         val row0 = max(0, floor(top / t).toInt())
         val row1 = min(g.rows - 1, floor(bottom / t).toInt())
         if (col0 > col1 || row0 > row1) return
+        if (stampNow == Int.MAX_VALUE) {
+            stamp.fill(0)
+            stampNow = 0
+        }
         stampNow++
         for (row in row0..row1) for (col in col0..col1) {
             val cell = row * g.columns + col

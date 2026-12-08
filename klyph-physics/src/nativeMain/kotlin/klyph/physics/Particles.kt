@@ -180,6 +180,8 @@ public class Particles internal constructor(initialCapacity: Int = 64, world: In
         generations.bumpAll(end)
         flags.fill(0, 0, end)
         invMass.fill(0f, 0, end)
+        anyFiltered = false
+        anyPassSolids = false
         end = 0
         freeCount = 0
     }

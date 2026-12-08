@@ -581,6 +581,7 @@ public class RigidBodies internal constructor(initialCapacity: Int = 16, world: 
         invMass.fill(0f, 0, end)
         invInertia.fill(0f, 0, end)
         sleepingCount = 0
+        anyFiltered = false
         end = 0
         freeCount = 0
     }

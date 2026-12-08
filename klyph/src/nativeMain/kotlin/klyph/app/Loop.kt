@@ -359,6 +359,7 @@ private class FrameLoop(
         app.applyFrameTransitions()
         time.endFrame()
         if (isLimitReached()) app.quit()
+        if (!pass.wasDrawn && !app.isQuitRequested) Sdl.delay(MINIMIZED_SLEEP_MS)
         stats.entityCount = app.world.entityCount
         stats.publish(
             totalNanos = start.elapsedNow().inWholeNanoseconds,
@@ -474,4 +475,8 @@ private class FrameLoop(
     }
 
     override fun toString(): String = "FrameLoop(app=$app)"
+
+    private companion object {
+        const val MINIMIZED_SLEEP_MS = 16
+    }
 }

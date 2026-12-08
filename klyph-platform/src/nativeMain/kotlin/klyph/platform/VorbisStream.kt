@@ -1,12 +1,14 @@
 package klyph.platform
 
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.UByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.allocArray
 import kotlinx.cinterop.convert
+import kotlinx.cinterop.get
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
@@ -40,6 +42,8 @@ import vorbis.stb_vorbis_stream_length_in_samples
 public class VorbisStream private constructor(
     private val data: CPointer<UByteVar>,
     private val decoder: CPointer<stb_vorbis>,
+    private val scratch: CPointer<FloatVar>,
+    private val scratchFrames: Int,
     /** Returns the number of interleaved channels in each frame, 1 or 2. */
     public val channels: Int,
     /** Returns the number of frames per second the file was encoded at. */
@@ -54,7 +58,7 @@ public class VorbisStream private constructor(
      * how many frames were written. Returns fewer than [frames] only at the end of the file, and 0
      * once the end has been reached.
      *
-     * Allocates nothing beyond pinning [output] for the call, so it is safe on the audio thread.
+     * Allocates nothing, so it is safe on the audio thread.
      *
      * @throws IllegalArgumentException if [frames] is negative or [output] holds fewer than
      *   `frames * channels` values.
@@ -69,9 +73,23 @@ public class VorbisStream private constructor(
         }
         check(!isClosed) { "Vorbis stream is closed." }
         if (frames == 0) return 0
-        return output.usePinned { pinned ->
-            stb_vorbis_get_samples_float_interleaved(decoder, channels, pinned.addressOf(destinationOffset), frames * channels)
+        var total = 0
+        var outIndex = destinationOffset
+        var reachedEnd = false
+        while (total < frames && !reachedEnd) {
+            val want = minOf(frames - total, scratchFrames)
+            val got = stb_vorbis_get_samples_float_interleaved(decoder, channels, scratch, want * channels)
+            if (got <= 0) {
+                reachedEnd = true
+            } else {
+                val samples = got * channels
+                for (i in 0 until samples) output[outIndex + i] = scratch[i]
+                outIndex += samples
+                total += got
+                if (got < want) reachedEnd = true
+            }
         }
+        return total
     }
 
     /**
@@ -91,6 +109,7 @@ public class VorbisStream private constructor(
         if (isClosed) return
         isClosed = true
         stb_vorbis_close(decoder)
+        nativeHeap.free(scratch.rawValue)
         nativeHeap.free(data.rawValue)
     }
 
@@ -142,17 +161,25 @@ public class VorbisStream private constructor(
                     nativeHeap.free(data.rawValue)
                     return onFailure("it is not a valid Ogg Vorbis file (stb_vorbis error ${error.value})")
                 }
-                val channels = stb_vorbis_get_info(decoder).useContents { channels }
-                val sampleRate = stb_vorbis_get_info(decoder).useContents { sample_rate.toInt() }
+                var channels = 0
+                var sampleRate = 0
+                stb_vorbis_get_info(decoder).useContents {
+                    channels = this.channels
+                    sampleRate = sample_rate.toInt()
+                }
                 if (channels !in 1..2 || sampleRate <= 0) {
                     stb_vorbis_close(decoder)
                     nativeHeap.free(data.rawValue)
                     return onFailure("it has $channels channels at $sampleRate Hz, and only mono and stereo are supported")
                 }
                 val frameCount = stb_vorbis_stream_length_in_samples(decoder).toLong()
-                VorbisStream(data, decoder, channels, sampleRate, frameCount)
+                val scratchFrames = DEFAULT_SCRATCH_FRAMES
+                val scratch = nativeHeap.allocArray<FloatVar>(scratchFrames * channels)
+                VorbisStream(data, decoder, scratch, scratchFrames, channels, sampleRate, frameCount)
             }
             return onSuccess(stream)
         }
+
+        private const val DEFAULT_SCRATCH_FRAMES = 4096
     }
 }

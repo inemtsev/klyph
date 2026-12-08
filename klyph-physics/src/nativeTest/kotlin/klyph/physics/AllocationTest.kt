@@ -180,6 +180,7 @@ class AllocationTest {
             }
             fill(10, 28, SolidShape.RISING)
             add(Solid.moving(400f, 300f, 460f, 316f))
+            add(Solid.moving(200f, 340f, 240f, 364f))
         }
         // a stack, a pile of every kind of shape, and a kinematic paddle sweeping through them
         val stack = List(6) { world.rigidBody(Shape.box(20f, 20f), 100f, 454f - it * 20f) }

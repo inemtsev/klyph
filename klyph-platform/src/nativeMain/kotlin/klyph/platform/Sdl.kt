@@ -2,6 +2,7 @@ package klyph.platform
 
 import klyph.KlyphException
 import kotlinx.cinterop.toKString
+import sdl3.SDL_Delay
 import sdl3.SDL_GetError
 import sdl3.SDL_INIT_AUDIO
 import sdl3.SDL_INIT_EVENTS
@@ -66,6 +67,17 @@ public object Sdl {
     @KlyphPlatformApi
     public fun quit() {
         SDL_Quit()
+    }
+
+    /**
+     * Pauses the current thread for at least [milliseconds] milliseconds.
+     *
+     * @throws IllegalArgumentException if [milliseconds] is negative.
+     */
+    @KlyphPlatformApi
+    public fun delay(milliseconds: Int) {
+        require(milliseconds >= 0) { "Delay $milliseconds ms is negative." }
+        SDL_Delay(milliseconds.toUInt())
     }
 
     /**

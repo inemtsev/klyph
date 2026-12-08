@@ -19,11 +19,14 @@ import sdl3.SDL_BeginGPURenderPass
 import sdl3.SDL_BindGPUFragmentSamplers
 import sdl3.SDL_BindGPUGraphicsPipeline
 import sdl3.SDL_BindGPUVertexStorageBuffers
+import sdl3.SDL_BlitGPUTexture
 import sdl3.SDL_DrawGPUPrimitives
 import sdl3.SDL_EndGPUCopyPass
 import sdl3.SDL_EndGPURenderPass
+import sdl3.SDL_GPUBlitInfo
 import sdl3.SDL_GPUBufferRegion
 import sdl3.SDL_GPUColorTargetInfo
+import sdl3.SDL_GPUFilter
 import sdl3.SDL_GPULoadOp
 import sdl3.SDL_GPUStoreOp
 import sdl3.SDL_GPUTextureRegion
@@ -154,6 +157,27 @@ public fun CopyPass.uploadToTexture(
     region.h = height.toUInt()
     region.d = 1u
     SDL_UploadToGPUTexture(handle, transfer.ptr, region.ptr, false)
+}
+
+/**
+ * Copies [width] by [height] texels from [source] to [destination] with nearest filtering,
+ * replacing the destination's previous contents. Must be called outside a render or copy pass.
+ *
+ * @throws IllegalArgumentException if [width] or [height] is not positive.
+ */
+@KlyphPlatformApi
+public fun CommandBuffer.blit(source: GpuTexture, destination: GpuTexture, width: Int, height: Int): Unit = memScoped {
+    require(width > 0 && height > 0) { "Blit size ${width}x$height is not positive." }
+    val info = alloc<SDL_GPUBlitInfo>().zeroed()
+    info.source.texture = source.handle
+    info.source.w = width.toUInt()
+    info.source.h = height.toUInt()
+    info.destination.texture = destination.handle
+    info.destination.w = width.toUInt()
+    info.destination.h = height.toUInt()
+    info.load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE
+    info.filter = SDL_GPUFilter.SDL_GPU_FILTER_NEAREST
+    SDL_BlitGPUTexture(handle, info.ptr)
 }
 
 /**
