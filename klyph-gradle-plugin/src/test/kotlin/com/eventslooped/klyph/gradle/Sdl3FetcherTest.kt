@@ -28,14 +28,14 @@ class Sdl3FetcherTest {
 
     @Test
     fun cachedMingwPackageUnpacksIntoPrefix() {
-        val versionDirectory = File(cache, "3.4.18").apply { mkdirs() }
-        val archive = File(versionDirectory, "SDL3-devel-3.4.18-mingw.zip")
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-devel-3.4.22-mingw.zip")
         ZipOutputStream(archive.outputStream()).use { zip ->
             for (name in listOf(
-                "SDL3-3.4.18/i686-w64-mingw32/bin/SDL3.dll",
-                "SDL3-3.4.18/x86_64-w64-mingw32/bin/SDL3.dll",
-                "SDL3-3.4.18/x86_64-w64-mingw32/include/SDL3/SDL.h",
-                "SDL3-3.4.18/x86_64-w64-mingw32/lib/libSDL3.dll.a",
+                "SDL3-3.4.22/i686-w64-mingw32/bin/SDL3.dll",
+                "SDL3-3.4.22/x86_64-w64-mingw32/bin/SDL3.dll",
+                "SDL3-3.4.22/x86_64-w64-mingw32/include/SDL3/SDL.h",
+                "SDL3-3.4.22/x86_64-w64-mingw32/lib/libSDL3.dll.a",
             )) {
                 zip.putNextEntry(ZipEntry(name))
                 zip.write(name.toByteArray())
@@ -50,7 +50,7 @@ class Sdl3FetcherTest {
                 url = "https://invalid.example/never-used",
                 fileName = archive.name,
                 target = KlyphTargets.MINGW_X64,
-                version = "3.4.18",
+                version = "3.4.22",
                 sha256 = Sdl3Fetcher.sha256Of(archive),
                 downloadDirectory = versionDirectory,
                 prefix = prefix,
@@ -60,7 +60,7 @@ class Sdl3FetcherTest {
         }
         assertTrue(File(prefix, "include/SDL3/SDL.h").isFile)
         assertTrue(File(prefix, "lib/libSDL3.dll.a").isFile)
-        assertEquals("SDL3-3.4.18/x86_64-w64-mingw32/bin/SDL3.dll", File(prefix, "bin/SDL3.dll").readText())
+        assertEquals("SDL3-3.4.22/x86_64-w64-mingw32/bin/SDL3.dll", File(prefix, "bin/SDL3.dll").readText())
         assertFalse(File(prefix, "i686-w64-mingw32").exists())
         assertEquals(emptyList(), commands)
         assertEquals(setOf(archive.name, "mingwX64", ".lock"), versionDirectory.list()!!.toSet())
@@ -68,8 +68,8 @@ class Sdl3FetcherTest {
 
     @Test
     fun mismatchedDownloadIsDeleted() {
-        val directory = File(cache, "3.4.18").apply { mkdirs() }
-        val archive = File(directory, "SDL3-3.4.18.dmg")
+        val directory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(directory, "SDL3-3.4.22.dmg")
         val server = com.sun.net.httpserver.HttpServer.create(java.net.InetSocketAddress("127.0.0.1", 0), 0)
         server.createContext("/asset") { exchange ->
             val body = "not the release".toByteArray()

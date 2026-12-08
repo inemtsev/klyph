@@ -119,33 +119,33 @@ class Sdl3LocatorTest {
 
     @Test
     fun foundPrefixIsInstalled() {
-        val location = Sdl3Locator.locate("/opt/homebrew/opt/sdl3", emptyList(), KlyphTargets.MACOS_ARM64, "3.4.18", cache)
+        val location = Sdl3Locator.locate("/opt/homebrew/opt/sdl3", emptyList(), KlyphTargets.MACOS_ARM64, "3.4.22", cache)
         assertIs<Sdl3Location.Installed>(location)
         assertEquals(File("/opt/homebrew/opt/sdl3"), location.prefix)
     }
 
     @Test
     fun missingOnMacOsDownloadsIntoTheCache() {
-        val location = Sdl3Locator.locate(null, emptyList(), KlyphTargets.MACOS_ARM64, "3.4.18", cache)
+        val location = Sdl3Locator.locate(null, emptyList(), KlyphTargets.MACOS_ARM64, "3.4.22", cache)
         assertIs<Sdl3Location.Download>(location)
-        assertEquals(File(cache, "3.4.18/macosArm64"), location.prefix)
-        assertEquals("SDL3-3.4.18.dmg", location.release.fileName)
-        assertEquals("https://github.com/libsdl-org/SDL/releases/download/release-3.4.18/SDL3-3.4.18.dmg", location.release.url)
+        assertEquals(File(cache, "3.4.22/macosArm64"), location.prefix)
+        assertEquals("SDL3-3.4.22.dmg", location.release.fileName)
+        assertEquals("https://github.com/libsdl-org/SDL/releases/download/release-3.4.22/SDL3-3.4.22.dmg", location.release.url)
     }
 
     @Test
     fun missingOnWindowsDownloadsTheMingwPackage() {
-        val location = Sdl3Locator.locate(null, emptyList(), KlyphTargets.MINGW_X64, "3.4.18", cache)
+        val location = Sdl3Locator.locate(null, emptyList(), KlyphTargets.MINGW_X64, "3.4.22", cache)
         assertIs<Sdl3Location.Download>(location)
-        assertEquals(File(cache, "3.4.18/mingwX64"), location.prefix)
-        assertEquals("SDL3-devel-3.4.18-mingw.zip", location.release.fileName)
+        assertEquals(File(cache, "3.4.22/mingwX64"), location.prefix)
+        assertEquals("SDL3-devel-3.4.22-mingw.zip", location.release.fileName)
     }
 
     @Test
     fun missingOnLinuxNamesThePackages() {
         val looked = Sdl3Locator.candidates(null, null, ignoreSystem = false, home = home)
         val failure = assertFailsWith<GradleException> {
-            Sdl3Locator.locate(null, looked, KlyphTargets.LINUX_X64, "3.4.18", cache)
+            Sdl3Locator.locate(null, looked, KlyphTargets.LINUX_X64, "3.4.22", cache)
         }
         val message = failure.message.orEmpty()
         assertContains(message, "libsdl3-dev")

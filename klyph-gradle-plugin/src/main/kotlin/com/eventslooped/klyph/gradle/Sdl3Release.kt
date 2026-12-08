@@ -16,15 +16,15 @@ internal class Sdl3Release(val version: String, val target: String, val fileName
 
     companion object {
         /** The SDL3 version klyph is built and tested against, and the default download. */
-        const val DEFAULT_VERSION: String = "3.4.18"
+        const val DEFAULT_VERSION: String = "3.4.22"
 
         /**
          * SHA-256 of each release asset the plugin may download, keyed by file name. A download
          * that does not match is deleted and fails the build.
          */
         val PINNED_SHA256: Map<String, String> = mapOf(
-            "SDL3-3.4.18.dmg" to "c1adf3da91108dbc3e4205da5dacebc203085d283fa89e86eb2c889abd03a853",
-            "SDL3-devel-3.4.18-mingw.zip" to "cd98158c8d025a816f430a600b4e9526524e6219ee884ec72bd498b80fd3bf58",
+            "SDL3-3.4.22.dmg" to "9f5e89a9280b25ed82fc74f647d56fc75e5aac10da3e79851db43c9725365231",
+            "SDL3-devel-3.4.22-mingw.zip" to "18ae5d4d6fd5ee3d2f1b1333d317f849a3e0ac4dc1c607e2d8adc20a652ad24f",
         )
 
         /** Returns the release asset for [target], or `null` when SDL publishes none (Linux). */
