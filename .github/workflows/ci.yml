@@ -65,7 +65,8 @@ jobs:
           path: build/screenshots/
           if-no-files-found: error
 
-      # Builds the klibs of every target and the cinterop klibs, publishes them and the Gradle
+      # Builds the klibs of every target, the two iOS ones included, and the cinterop klibs (the
+      # iOS ones against the SDL3.xcframework the plugin fetches), publishes them and the Gradle
       # plugin to ~/.m2, and runs the plugin's unit and TestKit tests on the same warm daemon.
       # Unsigned: signing runs only when signingInMemoryKey is set, and CI has none.
       - name: Publish to mavenLocal and test Gradle plugin
@@ -120,7 +121,8 @@ jobs:
           :games:shooter:linkDebugExecutableLinuxX64
           :benchmarks:linkReleaseExecutableLinuxX64
 
-      # Every target except macosArm64, which Kotlin/Native builds only on macOS, plus the Gradle
+      # Every target except macosArm64 and the two iOS ones, which Kotlin/Native builds only on
+      # macOS (so `all` leaves the iOS targets out here), plus the Gradle
       # plugin's tests and ~/.m2 publication on the same warm daemon. Unsigned: signing runs only
       # when signingInMemoryKey is set, and CI has none.
       - name: Publish to mavenLocal and test Gradle plugin
@@ -203,7 +205,8 @@ jobs:
           path: build/screenshots/
           if-no-files-found: ignore
 
-      # Every target except macosArm64, which Kotlin/Native builds only on macOS, plus the Gradle
+      # Every target except macosArm64 and the two iOS ones, which Kotlin/Native builds only on
+      # macOS (so `all` leaves the iOS targets out here), plus the Gradle
       # plugin's tests and ~/.m2 publication on the same warm daemon. Unsigned: signing runs only
       # when signingInMemoryKey is set, and CI has none.
       - name: Publish to mavenLocal and test Gradle plugin

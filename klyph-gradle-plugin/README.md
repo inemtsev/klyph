@@ -44,19 +44,21 @@ klyph {
 | `entryPoint` | Fully qualified name of `main`. The build stops with `Set klyph { entryPoint = "my.game.main" }.` when it is missing. |
 | `assetsDir` | Folder copied to `assets/` next to each executable and into each distribution. A missing folder copies nothing. |
 | `assetExcludes` | Ant-style patterns, relative to `assetsDir`, of files left out of both copies, such as `"*.psd"` or `"drafts/**"`. Defaults to `listOf("README.md")`; an empty list copies everything. |
-| `sdl3Prefix` | Folder holding `include/SDL3/SDL.h` and the SDL3 library (plus `bin/SDL3.dll` on Windows). See [Where SDL3 comes from](#where-sdl3-comes-from) for the library folders it tries. |
+| `sdl3Prefix` | Folder holding `include/SDL3/SDL.h` and the SDL3 library (plus `bin/SDL3.dll` on Windows), for the desktop targets. See [Where SDL3 comes from](#where-sdl3-comes-from) for the library folders it tries. |
 | `sdl3Version` | SDL release to download when none is installed. The plugin pins the SHA-256 of 3.4.22; any other version needs `-Pklyph.sdl3.sha256=<hash>`. |
-| `targets` | `host` (default), `all`, or any of `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`. See [Targets](#targets). |
+| `targets` | `host` (default), `all`, or any of `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`. See [Targets](#targets). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
-tasks of your own. Four read-only members serve build logic of your own:
+tasks of your own. Six read-only members serve build logic of your own:
 
 | Member | Value |
 |---|---|
 | `hostTarget` | `Provider<String>`, the target of the machine running the build. |
-| `supportedTargets` | `List<String>`, every target in the order a build configures them. |
+| `supportedTargets` | `List<String>`, all six targets in the order a build configures them. |
+| `allTargets` | `Provider<List<String>>`, the targets `all` selects on this machine: `supportedTargets` on macOS, the same without the two iOS targets elsewhere. |
 | `configuredTargets` | `Provider<List<String>>`, the targets this project configures after `-Pklyph.targets` and `-Pklyph.target`. It follows `targets`, so read it in a task or a provider, not while the script runs. |
-| `sdl3IncludeDir` | `Provider<Directory>`, the `include` folder of the SDL3 the project builds against, for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. It has a value once the script has run, and every cinterop task runs after `fetchSdl3` when there is one. |
+| `sdl3IncludeDir` | `Provider<Directory>`, the `include` folder of the SDL3 the desktop targets build against, for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. It has a value once the script has run, and every cinterop task runs after `fetchSdl3` when there is one. A build that configures only iOS targets gives it no value. |
+| `sdl3FrameworkDirOf(target)` | `Provider<Directory>`, the folder that holds `SDL3.framework` for `iosArm64` or `iosSimulatorArm64`, for a cinterop of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`. It throws `IllegalArgumentException` for any other target. |
 
 ## Libraries
 
@@ -70,7 +72,10 @@ kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.k
 
 It configures the same targets, finds or downloads SDL3 the same way and links the module's test
 binaries against it, but builds no executable: it needs no `entryPoint` and registers none of
-`run`, `runRelease`, `copyAssets` or `distribute`. The game module applies
+`run`, `runRelease`, `copyAssets` or `distribute`. With `iosSimulatorArm64` configured on a Mac,
+the module's test binary links and `iosSimulatorArm64Test` runs in the iOS Simulator next to the
+host's tests, so `check` runs it (it needs Xcode with a Simulator runtime). `iosArm64` only
+compiles, since a phone's test binary cannot run on the Mac. The game module applies
 `com.eventslooped.klyph` and depends on the library with `implementation(project(":core"))`.
 
 ## Tasks
@@ -83,6 +88,7 @@ binaries against it, but builds no executable: it needs no `entryPoint` and regi
 | `distribute` | Zips the host's release executable, `assets/` and the SDL3 library into `build/distributions/<project>-<version>-<target>.zip`, or `<project>-<target>.zip` when the project sets no `version`. |
 | `distribute<Target>` | The same for one target whose executables link (see [Targets](#targets)), such as `distributeMingwX64` in a cross build. |
 | `fetchSdl3` | Downloads SDL3. Registered only when no installed SDL3 is found, once per build on the root project however many projects apply the plugin; every link and distribution depends on it. |
+| `fetchSdl3Xcframework` | Copies `SDL3.xcframework` out of SDL's release disk image for the iOS targets. Registered on the root project when an iOS target is configured and `-Psdl3.xcframework` is not set; every iOS cinterop and link task runs after it. |
 
 The zip holds one folder named after the zip, with the executable, `assets/` and
 `libSDL3.0.dylib` or `SDL3.framework` on macOS, `libSDL3.so.0` on Linux, `SDL3.dll` on Windows.
@@ -94,12 +100,13 @@ and signed again ad hoc. The plugin does no signing for distribution and builds 
 
 | Property | Effect |
 |---|---|
-| `-Psdl3.prefix=<path>` | SDL3 folder; tried before `klyph { sdl3Prefix }`. |
+| `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
+| `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list. `-Pklyph.target=<name>` picks one; setting both fails. |
 | `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. |
 | `-Pklyph.sdl3.sha256=<hash>` | Expected SHA-256 when downloading an SDL version the plugin does not pin. |
 | `-Pklyph.sdl3.ignoreSystem=true` | For testing the download: skips the system locations below. |
-| `-Pklyph.sdl3.download=false` | Never downloads SDL3: without an installed one the build stops and names the folders it searched. Put it in `gradle.properties` for a build that must use the system's SDL3. |
+| `-Pklyph.sdl3.download=false` | Never downloads the desktop SDL3: without an installed one the build stops and names the folders it searched. Put it in `gradle.properties` for a build that must use the system's SDL3. It does not stop the iOS fetch, because no system has an SDL3 for iOS; pass `-Psdl3.xcframework` to build iOS offline. |
 
 ## Targets
 
@@ -107,7 +114,12 @@ and signed again ad hoc. The plugin does no signing for distribution and builds 
 target, `all`, or a list of target names. `all` counts only as the whole value; inside a list it
 is an unknown name. An unknown name, or both properties at once, stops the build. Whatever the
 order given, targets are configured in the order `macosArm64`, `linuxX64`, `linuxArm64`,
-`mingwX64`, each once.
+`mingwX64`, `iosArm64`, `iosSimulatorArm64`, each once.
+
+Kotlin/Native builds the two iOS targets, `iosArm64` for a phone and `iosSimulatorArm64` for the
+iOS Simulator on an Apple silicon Mac, only on macOS. There `all` selects all six; on Linux and
+Windows it selects the four desktop targets, and naming an iOS target stops the build with
+`Cannot build iosArm64 on this machine: an iOS target needs macOS, and this host builds linuxX64.`
 
 Every configured target compiles, but binaries link against the one SDL3 found for the host. So
 when the host's own target is among the configured ones, only its executables and test binaries
@@ -121,7 +133,17 @@ build and links every target, for example a Windows game from macOS or Linux:
 
 `run` and `runRelease` exist only for the host.
 
+An iOS target follows the same rule. Next to the host's target in a game it compiles and does not
+link, and its test task is off. A build of iOS targets alone, such as `-Pklyph.target=iosArm64`,
+is a cross build and links the executable to a `.kexe`, against the frameworks of
+`SDL3.xcframework` with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`. An iOS
+target gets no `run`, `runRelease`, `distribute` or `prepareDistribution`, and asset sync next to
+the linked executable still happens. Making an app for a phone, with a bundle and signing, is not
+in the plugin yet. For the iOS targets in a library, see [Libraries](#libraries).
+
 ## Where SDL3 comes from
+
+This section is about the desktop targets; the iOS targets are [below](#sdl3-for-ios).
 
 The plugin tries, in order, `-Psdl3.prefix`, `klyph { sdl3Prefix }`, then `/opt/homebrew/opt/sdl3`,
 `/opt/homebrew`, `~/.homebrew/opt/sdl3`, `~/.homebrew`, `/usr/local/opt/sdl3`, `/usr/local` and
@@ -157,6 +179,19 @@ release file itself and the unpacked prefix in `<version>/<target>/`. A file who
 not match is deleted and fails the build. Delete the folder to download again. In the klyph
 repository, `tools/bump-sdl3.sh <version>` moves the default version and its pinned SHA-256
 hashes to another SDL release.
+
+### SDL3 for iOS
+
+No package manager installs SDL3 for iOS, so the iOS targets link the frameworks inside
+`SDL3.xcframework`: the `ios-arm64` folder for `iosArm64`, `ios-arm64_x86_64-simulator` for
+`iosSimulatorArm64`. `-Psdl3.xcframework=<path to SDL3.xcframework>` names one. Without it,
+`fetchSdl3Xcframework` on the root project copies the whole `SDL3.xcframework` out of the same
+`SDL3-<version>.dmg`, with the same pinned SHA-256, that the macOS download uses, into
+`<Gradle user home>/caches/klyph/sdl3/<version>/ios/SDL3.xcframework`. Every iOS cinterop and link
+task runs after it. `-Pklyph.sdl3.download=false` does not stop this fetch; `-Psdl3.xcframework`
+does. A build that configures only iOS targets does not look for a desktop SDL3 at all, and
+`sdl3.prefix` plays no part in it. The iOS cinterop reads SDL's headers through `-F<framework
+folder>`, and the engine's `sdl3.def` links `-framework SDL3` there and `-lSDL3` everywhere else.
 
 ## Building the plugin
 

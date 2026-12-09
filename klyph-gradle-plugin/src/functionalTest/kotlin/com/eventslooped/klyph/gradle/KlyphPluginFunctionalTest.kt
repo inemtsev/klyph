@@ -171,6 +171,134 @@ class KlyphPluginFunctionalTest {
         assertFalse(hasTask(output, "run"), "run is registered for a target that cannot run here:\n$output")
     }
 
+    private val isMac = hostTarget == "macosArm64"
+
+    /** Returns a folder laid out as `SDL3.xcframework` is, with the header of each iOS framework and nothing else. */
+    private fun fakeXcframework(): File {
+        val xcframework = File(projectDir, "fake-sdl3/SDL3.xcframework")
+        for (slice in listOf("ios-arm64", "ios-arm64_x86_64-simulator")) {
+            File(xcframework, "$slice/SDL3.framework/Headers").mkdirs()
+            File(xcframework, "$slice/SDL3.framework/Headers/SDL.h").writeText("// fake\n")
+        }
+        return xcframework
+    }
+
+    private fun useLibraryPlugin() {
+        val buildFile = File(projectDir, "build.gradle.kts")
+        buildFile.writeText(buildFile.readText().replace("com.eventslooped.klyph\")", "com.eventslooped.klyph.library\")"))
+    }
+
+    private val enabledTasks =
+        """
+
+        tasks.register("enabledTasks") {
+            val names = providers.gradleProperty("names").map { it.split(',') }
+            val enabled = provider { names.get().map { it to (tasks.findByName(it)?.enabled) } }
+            doLast { println("enabled: " + enabled.get()) }
+        }
+        """.trimIndent()
+
+    @Test
+    fun libraryRunsSimulatorTestsNextToTheHost() {
+        if (!isMac) return // Kotlin/Native builds iOS targets only on macOS.
+        val xcframework = fakeXcframework()
+        writeProject(
+            "klyph { sdl3Prefix = \"${sdl3Prefix.invariantSeparatorsPath}\" }" + enabledTasks + """
+
+            tasks.register("describe") {
+                val all = klyph.allTargets
+                val configured = klyph.configuredTargets
+                val phone = klyph.sdl3FrameworkDirOf("iosArm64").map { it.asFile.invariantSeparatorsPath }
+                val simulator = klyph.sdl3FrameworkDirOf("iosSimulatorArm64").map { it.asFile.invariantSeparatorsPath }
+                doLast {
+                    println("all: " + all.get() + ", targets: " + configured.get() + ", frameworks: " + phone.get() + " " + simulator.get())
+                }
+            }
+            """.trimIndent(),
+        )
+        useLibraryPlugin()
+        val arguments = arrayOf("-Pklyph.targets=all", "-Psdl3.xcframework=${xcframework.invariantSeparatorsPath}")
+        val tasks = runner("tasks", "--all", *arguments).build().output
+        assertFalse(tasks.contains("fetchSdl3"), "A fetch task is registered although SDL3 and the xcframework were given:\n$tasks")
+        val names =
+            "linkDebugTestMacosArm64,linkDebugTestIosSimulatorArm64,linkDebugTestIosArm64,linkDebugTestMingwX64,iosSimulatorArm64Test"
+        val enabled = runner("enabledTasks", "-Pnames=$names", "--no-configuration-cache", *arguments).build().output
+        assertContains(
+            enabled,
+            "enabled: [(linkDebugTestMacosArm64, true), (linkDebugTestIosSimulatorArm64, true), (linkDebugTestIosArm64, false), " +
+                "(linkDebugTestMingwX64, false), (iosSimulatorArm64Test, true)]",
+        )
+        val six = "[macosArm64, linuxX64, linuxArm64, mingwX64, iosArm64, iosSimulatorArm64]"
+        val described = runner("describe", *arguments).build().output
+        val path = xcframework.invariantSeparatorsPath
+        assertContains(described, "all: $six, targets: $six, frameworks: $path/ios-arm64 $path/ios-arm64_x86_64-simulator")
+        assertContains(runner("describe", *arguments).build().output, "Configuration cache entry reused.")
+    }
+
+    @Test
+    fun gameCompilesIosNextToTheHostAndLinksItAlone() {
+        if (!isMac) return
+        val xcframework = fakeXcframework()
+        writeProject("klyph { entryPoint = \"hello.main\" }" + enabledTasks)
+        val given = "-Psdl3.xcframework=${xcframework.invariantSeparatorsPath}"
+        val names =
+            "linkDebugExecutableMacosArm64,linkDebugExecutableIosSimulatorArm64,linkDebugTestIosSimulatorArm64,iosSimulatorArm64Test"
+        val beside = arrayOf("-Pklyph.targets=host,iosSimulatorArm64", "-Psdl3.prefix=${sdl3Prefix.invariantSeparatorsPath}", given)
+        val enabled = runner("enabledTasks", "-Pnames=$names", "--no-configuration-cache", *beside).build().output
+        assertContains(
+            enabled,
+            "enabled: [(linkDebugExecutableMacosArm64, true), (linkDebugExecutableIosSimulatorArm64, false), " +
+                "(linkDebugTestIosSimulatorArm64, false), (iosSimulatorArm64Test, false)]",
+        )
+        // Alone, an iOS target is a cross build: everything links, and the desktop SDL3 is not looked for.
+        val alone = arrayOf("-Pklyph.target=iosArm64", "-Pklyph.sdl3.ignoreSystem=true", "-Pklyph.sdl3.download=false", given)
+        val tasks = runner("tasks", "--all", *alone).build().output
+        assertTrue(hasTask(tasks, "linkReleaseExecutableIosArm64"), "The iosArm64 link task is missing:\n$tasks")
+        val absent = listOf("run", "distribute", "distributeIosArm64", "prepareDistributionIosArm64", "fetchSdl3", "fetchSdl3Xcframework")
+        for (task in absent) {
+            assertFalse(hasTask(tasks, task), "An iOS build registers $task:\n$tasks")
+        }
+        val linked = runner("enabledTasks", "-Pnames=linkReleaseExecutableIosArm64", "--no-configuration-cache", *alone).build().output
+        assertContains(linked, "enabled: [(linkReleaseExecutableIosArm64, true)]")
+    }
+
+    @Test
+    fun iosWithoutAnXcframeworkFetchesItWhateverTheDownloadProperty() {
+        if (!isMac) return
+        writeProject(prefixBlock())
+        val tasks = runner("tasks", "--all", "-Pklyph.targets=host,iosArm64", "-Pklyph.sdl3.download=false").build().output
+        assertTrue(hasTask(tasks, "fetchSdl3Xcframework"), "fetchSdl3Xcframework is missing:\n$tasks")
+        assertFalse(hasTask(tasks, "fetchSdl3"), "fetchSdl3 is registered although the prefix has SDL3:\n$tasks")
+    }
+
+    @Test
+    fun xcframeworkPropertyWithoutTheIosFrameworksFails() {
+        if (!isMac) return
+        writeProject(prefixBlock())
+        val empty = File(projectDir, "not-an-xcframework").apply { mkdirs() }
+        val output = runner("help", "-Pklyph.target=iosArm64", "-Psdl3.xcframework=${empty.invariantSeparatorsPath}").buildAndFail().output
+        assertContains(output, "-Psdl3.xcframework=${empty.path} is not SDL's SDL3.xcframework")
+    }
+
+    @Test
+    fun iosTargetsStayOffOtherHosts() {
+        if (isMac) return
+        writeProject(
+            prefixBlock() + """
+
+            tasks.register("describe") {
+                val all = klyph.allTargets
+                val configured = klyph.configuredTargets
+                doLast { println("all: " + all.get() + ", targets: " + configured.get()) }
+            }
+            """.trimIndent(),
+        )
+        val desktop = "[macosArm64, linuxX64, linuxArm64, mingwX64]"
+        assertContains(runner("describe", "-Pklyph.targets=all").build().output, "all: $desktop, targets: $desktop")
+        val output = runner("help", "-Pklyph.target=iosArm64").buildAndFail().output
+        assertContains(output, "Cannot build iosArm64 on this machine: an iOS target needs macOS, and this host builds $hostTarget.")
+    }
+
     @Test
     fun bothTargetPropertiesFail() {
         writeProject(prefixBlock())

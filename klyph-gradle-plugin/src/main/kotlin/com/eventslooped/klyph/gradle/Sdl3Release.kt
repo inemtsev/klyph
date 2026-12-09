@@ -2,7 +2,8 @@ package com.eventslooped.klyph.gradle
 
 /**
  * One of SDL's official release assets: the macOS disk image with `SDL3.xcframework`, or the
- * MinGW development package for Windows. Linux has no official binary.
+ * MinGW development package for Windows. Linux has no official binary. The disk image serves
+ * two [target]s: `macosArm64` takes its macOS framework, and [IOS] the xcframework as it is.
  */
 internal class Sdl3Release(val version: String, val target: String, val fileName: String) {
     val url: String
@@ -19,6 +20,12 @@ internal class Sdl3Release(val version: String, val target: String, val fileName
         const val DEFAULT_VERSION: String = "3.4.22"
 
         /**
+         * The [target] of the release that holds the frameworks for both iOS targets, and the
+         * name of its folder in the cache. It is not a Kotlin/Native target.
+         */
+        const val IOS: String = "ios"
+
+        /**
          * SHA-256 of each release asset the plugin may download, keyed by file name. A download
          * that does not match is deleted and fails the build.
          */
@@ -33,5 +40,8 @@ internal class Sdl3Release(val version: String, val target: String, val fileName
             KlyphTargets.MINGW_X64 -> Sdl3Release(version, target, "SDL3-devel-$version-mingw.zip")
             else -> null
         }
+
+        /** Returns the release asset that holds `SDL3.xcframework`, which both iOS targets link against. */
+        fun xcframework(version: String): Sdl3Release = Sdl3Release(version, IOS, "SDL3-$version.dmg")
     }
 }

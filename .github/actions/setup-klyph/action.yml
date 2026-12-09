@@ -3,7 +3,7 @@ description: Installs Java 21 and SDL3, caches the Kotlin/Native toolchain, and 
 
 inputs:
   sdl3-version:
-    description: SDL3 release version to install on Linux and Windows.
+    description: SDL3 release version to install on Linux and Windows. On macOS it keys the cache of the iOS frameworks.
     required: false
     default: "3.4.22"
 
@@ -16,7 +16,7 @@ runs:
         java-version: "21"
 
     # macOS: lands in /opt/homebrew/opt/sdl3, which Sdl3Locator checks first. The engine build sets
-    # klyph.sdl3.download=false, so nothing is downloaded.
+    # klyph.sdl3.download=false, so the desktop SDL3 is never downloaded.
     - name: Install SDL3 (macOS)
       if: runner.os == 'macOS'
       shell: bash
@@ -24,6 +24,16 @@ runs:
         HOMEBREW_NO_AUTO_UPDATE: "1"
         HOMEBREW_NO_INSTALL_CLEANUP: "1"
       run: brew install sdl3
+
+    # The iOS targets (-Pklyph.targets=all on macOS) link SDL3.xcframework, which Homebrew does not
+    # have: the plugin's fetchSdl3Xcframework downloads SDL's release disk image, checks its
+    # SHA-256 and unpacks it here. A restored folder is used as it is.
+    - name: Cache SDL3.xcframework for iOS (macOS)
+      if: runner.os == 'macOS'
+      uses: actions/cache@v6
+      with:
+        path: ~/.gradle/caches/klyph/sdl3
+        key: klyph-sdl3-xcframework-${{ inputs.sdl3-version }}
 
     # Linux: Ubuntu 24.04 has no SDL3 package, so SDL is built from this release tag and cached.
     - name: Set SDL3 install folder (Linux)

@@ -13,15 +13,18 @@ import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
 import org.jetbrains.kotlin.gradle.plugin.mpp.Executable
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
+import org.jetbrains.kotlin.gradle.plugin.mpp.TestExecutable
 import org.jetbrains.kotlin.gradle.tasks.CInteropProcess
 import org.jetbrains.kotlin.konan.target.Family
+import org.jetbrains.kotlin.konan.target.KonanTarget
 import java.io.File
 
 /**
  * Turns a project into a klyph game: applies Kotlin Multiplatform, configures the klyph targets
  * with one executable each, finds or downloads SDL3, and registers `run`, `runRelease`,
  * `copyAssets`, `distribute` and, when SDL3 has to be downloaded, one `fetchSdl3` on the root
- * project for the whole build.
+ * project for the whole build (`fetchSdl3Xcframework` for the iOS targets). An iOS target
+ * compiles and links its executable; turning that into an app is not this plugin's work yet.
  *
  * Configure it through [KlyphExtension] (`klyph { entryPoint = "my.game.main" }`).
  */
@@ -34,7 +37,8 @@ public class KlyphPlugin : Plugin<Project> {
 /**
  * Turns a project into a klyph library, such as the shared code of a game split into modules:
  * the same targets, SDL3 lookup and link settings for its test binaries as [KlyphPlugin], but no
- * executable, no `entryPoint` and none of the run, asset or distribution tasks.
+ * executable, no `entryPoint` and none of the run, asset or distribution tasks. On a Mac its
+ * `iosSimulatorArm64` tests link and run in the iOS Simulator whenever that target is configured.
  *
  * Its id is `com.eventslooped.klyph.library`; configure it through [KlyphExtension].
  */
@@ -43,6 +47,18 @@ public class KlyphLibraryPlugin : Plugin<Project> {
         KlyphBuild.apply(project, game = false)
     }
 }
+
+/**
+ * Where a project's targets take SDL3 from: [prefix] for the desktop targets and [xcframework]
+ * for the iOS ones, each `null` when no such target is configured, with the task that downloads
+ * it when it is not on the machine yet.
+ */
+private class LocatedSdl3(
+    val prefix: File?,
+    val fetch: TaskProvider<Task>?,
+    val xcframework: File?,
+    val fetchXcframework: TaskProvider<Task>?,
+)
 
 private class KlyphBuild(
     private val project: Project,
@@ -60,28 +76,105 @@ private class KlyphBuild(
         }
         val host = extension.hostTarget.get()
         val targetNames = extension.configuredTargets.get()
-        val sdl3 = locateSdl3(host)
-        extension.locatedSdl3 = sdl3.prefix
-        val fetch = (sdl3 as? Sdl3Location.Download)?.let { registerFetch(it) }
-        // A cinterop of the project may read SDL3's headers (KlyphExtension.sdl3IncludeDir).
-        if (fetch != null) project.tasks.withType(CInteropProcess::class.java).configureEach { dependsOn(fetch) }
-        // Binaries link against the one SDL3 prefix found for the host, which holds the host's
-        // library only. So a build that configures the host links only the host's executables
-        // and test binaries; the other targets still compile. A build without the host target is
-        // a cross build (-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>) and links them all.
+        val sdl3 = locateSdl3For(targetNames, host)
+        runCinteropsAfterFetch(sdl3)
+        // Desktop binaries link against the one SDL3 prefix found for the host, which holds the
+        // host's library only. So a build that configures the host links only the host's
+        // executables and test binaries; the other targets still compile. A build without the
+        // host target is a cross build (-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>,
+        // or -Pklyph.target=iosArm64) and links them all. One more thing links next to the host:
+        // a library's iosSimulatorArm64 test binary, which runs on the Mac that built it.
         val crossBuild = host !in targetNames
-
-        val kotlin = project.extensions.getByType(KotlinMultiplatformExtension::class.java)
+        val isLibrary = copyAssets == null
         for (name in targetNames) {
-            val target = when (name) {
-                KlyphTargets.MACOS_ARM64 -> kotlin.macosArm64()
-                KlyphTargets.LINUX_X64 -> kotlin.linuxX64()
-                KlyphTargets.LINUX_ARM64 -> kotlin.linuxArm64()
-                KlyphTargets.MINGW_X64 -> kotlin.mingwX64()
-                else -> throw GradleException("Unknown klyph target '$name'.")
+            val target = createTarget(name)
+            val linksBinaries = name == host || crossBuild || (isLibrary && name == KlyphTargets.IOS_SIMULATOR_ARM64)
+            if (entryPoint != null) target.binaries.executable { this.entryPoint = entryPoint }
+            if (KlyphTargets.isIos(name)) {
+                val slice = File(checkNotNull(sdl3.xcframework), Sdl3Locator.xcframeworkSlice(name))
+                linkIosBinaries(target, slice, sdl3.fetchXcframework, linksBinaries)
+                // An iOS game ships as an app bundle, which this plugin does not make yet.
+                configureExecutables(target, distributionPrefix = null, sdl3.fetch, isHost = false, linksBinaries = linksBinaries)
+            } else {
+                val prefix = checkNotNull(sdl3.prefix)
+                linkDesktopBinaries(target, prefix, sdl3.fetch, linksBinaries)
+                configureExecutables(target, distributionPrefix = prefix, sdl3.fetch, isHost = name == host, linksBinaries = linksBinaries)
             }
-            configureTarget(target, entryPoint, sdl3.prefix, fetch, isHost = name == host, linksBinaries = name == host || crossBuild)
+            if (!linksBinaries) {
+                // Kotlin leaves iosSimulatorArm64Test on for a Mac; without its binary it has nothing to run.
+                project.tasks.matching { it.name == name + "Test" }.configureEach { enabled = false }
+            }
         }
+    }
+
+    private fun createTarget(name: String): KotlinNativeTarget {
+        val kotlin = project.extensions.getByType(KotlinMultiplatformExtension::class.java)
+        return when (name) {
+            KlyphTargets.MACOS_ARM64 -> kotlin.macosArm64()
+            KlyphTargets.LINUX_X64 -> kotlin.linuxX64()
+            KlyphTargets.LINUX_ARM64 -> kotlin.linuxArm64()
+            KlyphTargets.MINGW_X64 -> kotlin.mingwX64()
+            KlyphTargets.IOS_ARM64 -> kotlin.iosArm64()
+            KlyphTargets.IOS_SIMULATOR_ARM64 -> kotlin.iosSimulatorArm64()
+            else -> throw GradleException("Unknown klyph target '$name'.")
+        }
+    }
+
+    /**
+     * Returns where the targets named [targetNames] take SDL3 from, registering the tasks that
+     * download it where it has to be downloaded, and records both places in the extension.
+     * The desktop targets share one prefix, found for [host]; a build of iOS targets alone looks
+     * for none. The iOS targets link the frameworks of `SDL3.xcframework`, one folder of it each.
+     */
+    private fun locateSdl3For(targetNames: List<String>, host: String): LocatedSdl3 {
+        val iosNames = targetNames.filter { KlyphTargets.isIos(it) }
+        val desktop = if (iosNames.size == targetNames.size) null else locateSdl3(host)
+        val xcframework = if (iosNames.isEmpty()) null else locateXcframework()
+        extension.locatedSdl3 = desktop?.prefix
+        extension.locatedSdl3Xcframework = xcframework?.directory
+        return LocatedSdl3(
+            prefix = desktop?.prefix,
+            fetch = (desktop as? Sdl3Location.Download)?.let { registerFetch(FETCH_TASK, it.prefix, it.release) },
+            xcframework = xcframework?.directory,
+            fetchXcframework = (xcframework as? Sdl3Xcframework.Download)?.let {
+                registerFetch(FETCH_XCFRAMEWORK_TASK, it.prefix, it.release)
+            },
+        )
+    }
+
+    /**
+     * Makes every cinterop task of the project run after the download of the SDL3 it may read
+     * the headers of: `KlyphExtension.sdl3IncludeDir` for a desktop target, and for an iOS
+     * target `sdl3FrameworkDirOf`, whose headers also become an input of the task.
+     */
+    private fun runCinteropsAfterFetch(sdl3: LocatedSdl3) {
+        project.tasks.withType(CInteropProcess::class.java).configureEach {
+            val xcframework = sdl3.xcframework
+            if (konanTarget.family != Family.IOS) {
+                sdl3.fetch?.let { dependsOn(it) }
+            } else if (xcframework != null) {
+                sdl3.fetchXcframework?.let { dependsOn(it) }
+                val name = if (konanTarget == KonanTarget.IOS_ARM64) KlyphTargets.IOS_ARM64 else KlyphTargets.IOS_SIMULATOR_ARM64
+                val header = File(xcframework, "${Sdl3Locator.xcframeworkSlice(name)}/${Sdl3Locator.FRAMEWORK_HEADER}")
+                inputs.dir(header.parentFile).withPropertyName("sdl3FrameworkHeaders").withPathSensitivity(PathSensitivity.RELATIVE)
+            }
+        }
+    }
+
+    private fun locateXcframework(): Sdl3Xcframework {
+        val given = providers.gradleProperty("sdl3.xcframework").orNull?.takeIf { it.isNotBlank() }?.let { path ->
+            File(path).takeIf { it.isAbsolute } ?: File(project.layout.settingsDirectory.asFile, path)
+        }
+        val givenHasSlices = given != null &&
+            providers.of(Sdl3XcframeworkSource::class.java) { parameters.xcframework.set(given.path) }.get()
+        val location = Sdl3Locator.locateXcframework(
+            given = given,
+            givenHasSlices = givenHasSlices,
+            version = extension.sdl3Version.get(),
+            cacheRoot = File(project.gradle.gradleUserHomeDir, "caches/klyph/sdl3"),
+        )
+        project.logger.info("klyph: SDL3 for the iOS targets of ${project.path} is $location")
+        return location
     }
 
     private fun locateSdl3(host: String): Sdl3Location {
@@ -113,31 +206,32 @@ private class KlyphBuild(
     }
 
     /**
-     * Returns the build's one `fetchSdl3` task, on the root project, registering it for the first
-     * project that needs it. Every project of a build downloads into the same prefix, so a later
-     * project that wants another one stops the build. The prefix is recorded as a string in the
-     * root's extra properties because projects may load this plugin in different class loaders.
+     * Returns the build's one task named [taskName] (`fetchSdl3`, or `fetchSdl3Xcframework` for
+     * the iOS targets), on the root project, registering it for the first project that needs it.
+     * Every project of a build downloads into the same [prefix], so a later project that wants
+     * another one stops the build. The prefix is recorded as a string in the root's extra
+     * properties because projects may load this plugin in different class loaders.
      */
-    private fun registerFetch(location: Sdl3Location.Download): TaskProvider<Task> {
+    private fun registerFetch(taskName: String, prefix: File, release: Sdl3Release): TaskProvider<Task> {
         val root = project.rootProject
         val extra = root.extensions.extraProperties
-        val registered = if (extra.has(FETCH_PREFIX)) extra.get(FETCH_PREFIX) as String else null
+        val key = "$FETCH_PREFIX.$taskName"
+        val registered = if (extra.has(key)) extra.get(key) as String else null
         if (registered != null) {
-            if (registered != location.prefix.path) {
+            if (registered != prefix.path) {
                 throw GradleException(
-                    "${project.path} downloads SDL3 into ${location.prefix}, but another project of this build downloads it into $registered. " +
+                    "${project.path} downloads SDL3 into $prefix, but another project of this build downloads it into $registered. " +
                         "Set the same klyph { sdl3Version } in every project.",
                 )
             }
-            return root.tasks.named(FETCH_TASK)
+            return root.tasks.named(taskName)
         }
-        extra.set(FETCH_PREFIX, location.prefix.path)
-        val release = location.release
+        extra.set(key, prefix.path)
         val service = project.gradle.sharedServices.registerIfAbsent(Sdl3FetchService.NAME, Sdl3FetchService::class.java) {}
         val rootProviders = root.providers
-        root.tasks.register(FETCH_TASK, FetchSdl3::class.java) {
+        root.tasks.register(taskName, FetchSdl3::class.java) {
             group = "build setup"
-            description = "Downloads SDL ${release.version} for ${release.target} into ${location.prefix}, once for every project of the build."
+            description = "Downloads SDL ${release.version} for ${release.target} into $prefix, once for every project of the build."
             fetcher.set(service)
             usesService(service)
             url.set(release.url)
@@ -145,20 +239,39 @@ private class KlyphBuild(
             target.set(release.target)
             version.set(release.version)
             sha256.set(rootProviders.provider { release.sha256 }.orElse(rootProviders.gradleProperty("klyph.sdl3.sha256")))
-            downloadDirectory.set(location.prefix.parentFile)
-            prefixDirectory.set(location.prefix)
+            downloadDirectory.set(prefix.parentFile)
+            prefixDirectory.set(prefix)
         }
-        return root.tasks.named(FETCH_TASK)
+        return root.tasks.named(taskName)
     }
 
-    private fun configureTarget(
-        target: KotlinNativeTarget,
-        entryPoint: String?,
-        prefix: File,
-        fetch: TaskProvider<Task>?,
-        isHost: Boolean,
-        linksBinaries: Boolean,
-    ) {
+    /**
+     * Points every binary of an iOS [target] (executables and test runners) at the framework in
+     * [slice], its folder of `SDL3.xcframework`. The engine's cinterop klib carries
+     * `-framework SDL3`, so only the search path and the runtime paths are added.
+     */
+    private fun linkIosBinaries(target: KotlinNativeTarget, slice: File, fetch: TaskProvider<Task>?, linksBinaries: Boolean) {
+        val runsFromTheBuildFolder = target.name == KlyphTargets.IOS_SIMULATOR_ARM64
+        target.binaries.configureEach {
+            // An app keeps its frameworks in <name>.app/Frameworks, next to the executable.
+            linkerOpts("-F$slice", "-Wl,-rpath,@executable_path/Frameworks")
+            // A simulator test binary is no app: it runs where the link left it, on this Mac's
+            // own files, so it loads the framework from the xcframework itself.
+            if (this is TestExecutable && runsFromTheBuildFolder) linkerOpts("-Wl,-rpath,$slice")
+            linkTaskProvider.configure {
+                // Skipped, not removed, so `assemble`, `build` and `check` still succeed.
+                enabled = linksBinaries
+                if (fetch != null) dependsOn(fetch)
+            }
+        }
+    }
+
+    /**
+     * Points every binary of a desktop [target] (executables and test runners) at the SDL3
+     * library of [prefix]. The engine's cinterop klib carries the library's name, so only the
+     * search path and the runtime path are added.
+     */
+    private fun linkDesktopBinaries(target: KotlinNativeTarget, prefix: File, fetch: TaskProvider<Task>?, linksBinaries: Boolean) {
         val family = target.konanTarget.family
         val sdl3Lib = providers.of(Sdl3LibraryDirSource::class.java) {
             parameters.prefix.set(prefix.path)
@@ -166,15 +279,6 @@ private class KlyphBuild(
         }.get()
         val sdl3Dll = File(prefix, "bin/SDL3.dll")
 
-        // A library has no executable, so the rest of this function only sets up its test binaries.
-        if (entryPoint != null) {
-            target.binaries.executable {
-                this.entryPoint = entryPoint
-            }
-        }
-
-        // Every binary (executables and test runners) links against SDL3, whose library name is
-        // carried by the engine's cinterop klib; only the search path and runtime path are added.
         target.binaries.configureEach {
             // Release executables look next to themselves first, where `distribute` puts SDL3.
             if (this is Executable && buildType == NativeBuildType.RELEASE) {
@@ -208,7 +312,20 @@ private class KlyphBuild(
                 }
             }
         }
+    }
 
+    /**
+     * Gives every executable of [target] its asset sync and, where they apply, its run and
+     * distribution tasks. A library has no executable, so this does nothing for one.
+     * [distributionPrefix] is the SDL3 a distribution ships, `null` for a target that has none.
+     */
+    private fun configureExecutables(
+        target: KotlinNativeTarget,
+        distributionPrefix: File?,
+        fetch: TaskProvider<Task>?,
+        isHost: Boolean,
+        linksBinaries: Boolean,
+    ) {
         val allAssets = copyAssets ?: return
         target.binaries.withType(Executable::class.java).configureEach {
             val binary = this
@@ -239,7 +356,9 @@ private class KlyphBuild(
                 }
             }
 
-            if (linksBinaries && binary.buildType == NativeBuildType.RELEASE) registerDistribution(binary, target, prefix, fetch, isHost)
+            if (linksBinaries && distributionPrefix != null && binary.buildType == NativeBuildType.RELEASE) {
+                registerDistribution(binary, target, distributionPrefix, fetch, isHost)
+            }
         }
     }
 
@@ -283,6 +402,7 @@ private class KlyphBuild(
 
     companion object {
         private const val FETCH_TASK = "fetchSdl3"
+        private const val FETCH_XCFRAMEWORK_TASK = "fetchSdl3Xcframework"
         private const val FETCH_PREFIX = "com.eventslooped.klyph.sdl3.fetchPrefix"
 
         /** Applies klyph to [project]: a [game] gets executables and their tasks, a library does not. */

@@ -16,8 +16,8 @@ import javax.inject.Inject
  *
  * Only [entryPoint] is required, and only for a game. The plugin reads every property after the
  * build script has run, so assignments may appear anywhere in the script. [hostTarget],
- * [supportedTargets], [configuredTargets] and [sdl3IncludeDir] are read-only results for build
- * logic of your own.
+ * [supportedTargets], [allTargets], [configuredTargets], [sdl3IncludeDir] and
+ * [sdl3FrameworkDirOf] are read-only results for build logic of your own.
  */
 public abstract class KlyphExtension @Inject constructor(
     private val providers: ProviderFactory,
@@ -50,6 +50,9 @@ public abstract class KlyphExtension @Inject constructor(
      * The Gradle property `sdl3.prefix` overrides it. When neither is set, or neither folder holds
      * the header, the plugin looks in the usual system locations and then downloads SDL's own
      * release on macOS and Windows.
+     *
+     * The iOS targets do not use it: they link the frameworks of `SDL3.xcframework`, which the
+     * Gradle property `sdl3.xcframework` names and the plugin otherwise takes from SDL's release.
      */
     public abstract val sdl3Prefix: Property<String>
 
@@ -61,7 +64,8 @@ public abstract class KlyphExtension @Inject constructor(
 
     /**
      * Kotlin/Native targets to configure: `"host"` (the default), `"all"`, or target names
-     * (`macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`).
+     * (`macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`).
+     * `"all"` is [allTargets], and an iOS target named on Linux or Windows fails the build.
      *
      * The Gradle property `klyph.targets` (a comma-separated list) or `klyph.target` (one name)
      * overrides it.
@@ -80,11 +84,19 @@ public abstract class KlyphExtension @Inject constructor(
     public val supportedTargets: List<String> = KlyphTargets.all
 
     /**
+     * Targets `"all"` selects on this machine: [supportedTargets] on macOS, and the same without
+     * `iosArm64` and `iosSimulatorArm64` on Linux and Windows, where Kotlin/Native cannot build
+     * them.
+     */
+    public val allTargets: Provider<List<String>> = hostTarget.map { KlyphTargets.allOn(it) }
+
+    /**
      * Targets this project configures: [targets], or the Gradle property `klyph.targets` or
      * `klyph.target` that overrides it, in the order of [supportedTargets].
      *
      * It follows [targets], so read it after the build script has run, such as in a task action.
-     * Reading it fails the build when both properties are set, a name is unknown or none is given.
+     * Reading it fails the build when both properties are set, a name is unknown, none is given
+     * or an iOS target is named on a host that is not macOS.
      */
     public val configuredTargets: Provider<List<String>> = providers.provider {
         KlyphTargets.resolve(
@@ -96,17 +108,43 @@ public abstract class KlyphExtension @Inject constructor(
     }
 
     /**
-     * The `include` folder of the SDL3 this project compiles and links against, for a cinterop
-     * of your own: `includeDirs(klyph.sdl3IncludeDir)`.
+     * The `include` folder of the SDL3 this project's desktop targets compile and link against,
+     * for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. An iOS target takes its
+     * headers from [sdl3FrameworkDirOf] instead.
      *
-     * It has no value until the plugin has located SDL3, right after the build script has run.
-     * When SDL3 is downloaded, the folder fills when `fetchSdl3` runs, which every cinterop task
-     * of the project runs after.
+     * It has no value until the plugin has located SDL3, right after the build script has run,
+     * and none at all in a build that configures only iOS targets. When SDL3 is downloaded, the
+     * folder fills when `fetchSdl3` runs, which every desktop cinterop task of the project runs
+     * after.
      */
     public val sdl3IncludeDir: Provider<Directory> = layout.dir(providers.provider { locatedSdl3?.resolve("include") })
 
-    /** The SDL3 prefix the plugin settled on, set once it has located SDL3. */
+    /**
+     * Returns the folder that holds `SDL3.framework` for the iOS target [target], for a cinterop
+     * of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`.
+     * SDL3's headers are inside the framework there, which is why an iOS target has no include
+     * folder.
+     *
+     * The result has no value until the plugin has located SDL3, right after the build script
+     * has run, and none in a build that configures no iOS target. When SDL3 is downloaded, the
+     * folder fills when `fetchSdl3Xcframework` runs, which every iOS cinterop task of the
+     * project runs after.
+     *
+     * @throws IllegalArgumentException if [target] is not `iosArm64` or `iosSimulatorArm64`.
+     */
+    public fun sdl3FrameworkDirOf(target: String): Provider<Directory> {
+        require(target in KlyphTargets.all && KlyphTargets.isIos(target)) {
+            "Target $target has no SDL3 framework folder: only iosArm64 and iosSimulatorArm64 link SDL3 as a framework."
+        }
+        val slice = Sdl3Locator.xcframeworkSlice(target)
+        return layout.dir(providers.provider { locatedSdl3Xcframework?.resolve(slice) })
+    }
+
+    /** The SDL3 prefix the plugin settled on for the desktop targets, set once it has located SDL3. */
     internal var locatedSdl3: File? = null
+
+    /** The `SDL3.xcframework` the plugin settled on for the iOS targets, set once it has located SDL3. */
+    internal var locatedSdl3Xcframework: File? = null
 
     /**
      * Returns the `KLYPH_*` environment for a run task: each variable comes from the Gradle

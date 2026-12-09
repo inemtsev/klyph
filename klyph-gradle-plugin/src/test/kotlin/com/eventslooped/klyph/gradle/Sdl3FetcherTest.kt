@@ -67,6 +67,89 @@ class Sdl3FetcherTest {
     }
 
     @Test
+    fun cachedDiskImageUnpacksTheXcframeworkWhole() {
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-3.4.22.dmg").apply { writeText("a disk image") }
+        val prefix = File(versionDirectory, "ios")
+        val inImage = listOf(
+            "SDL3.xcframework/Info.plist",
+            "SDL3.xcframework/ios-arm64/SDL3.framework/SDL3",
+            "SDL3.xcframework/ios-arm64/SDL3.framework/Headers/SDL.h",
+            "SDL3.xcframework/ios-arm64_x86_64-simulator/SDL3.framework/Headers/SDL.h",
+            "SDL3.xcframework/macos-arm64_x86_64/SDL3.framework/Versions/A/Headers/SDL.h",
+            "README.md",
+        )
+        val commands = mutableListOf<String>()
+        // Stands in for hdiutil and ditto: mounting fills the mount point, ditto copies a folder.
+        val run = { command: List<String> ->
+            commands += if (command[0] == "hdiutil") command.take(2).joinToString(" ") else command[0]
+            when (command.take(2)) {
+                listOf("hdiutil", "attach") -> {
+                    val mount = File(command[command.indexOf("-mountpoint") + 1])
+                    for (name in inImage) File(mount, name).apply { parentFile.mkdirs() }.writeText(name)
+                }
+                listOf("hdiutil", "detach") -> File(command[2]).listFiles()!!.forEach { it.deleteRecursively() }
+                else -> File(command[1]).copyRecursively(File(command[2]))
+            }
+            ""
+        }
+        repeat(2) {
+            Sdl3Fetcher.fetch(
+                url = "https://invalid.example/never-used",
+                fileName = archive.name,
+                target = Sdl3Release.IOS,
+                version = "3.4.22",
+                sha256 = Sdl3Fetcher.sha256Of(archive),
+                downloadDirectory = versionDirectory,
+                prefix = prefix,
+                run = run,
+                log = {},
+            )
+        }
+        val xcframework = File(prefix, "SDL3.xcframework")
+        assertTrue(Sdl3Locator.hasIosSlices(xcframework))
+        assertEquals("SDL3.xcframework/ios-arm64/SDL3.framework/SDL3", File(xcframework, "ios-arm64/SDL3.framework/SDL3").readText())
+        assertTrue(File(xcframework, "Info.plist").isFile)
+        assertTrue(File(xcframework, "macos-arm64_x86_64").isDirectory)
+        assertFalse(File(prefix, "README.md").exists())
+        // The second fetch finds the finished prefix and runs nothing.
+        assertEquals(listOf("hdiutil attach", "ditto", "hdiutil detach"), commands)
+        assertEquals(setOf(archive.name, "ios", ".lock"), versionDirectory.list()!!.toSet())
+    }
+
+    @Test
+    fun diskImageWithoutTheIosFrameworksFails() {
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-3.4.22.dmg").apply { writeText("an old disk image") }
+        val run = { command: List<String> ->
+            when (command.take(2)) {
+                listOf("hdiutil", "attach") -> {
+                    val mount = File(command[command.indexOf("-mountpoint") + 1])
+                    File(mount, "SDL3.xcframework/macos-arm64_x86_64").mkdirs()
+                }
+                listOf("hdiutil", "detach") -> File(command[2]).listFiles()!!.forEach { it.deleteRecursively() }
+                else -> File(command[1]).copyRecursively(File(command[2]))
+            }
+            ""
+        }
+        val failure = assertFailsWith<GradleException> {
+            Sdl3Fetcher.fetch(
+                url = "https://invalid.example/never-used",
+                fileName = archive.name,
+                target = Sdl3Release.IOS,
+                version = "3.4.22",
+                sha256 = Sdl3Fetcher.sha256Of(archive),
+                downloadDirectory = versionDirectory,
+                prefix = File(versionDirectory, "ios"),
+                run = run,
+                log = {},
+            )
+        }
+        assertEquals("SDL3-3.4.22.dmg unpacked without the iOS folders of SDL3.xcframework.", failure.message)
+        assertFalse(File(versionDirectory, "ios").exists())
+    }
+
+    @Test
     fun mismatchedDownloadIsDeleted() {
         val directory = File(cache, "3.4.22").apply { mkdirs() }
         val archive = File(directory, "SDL3-3.4.22.dmg")

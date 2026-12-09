@@ -6,6 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertIs
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
@@ -108,7 +109,7 @@ class Sdl3LocatorTest {
 
     @Test
     fun missingLibraryFallsBackToLib() {
-        for (target in KlyphTargets.all) assertEquals("lib", libraryDir(target))
+        for (target in KlyphTargets.all.filterNot { KlyphTargets.isIos(it) }) assertEquals("lib", libraryDir(target))
     }
 
     private fun libraryDir(target: String, vararg files: String): String {
@@ -156,6 +157,59 @@ class Sdl3LocatorTest {
         assertContains(message, "README-linux.md")
         assertContains(message, "/usr/local")
         assertContains(message, "-Psdl3.prefix")
+    }
+
+    @Test
+    fun eachIosTargetHasItsFolderOfTheXcframework() {
+        assertEquals("ios-arm64", Sdl3Locator.xcframeworkSlice(KlyphTargets.IOS_ARM64))
+        assertEquals("ios-arm64_x86_64-simulator", Sdl3Locator.xcframeworkSlice(KlyphTargets.IOS_SIMULATOR_ARM64))
+        val failure = assertFailsWith<GradleException> { Sdl3Locator.xcframeworkSlice(KlyphTargets.MACOS_ARM64) }
+        assertEquals(
+            "Target macosArm64 has no folder in SDL3.xcframework: only iosArm64 and iosSimulatorArm64 link SDL3 as a framework.",
+            failure.message,
+        )
+    }
+
+    @Test
+    fun xcframeworkNeedsTheHeadersOfBothIosTargets() {
+        val xcframework = File("/sdl/SDL3.xcframework")
+        val phone = File(xcframework, "ios-arm64/SDL3.framework/Headers/SDL.h")
+        val simulator = File(xcframework, "ios-arm64_x86_64-simulator/SDL3.framework/Headers/SDL.h")
+        assertTrue(Sdl3Locator.hasIosSlices(xcframework) { it in setOf(phone, simulator) })
+        assertFalse(Sdl3Locator.hasIosSlices(xcframework) { it == phone })
+        assertFalse(Sdl3Locator.hasIosSlices(xcframework) { it == simulator })
+        assertFalse(Sdl3Locator.hasIosSlices(xcframework) { it == File(xcframework, "macos-arm64_x86_64/SDL3.framework/Headers/SDL.h") })
+    }
+
+    @Test
+    fun givenXcframeworkIsUsedAsItIs() {
+        val given = File("/sdl/SDL3.xcframework")
+        val location = Sdl3Locator.locateXcframework(given, givenHasSlices = true, version = "3.4.22", cacheRoot = cache)
+        assertIs<Sdl3Xcframework.Given>(location)
+        assertEquals(given, location.directory)
+    }
+
+    @Test
+    fun givenFolderWithoutTheIosFrameworksFails() {
+        val failure = assertFailsWith<GradleException> {
+            Sdl3Locator.locateXcframework(File("/sdl/empty"), givenHasSlices = false, version = "3.4.22", cacheRoot = cache)
+        }
+        val message = failure.message.orEmpty()
+        assertContains(message, "-Psdl3.xcframework=${File("/sdl/empty")} is not SDL's SDL3.xcframework")
+        assertContains(message, "ios-arm64/SDL3.framework/Headers/SDL.h")
+        assertContains(message, "ios-arm64_x86_64-simulator/SDL3.framework/Headers/SDL.h")
+    }
+
+    @Test
+    fun withoutAGivenXcframeworkTheDiskImageIsFetchedIntoTheCache() {
+        val location = Sdl3Locator.locateXcframework(null, givenHasSlices = false, version = "3.4.22", cacheRoot = cache)
+        assertIs<Sdl3Xcframework.Download>(location)
+        assertEquals(File(cache, "3.4.22/ios/SDL3.xcframework"), location.directory)
+        assertEquals(File(cache, "3.4.22/ios"), location.prefix)
+        assertEquals("SDL3-3.4.22.dmg", location.release.fileName)
+        assertEquals("ios", location.release.target)
+        // The same file the macOS prefix comes from, so the same pinned hash checks it.
+        assertEquals(Sdl3Release.forTarget(KlyphTargets.MACOS_ARM64, "3.4.22")?.sha256, assertNotNull(location.release.sha256))
     }
 
     @Test

@@ -15,19 +15,20 @@ plugins {
 
 // A release carries every target. Publishing a subset would put a root module on the repository
 // whose metadata names only some platforms, so any publish task fails before it starts unless
-// all targets are configured. Only a macOS host builds every target (Kotlin/Native cannot run
-// the macOS cinterop elsewhere, so other hosts skip macosArm64), so uploads to Maven Central
-// must also come from macOS; publishToMavenLocal is allowed anywhere, which is what CI runs.
+// the build configures what -Pklyph.targets=all selects on this machine. Only a macOS host builds
+// every target (Kotlin/Native cannot run the macOS cinterop elsewhere, so other hosts skip
+// macosArm64, and `all` leaves the iOS targets out there), so uploads to Maven Central must
+// also come from macOS; publishToMavenLocal is allowed anywhere, which is what CI runs.
 // The targets come from the klyph plugin, which klyph.native applies; it resolves them once the
 // build script has run, so they are read when the task graph is ready.
 val configuredTargets: Provider<List<String>> = klyph.configuredTargets
-val supportedTargets: List<String> = klyph.supportedTargets
+val allTargets: Provider<List<String>> = klyph.allTargets
 val projectPath: String = path
 val hostTarget: String = klyph.hostTarget.get()
 gradle.taskGraph.whenReady {
     val publishTasks = allTasks.filter { it.project.path == projectPath && it.name.startsWith("publish") }
     val configured = configuredTargets.get()
-    val missingTargets = supportedTargets - configured.toSet()
+    val missingTargets = allTargets.get() - configured.toSet()
     if (publishTasks.isNotEmpty() && missingTargets.isNotEmpty()) {
         throw GradleException(
             "Publishing $projectPath needs every target; run with -Pklyph.targets=all " +
