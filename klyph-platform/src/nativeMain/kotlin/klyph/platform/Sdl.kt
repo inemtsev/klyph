@@ -10,6 +10,7 @@ import sdl3.SDL_INIT_GAMEPAD
 import sdl3.SDL_INIT_VIDEO
 import sdl3.SDL_Init
 import sdl3.SDL_Quit
+import sdl3.SDL_SetMainReady
 import sdl3.SDL_getenv
 
 /**
@@ -54,12 +55,19 @@ public object Sdl {
      * subsystem separately, so the call may be repeated for different subsystems. Start video
      * before using any other platform function. [quit] shuts all of them down.
      *
+     * It works in a program that did not start through SDL's own entry point, such as a test
+     * binary on iOS.
+     *
      * @throws SdlException if SDL cannot start one of them.
      */
     @KlyphPlatformApi
     public fun init(subsystems: Set<Subsystem>) {
         var flags = 0u
         for (subsystem in subsystems) flags = flags or subsystem.flag
+        // On iOS, SDL_Init refuses to run ("Application didn't initialize properly") unless the
+        // program entered through SDL's main or says it looks after that itself. A Kotlin `main`
+        // and a test binary are the second kind. Elsewhere the call changes nothing.
+        SDL_SetMainReady()
         if (!SDL_Init(flags)) sdlFailure("SDL_Init")
     }
 

@@ -77,7 +77,9 @@ opting the game in.
   `SDL3-devel-<version>-mingw.zip` and pass its `x86_64-w64-mingw32` folder with forward slashes,
   such as `-Psdl3.prefix=C:/SDL3-3.4.22/x86_64-w64-mingw32`. To move the plugin's SDL3 download
   to a new release, run `tools/bump-sdl3.sh <version>`, which rewrites the default version and
-  the pinned SHA-256 hashes in `Sdl3Release.kt`.
+  the pinned SHA-256 hashes in `Sdl3Release.kt`. The iOS targets need no install: the build
+  copies `SDL3.xcframework` out of SDL's release disk image, or uses the one named by
+  `-Psdl3.xcframework=<path>`.
 - [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross), only to change a shader.
   Without it the build uses the checked-in compiled shaders and prints a warning. Commit the
   regenerated `klyph/src/nativeMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
@@ -101,8 +103,11 @@ Run `./gradlew check` and the plugin's `check` before opening a pull request, an
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.
 
 The build configures the host's own target: `macosArm64`, `linuxX64`, `linuxArm64` or
-`mingwX64`. `-Pklyph.targets=all` configures all four, which a macOS host can compile; tests and
-`run` stay on the host target. `KLYPH_VALIDATION=1` turns on the GPU validation layer, which is
+`mingwX64`. `-Pklyph.targets=all` configures the four plus `iosArm64` and `iosSimulatorArm64` on a
+macOS host, and only the four on Linux and Windows; `run` stays on the host target. On a Mac,
+`./gradlew check -Pklyph.targets=all` also runs the engine modules' tests in the iOS Simulator,
+which needs Xcode with an iOS Simulator runtime. One module's simulator tests are
+`./gradlew :klyph:iosSimulatorArm64Test -Pklyph.targets=host,iosSimulatorArm64`. `KLYPH_VALIDATION=1` turns on the GPU validation layer, which is
 slow but worth a run after touching `klyph-platform`.
 
 ## Lint

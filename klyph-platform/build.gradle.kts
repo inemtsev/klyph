@@ -1,4 +1,5 @@
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.konan.target.Family
 
 plugins {
     id("klyph.native")
@@ -11,12 +12,19 @@ kotlin {
     explicitApi()
 
     targets.withType<KotlinNativeTarget>().configureEach {
+        val target = this
         compilations.getByName("main") {
             cinterops.create("sdl3") {
                 definitionFile.set(file("src/nativeInterop/cinterop/sdl3.def"))
                 packageName("sdl3")
-                // The include folder of the SDL3 the klyph plugin found (klyph.native applies it).
-                includeDirs(klyph.sdl3IncludeDir)
+                // The SDL3 the klyph plugin found (klyph.native applies it): an include folder
+                // for a desktop target, and for an iOS target the folder of its SDL3.framework,
+                // whose headers the compiler finds as <SDL3/...> through -F.
+                if (target.konanTarget.family == Family.IOS) {
+                    compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)
+                } else {
+                    includeDirs(klyph.sdl3IncludeDir)
+                }
             }
             // stb_image and stb_image_write, vendored; their implementations are compiled into the interop stubs.
             cinterops.create("stb") {

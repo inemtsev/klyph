@@ -6,6 +6,18 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
+### Added
+
+- `klyph`, `klyph-platform` and `klyph-physics` build for `iosArm64` and `iosSimulatorArm64`, and their tests run in the iOS Simulator.
+- Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets, on a Mac.
+- Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
+- Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
+
+### Changed
+
+- `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
+- `-Pklyph.sdl3.download=false` covers the desktop SDL3 only; the iOS targets still fetch their xcframework unless you pass `-Psdl3.xcframework`.
+
 ## [1.5.0] - 2026-12-09
 
 Physics in action: scene-scoped physics worlds, impulses, impact speeds, rolling resistance and

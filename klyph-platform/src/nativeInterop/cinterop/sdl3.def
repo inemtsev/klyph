@@ -1,5 +1,14 @@
-headers = SDL3/SDL.h
+headers = SDL3/SDL.h SDL3/SDL_main.h
 headerFilter = SDL3/**
-# Include path comes from build.gradle.kts (sdl3.prefix). The library search path is added by
-# executables; the library name is carried in the klib so every consumer links it.
-linkerOpts = -lSDL3
+# SDL_main.h declares SDL_SetMainReady and SDL_RunApp. SDL_MAIN_HANDLED keeps it to declarations:
+# without it the header renames main and, on iOS, defines one.
+compilerOpts = -DSDL_MAIN_HANDLED
+# The headers come from build.gradle.kts: the include folder of sdl3.prefix on the desktop, the
+# framework's own folder on iOS. The library search path is added by the binaries; the library's
+# name is carried in the klib so every consumer links it. A plain linkerOpts would be added to
+# each family's own, so every family names its library: a dylib, a shared object or an import
+# library on the desktop, the framework on iOS.
+linkerOpts.osx = -lSDL3
+linkerOpts.linux = -lSDL3
+linkerOpts.mingw = -lSDL3
+linkerOpts.ios = -framework SDL3

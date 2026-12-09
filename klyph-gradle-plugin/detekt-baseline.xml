@@ -2,8 +2,6 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:KlyphPlugin.kt:KlyphBuild$private fun configureTarget</ID>
-    <ID>LongMethod:KlyphPlugin.kt:KlyphBuild$private fun configureTarget</ID>
     <ID>LoopWithTooManyJumpStatements:FetchSdl3.kt:Sdl3Fetcher$while</ID>
     <ID>MaxLineLength:DistributionLayoutTest.kt:DistributionLayoutTest$assertEquals(File(prefix, "lib/x86_64-linux-gnu/libSDL3.so.0"), DistributionLayout.libraries(KlyphTargets.LINUX_X64, prefix)!!.single().first)</ID>
     <ID>MaxLineLength:FetchSdl3.kt:CommandRunner$throw GradleException("Command failed with exit code ${result.exitValue}: ${command.joinToString(" ")}\n${errors.toString(Charsets.UTF_8).trim()}")</ID>

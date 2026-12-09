@@ -35,10 +35,12 @@ import javax.inject.Inject
  * Downloads SDL's official release for the host into `<cache>/<version>/<file name>`, checks its
  * SHA-256 and unpacks it into a prefix (`include/`, `lib/` and, on Windows, `bin/`) at
  * `<cache>/<version>/<target>/`. The prefix is shared by every build on the machine; a finished
- * one is marked with `.klyph-sdl3` and never downloaded again.
+ * one is marked with `.klyph-sdl3` and never downloaded again. For the iOS targets the [target]
+ * is [Sdl3Release.IOS] and the prefix holds `SDL3.xcframework`, copied whole from the same disk
+ * image the macOS prefix comes from.
  *
- * A build has one of these, on the root project, however many projects apply the plugin; the
- * work itself goes through [Sdl3FetchService].
+ * A build has at most one of these for the host and one for iOS, both on the root project,
+ * however many projects apply the plugin; the work itself goes through [Sdl3FetchService].
  */
 @DisableCachingByDefault(because = "Writes into the Gradle user home, shared by every build on the machine.")
 internal abstract class FetchSdl3 @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
@@ -71,9 +73,14 @@ internal abstract class FetchSdl3 @Inject constructor(private val exec: ExecOper
     @TaskAction
     fun fetch() {
         val name = fileName.get()
+        val other = if (target.get() == Sdl3Release.IOS) {
+            "pass -Psdl3.xcframework=<path to ${Sdl3Locator.XCFRAMEWORK}>"
+        } else {
+            "install SDL3 and set klyph { sdl3Prefix }"
+        }
         val expected = sha256.orNull?.lowercase() ?: throw GradleException(
             "No SHA-256 is pinned for $name. This plugin pins SDL3 ${Sdl3Release.DEFAULT_VERSION}; for another version pass " +
-                "-Pklyph.sdl3.sha256=<hash of $name>, or install SDL3 and set klyph { sdl3Prefix }.",
+                "-Pklyph.sdl3.sha256=<hash of $name>, or $other.",
         )
         val runner = CommandRunner(exec)
         fetcher.get().fetch(
@@ -172,11 +179,10 @@ internal object Sdl3Fetcher {
                         when (target) {
                             KlyphTargets.MACOS_ARM64 -> unpackDmg(archive, staging, run)
                             KlyphTargets.MINGW_X64 -> unpackMingwZip(archive, staging, version)
+                            Sdl3Release.IOS -> unpackXcframework(archive, staging, run)
                             else -> throw GradleException("SDL publishes no release for $target.")
                         }
-                        if (!File(staging, Sdl3Locator.HEADER).isFile) {
-                            throw GradleException("$fileName unpacked without ${Sdl3Locator.HEADER}.")
-                        }
+                        missingAfterUnpack(target, staging)?.let { throw GradleException("$fileName unpacked without $it.") }
                         File(staging, MARKER).writeText(sha256)
                         deleteTree(prefix.toPath())
                         Files.move(staging.toPath(), prefix.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -187,6 +193,13 @@ internal object Sdl3Fetcher {
                 }
             }
         }
+    }
+
+    /** Returns what an unpacked [staging] folder for [target] lacks, as words for an error message, or `null` when it is whole. */
+    private fun missingAfterUnpack(target: String, staging: File): String? = when {
+        target != Sdl3Release.IOS -> Sdl3Locator.HEADER.takeUnless { File(staging, it).isFile }
+        Sdl3Locator.hasIosSlices(File(staging, Sdl3Locator.XCFRAMEWORK)) -> null
+        else -> "the iOS folders of ${Sdl3Locator.XCFRAMEWORK}"
     }
 
     private fun isComplete(prefix: File, sha256: String): Boolean {
@@ -242,14 +255,31 @@ internal object Sdl3Fetcher {
      * `@rpath/SDL3.framework/Versions/A/SDL3`, so executables need an rpath to `lib/`.
      */
     private fun unpackDmg(archive: File, staging: File, run: (List<String>) -> String) {
-        val mount = Files.createTempDirectory("klyph-sdl3-").toFile()
         val lib = File(staging, "lib").apply { mkdirs() }
+        copyFromDmg(archive, DMG_FRAMEWORK, File(lib, "SDL3.framework"), run)
+        val include = File(staging, "include").apply { mkdirs() }
+        run(listOf("ditto", File(lib, "SDL3.framework/Versions/A/Headers").path, File(include, "SDL3").path))
+        Files.createSymbolicLink(File(lib, "libSDL3.dylib").toPath(), Path.of("SDL3.framework/Versions/A/SDL3"))
+    }
+
+    /**
+     * Copies `SDL3.xcframework` whole from the macOS disk image into [staging], for the iOS
+     * targets: each links against the framework in its own folder of it, and an app bundle
+     * embeds that framework.
+     */
+    private fun unpackXcframework(archive: File, staging: File, run: (List<String>) -> String) {
+        copyFromDmg(archive, Sdl3Locator.XCFRAMEWORK, File(staging, Sdl3Locator.XCFRAMEWORK), run)
+    }
+
+    /** Mounts the disk image [archive], copies its folder [source] to [destination] and unmounts it. */
+    private fun copyFromDmg(archive: File, source: String, destination: File, run: (List<String>) -> String) {
+        val mount = Files.createTempDirectory("klyph-sdl3-").toFile()
         run(listOf("hdiutil", "attach", "-nobrowse", "-readonly", "-noverify", "-mountpoint", mount.path, archive.path))
         try {
-            val framework = File(mount, DMG_FRAMEWORK)
-            if (!framework.isDirectory) throw GradleException("${archive.name} has no $DMG_FRAMEWORK.")
-            // ditto keeps the framework's symbolic links and code signature.
-            run(listOf("ditto", framework.path, File(lib, "SDL3.framework").path))
+            val folder = File(mount, source)
+            if (!folder.isDirectory) throw GradleException("${archive.name} has no $source.")
+            // ditto keeps a framework's symbolic links and code signature.
+            run(listOf("ditto", folder.path, destination.path))
         } finally {
             try {
                 run(listOf("hdiutil", "detach", mount.path, "-quiet"))
@@ -258,9 +288,6 @@ internal object Sdl3Fetcher {
             }
             mount.delete()
         }
-        val include = File(staging, "include").apply { mkdirs() }
-        run(listOf("ditto", File(lib, "SDL3.framework/Versions/A/Headers").path, File(include, "SDL3").path))
-        Files.createSymbolicLink(File(lib, "libSDL3.dylib").toPath(), Path.of("SDL3.framework/Versions/A/SDL3"))
     }
 
     /** Builds a prefix from the 64-bit half (`SDL3-<version>/x86_64-w64-mingw32/`) of the MinGW package. */

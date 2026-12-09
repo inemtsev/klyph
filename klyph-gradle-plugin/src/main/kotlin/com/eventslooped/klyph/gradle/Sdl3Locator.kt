@@ -22,10 +22,35 @@ internal sealed interface Sdl3Location {
 }
 
 /**
+ * Where a build takes SDL3 for the iOS targets from: an `SDL3.xcframework` the build was given,
+ * or the one [FetchSdl3] copies out of SDL's release.
+ */
+internal sealed interface Sdl3Xcframework {
+    /** The `SDL3.xcframework` folder, which holds one folder for each platform with an `SDL3.framework` inside. */
+    val directory: File
+
+    class Given(override val directory: File) : Sdl3Xcframework {
+        override fun toString(): String = "Given($directory)"
+    }
+
+    class Download(override val directory: File, val release: Sdl3Release) : Sdl3Xcframework {
+        /** The folder [FetchSdl3] fills, which holds [directory]. */
+        val prefix: File
+            get() = directory.parentFile
+
+        override fun toString(): String = "Download(${release.fileName} into $prefix)"
+    }
+}
+
+/**
  * Finds SDL3 for the host. Order: the `sdl3.prefix` Gradle property, the `klyph { sdl3Prefix }`
  * setting, then the usual Homebrew, source-build and Linux package locations. The first folder
  * that contains `include/SDL3/SDL.h` wins. With none, macOS and Windows download SDL's release
  * into the Gradle user home; Linux stops with the package names.
+ *
+ * The iOS targets take SDL3 from `SDL3.xcframework`, which no package manager installs: the
+ * `sdl3.xcframework` Gradle property names one, and without it the build copies the one in SDL's
+ * release disk image into the Gradle user home ([locateXcframework]).
  */
 internal object Sdl3Locator {
     const val HEADER: String = "include/SDL3/SDL.h"
@@ -71,6 +96,70 @@ internal object Sdl3Locator {
 
     /** Folders [libraryDir] tries on Linux, relative to the prefix, in order. */
     val LINUX_LIBRARY_FOLDERS: List<String> = listOf("lib", "lib64", "lib/x86_64-linux-gnu", "lib/aarch64-linux-gnu")
+
+    /** Name of the folder SDL ships its Apple frameworks in. */
+    const val XCFRAMEWORK: String = "SDL3.xcframework"
+
+    /** A framework's umbrella header, relative to the folder of its slice in the xcframework. */
+    const val FRAMEWORK_HEADER: String = "SDL3.framework/Headers/SDL.h"
+
+    /**
+     * Returns the name of the folder in `SDL3.xcframework` that holds the framework [target]
+     * links against: `ios-arm64` for a phone, `ios-arm64_x86_64-simulator` for the simulator.
+     *
+     * @throws GradleException if [target] is not an iOS target.
+     */
+    fun xcframeworkSlice(target: String): String = when (target) {
+        KlyphTargets.IOS_ARM64 -> "ios-arm64"
+        KlyphTargets.IOS_SIMULATOR_ARM64 -> "ios-arm64_x86_64-simulator"
+        else -> throw GradleException(
+            "Target $target has no folder in $XCFRAMEWORK: " +
+                "only ${KlyphTargets.IOS_ARM64} and ${KlyphTargets.IOS_SIMULATOR_ARM64} link SDL3 as a framework.",
+        )
+    }
+
+    /** Returns whether [xcframework] holds the framework headers of both iOS targets. */
+    fun hasIosSlices(xcframework: File, exists: (File) -> Boolean = File::isFile): Boolean =
+        listOf(KlyphTargets.IOS_ARM64, KlyphTargets.IOS_SIMULATOR_ARM64)
+            .all { exists(File(xcframework, "${xcframeworkSlice(it)}/$FRAMEWORK_HEADER")) }
+
+    /**
+     * Returns the folder the `sdl3.xcframework` property names, or `null` when [property] is not
+     * set or blank. Spaces around the path are dropped, since a line of `gradle.properties`
+     * keeps the ones at its end, and a relative path resolves against [rootDirectory].
+     */
+    fun givenXcframework(property: String?, rootDirectory: File): File? {
+        val path = property?.trim().orEmpty()
+        if (path.isEmpty()) return null
+        return File(path).takeIf { it.isAbsolute } ?: File(rootDirectory, path)
+    }
+
+    /**
+     * Returns the xcframework the iOS targets build against: [given], the folder the
+     * `sdl3.xcframework` property names, when it is set, otherwise a copy of the one in the
+     * release disk image of [version] at `<cacheRoot>/<version>/ios/SDL3.xcframework`.
+     * [givenHasSlices] is what [hasIosSlices] says about [given].
+     *
+     * The `klyph.sdl3.download=false` property does not stop this download: it keeps a build on
+     * the system's SDL3, and no system has one for iOS.
+     *
+     * @throws GradleException if [given] is set and [givenHasSlices] is false.
+     */
+    fun locateXcframework(given: File?, givenHasSlices: Boolean, version: String, cacheRoot: File): Sdl3Xcframework {
+        if (given == null) {
+            val directory = File(cacheRoot, "$version/${Sdl3Release.IOS}/$XCFRAMEWORK")
+            return Sdl3Xcframework.Download(directory, Sdl3Release.xcframework(version))
+        }
+        if (!givenHasSlices) {
+            throw GradleException(
+                "-Psdl3.xcframework=$given is not SDL's $XCFRAMEWORK: " +
+                    "it has no ${xcframeworkSlice(KlyphTargets.IOS_ARM64)}/$FRAMEWORK_HEADER " +
+                    "or no ${xcframeworkSlice(KlyphTargets.IOS_SIMULATOR_ARM64)}/$FRAMEWORK_HEADER. " +
+                    "Pass the $XCFRAMEWORK folder of SDL's release disk image, or drop the property and the build fetches it.",
+            )
+        }
+        return Sdl3Xcframework.Given(given)
+    }
 
     /** Returns the first of [candidates] whose `include/SDL3/SDL.h` exists, or `null`. */
     fun find(candidates: List<String>, exists: (File) -> Boolean = File::isFile): String? =
@@ -121,6 +210,18 @@ internal abstract class Sdl3PrefixSource : ValueSource<String, Sdl3PrefixSource.
     }
 
     override fun obtain(): String? = Sdl3Locator.find(parameters.candidates.get())
+}
+
+/**
+ * Runs [Sdl3Locator.hasIosSlices] as a configuration input, so the configuration cache is dropped
+ * when the folder the `sdl3.xcframework` property names appears or disappears.
+ */
+internal abstract class Sdl3XcframeworkSource : ValueSource<Boolean, Sdl3XcframeworkSource.Parameters> {
+    interface Parameters : ValueSourceParameters {
+        val xcframework: Property<String>
+    }
+
+    override fun obtain(): Boolean = Sdl3Locator.hasIosSlices(File(parameters.xcframework.get()))
 }
 
 /**

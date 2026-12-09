@@ -2,12 +2,14 @@
 // plugin's library mode, com.eventslooped.klyph.library, configures the Kotlin/Native targets
 // selected by klyph.targets, finds SDL3 and adds the SDL3 link flags every test binary needs,
 // exactly as it does for a game. This plugin adds what only the engine build wants on top: tests
-// run on the host's own target, `check` compiles every other one, and, through klyph.lint, native
-// interop stays inside klyph-platform. The executables apply com.eventslooped.klyph instead.
+// run on the host's own target and, on a Mac, in the iOS Simulator, `check` compiles every other
+// target, and, through klyph.lint, native interop stays inside klyph-platform. The executables
+// apply com.eventslooped.klyph instead.
 //
-// The engine build expects an installed SDL3: the root gradle.properties sets
-// klyph.sdl3.download=false, so the plugin stops with the folders it searched instead of
-// downloading SDL's release.
+// The engine build expects an installed SDL3 for the desktop targets: the root gradle.properties
+// sets klyph.sdl3.download=false, so the plugin stops with the folders it searched instead of
+// downloading SDL's release. No system has an SDL3 for iOS, so for those targets the plugin
+// still fetches SDL3.xcframework from that release unless -Psdl3.xcframework names one.
 
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 
@@ -18,15 +20,17 @@ plugins {
 
 // The plugin creates the targets once the build script has run, so everything below is lazy.
 // A macOS host compiles every target and runs its cinterop with the toolchains Kotlin/Native
-// keeps in ~/.konan; Linux and Windows hosts cannot build macosArm64, and Kotlin/Native disables
-// it there with a warning.
+// keeps in ~/.konan and, for iOS, with Xcode; Linux and Windows hosts cannot build macosArm64,
+// and Kotlin/Native disables it there with a warning. The plugin never configures the iOS
+// targets on those hosts.
 val hostTarget: String = klyph.hostTarget.get()
 
 kotlin {
-    // Tests run only on the host's own target: another target's test binary cannot execute here.
-    // The plugin already skips linking it; `check` still compiles the main and test sources of
-    // every other target.
-    targets.withType<KotlinNativeTarget>().matching { it.name != hostTarget }.configureEach {
+    // Tests run on the host's own target and, when iosSimulatorArm64 is configured, in the iOS
+    // Simulator, whose test binary the plugin links for a library on a Mac: `check` runs both.
+    // Any other target's test binary cannot execute here. The plugin already skips linking it;
+    // `check` still compiles the main and test sources of every such target.
+    targets.withType<KotlinNativeTarget>().matching { it.name != hostTarget && it.name != "iosSimulatorArm64" }.configureEach {
         val target = this
         tasks.matching { it.name == target.name + "Test" }.configureEach { enabled = false }
         tasks.named("check") {

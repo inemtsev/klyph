@@ -10,13 +10,20 @@ or changing public API, and run its review checklist before finishing a change.
 ## Build and run
 
 Kotlin/Native only, no JVM target. By default the build configures the host's own target
-(macosArm64, linuxX64, linuxArm64, mingwX64); `-Pklyph.targets` picks others (see Publishing
-below). SDL3 is located automatically (Homebrew, /usr/local, /usr); override with
+(macosArm64, linuxX64, linuxArm64, mingwX64); `-Pklyph.targets` picks others, `iosArm64` and
+`iosSimulatorArm64` among them on a Mac (see Publishing below). SDL3 is located automatically
+(Homebrew, /usr/local, /usr); override with
 `-Psdl3.prefix=<path>`. The library is taken from the prefix's `lib/` or, on Linux, the first of
 `lib/`, `lib64/` (Fedora), `lib/x86_64-linux-gnu/` and `lib/aarch64-linux-gnu/` (Debian, Ubuntu)
 that holds it (`Sdl3Locator.libraryDir` in the klyph plugin, which every module applies). The
 root `gradle.properties` sets `klyph.sdl3.download=false`, so the engine build never downloads
-SDL3: without an install it stops and names the folders it searched.
+the desktop SDL3: without an install it stops and names the folders it searched. `sdl3.prefix` is
+for the desktop targets only. The iOS targets link the frameworks in `SDL3.xcframework`
+(`ios-arm64`, `ios-arm64_x86_64-simulator`), which no package manager installs:
+`-Psdl3.xcframework=<path>` names one, and without it the root task `fetchSdl3Xcframework` copies
+it out of SDL's release `.dmg` into `<Gradle user home>/caches/klyph/sdl3/<version>/ios/`.
+`klyph.sdl3.download=false` does not stop that fetch; pass `-Psdl3.xcframework` to build iOS
+offline.
 
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
 to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its engine-only
@@ -188,7 +195,8 @@ cannot express, written against the PSI alone; a separate JVM build the root set
 `includeBuild`, so the `detektPlugins` dependency `klyph.lint` declares resolves to its jar; its
 tests run with `./gradlew -p tools/detekt-rules check`, not with the root `check`). `./gradlew check`
 runs every module's tests and samples plus the interop-import rule; a single module's tests run
-with `:<module>:macosArm64Test`. GPU, window, event and audio device functions, `runApp`, `App` and
+with `:<module>:macosArm64Test` (`:<module>:iosSimulatorArm64Test -Pklyph.targets=host,iosSimulatorArm64`
+for the iOS Simulator). GPU, window, event and audio device functions, `runApp`, `App` and
 `Assets` have no samples because they need a display or a device; `Audio` has samples because it
 also mixes without a device. `buildSrc` serves the engine modules (`klyph-platform`, `klyph`, `klyph-physics`,
 `samples`) and depends on the plugin's classes through `buildSrc/settings.gradle.kts`, which
@@ -312,20 +320,36 @@ check `-Pklyph.screenshot=20:shot.png` on Windows after touching it. The same bu
 cross-compiles from macOS or Linux with `-Pklyph.target=mingwX64 -Psdl3.prefix=<that folder>`
 (compile, and link the executables; the tests need Windows to run).
 
-Publishing. `-Pklyph.targets` takes `host` (the default), `all` (the four targets above) or a
+Publishing. `-Pklyph.targets` takes `host` (the default), `all` (the four targets above plus `iosArm64` and
+`iosSimulatorArm64` on a macOS host, because Kotlin/Native builds the iOS targets only there; on
+Linux and Windows `all` is the four desktop targets) or a
 comma-separated list such as `macosArm64,mingwX64`; `-Pklyph.target=<name>` is a one-element
-list. Every configured target gets the cinterops, all from the one SDL3 prefix's headers, and
+list. Naming an iOS target on Linux or Windows stops the build. Every configured desktop target
+gets the cinterops from the one SDL3 prefix's headers and each iOS target the ones from its
+framework (`-F<framework folder>`), and
 `kotlin.mpp.enableCInteropCommonization` lets the shared `nativeMain` see them. Tests and `run`
 tasks exist for the host target only; `check` compiles the other targets without linking them.
-The same holds for the executables, which apply the klyph plugin: when the host's target is
-configured, only its binaries link, and the other targets' link tasks are skipped (so
-`./gradlew build -Pklyph.targets=all` passes) and get no `distribute<Target>`. A build whose
-targets leave the host out, such as `-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>`, is a
-cross build and links every executable. `all` counts only as the whole value; an unknown name or
-both properties at once stops the build, and targets are configured in the order above whatever
+The exception is the engine modules (library mode): with `iosSimulatorArm64` configured on a Mac,
+its test binary links and runs in the iOS Simulator next to the host's tests, while `iosArm64`
+only compiles. `./gradlew check -Pklyph.targets=all` on a Mac therefore needs Xcode with an iOS
+Simulator runtime and runs the tests of `klyph-platform`, `klyph`, `klyph-physics` and `samples`
+there too (about 70 seconds more). The same holds for the executables, which apply the klyph
+plugin: when the host's target is configured, only its binaries link, and the other targets' link
+tasks are skipped (so `./gradlew build -Pklyph.targets=all` passes) and get no `distribute<Target>`.
+An executable's iOS targets are among those: they compile, and `iosSimulatorArm64Test` is off. A build whose
+targets leave the host out, such as `-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>` or
+`-Pklyph.target=iosArm64`, is a cross build and links every executable, an iOS one to a `.kexe`
+with no `run`, `runRelease`, `distribute` or `prepareDistribution` (there is no app bundle or
+signing yet). iOS binaries link with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`,
+and a simulator test binary also with an rpath to the framework folder. `Sdl.init` calls
+`SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start.
+`all` counts only as the whole value; an unknown name or
+both properties at once stops the build, and targets are configured in the order `macosArm64`,
+`linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64` whatever
 the order given (the rules and their error texts live once, in the plugin's `KlyphTargets.kt`;
 `klyph.native`, `klyph.publish` and `benchmarks` read the result through `klyph.hostTarget`,
-`klyph.configuredTargets` and `klyph.supportedTargets`).
+`klyph.configuredTargets`, `klyph.supportedTargets` and `klyph.allTargets`, the targets `all`
+selects on this machine).
 Value classes in `nativeMain` carry no `@JvmInline`: the shared native metadata compilation
 rejects it. `klyph`, `klyph-platform` and `klyph-physics` publish as `com.eventslooped.klyph:<module>:<version>`, the
 root build file's default (`-Pklyph.version=<v>` overrides), through `com.vanniktech.maven.publish`, configured in
@@ -336,7 +360,9 @@ publishToMavenLocal` or `./gradlew :klyph-gradle-plugin:publishToMavenLocal` (co
 properties, `-Pklyph.version` included, reach the included build). `./gradlew publishToMavenLocal
 -Pklyph.targets=all` writes them to `~/.m2`; `publishToMavenCentral -Pklyph.targets=all` uploads
 to the Central Portal and needs a macOS host, the only one that builds every target (Linux and
-Windows leave macosArm64 out). Any publish task fails fast without all targets. Credentials are
+Windows leave macosArm64 and the two iOS targets out and publish what `all` selects there), so
+every publication from a Mac also carries the iOS targets. Any publish task fails fast without
+all of `klyph.allTargets`. Credentials are
 the Gradle properties `mavenCentralUsername`, `mavenCentralPassword`, `signingInMemoryKey` and
 `signingInMemoryKeyPassword`, in `~/.gradle/gradle.properties` or as `ORG_GRADLE_PROJECT_*`
 environment variables; without `signingInMemoryKey` nothing is signed, which is how CI publishes
