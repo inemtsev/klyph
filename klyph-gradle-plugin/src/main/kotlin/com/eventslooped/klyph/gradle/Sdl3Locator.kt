@@ -124,6 +124,17 @@ internal object Sdl3Locator {
             .all { exists(File(xcframework, "${xcframeworkSlice(it)}/$FRAMEWORK_HEADER")) }
 
     /**
+     * Returns the folder the `sdl3.xcframework` property names, or `null` when [property] is not
+     * set or blank. Spaces around the path are dropped, since a line of `gradle.properties`
+     * keeps the ones at its end, and a relative path resolves against [rootDirectory].
+     */
+    fun givenXcframework(property: String?, rootDirectory: File): File? {
+        val path = property?.trim().orEmpty()
+        if (path.isEmpty()) return null
+        return File(path).takeIf { it.isAbsolute } ?: File(rootDirectory, path)
+    }
+
+    /**
      * Returns the xcframework the iOS targets build against: [given], the folder the
      * `sdl3.xcframework` property names, when it is set, otherwise a copy of the one in the
      * release disk image of [version] at `<cacheRoot>/<version>/ios/SDL3.xcframework`.

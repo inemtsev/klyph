@@ -123,7 +123,8 @@ public abstract class KlyphExtension @Inject constructor(
      * Returns the folder that holds `SDL3.framework` for the iOS target [target], for a cinterop
      * of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`.
      * SDL3's headers are inside the framework there, which is why an iOS target has no include
-     * folder.
+     * folder. Any other [target], a desktop one or a name klyph does not know, fails at the call:
+     * only `iosArm64` and `iosSimulatorArm64` link SDL3 as a framework.
      *
      * The result has no value until the plugin has located SDL3, right after the build script
      * has run, and none in a build that configures no iOS target. When SDL3 is downloaded, the

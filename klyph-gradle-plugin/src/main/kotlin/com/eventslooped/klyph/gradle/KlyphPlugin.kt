@@ -94,11 +94,11 @@ private class KlyphBuild(
                 val slice = File(checkNotNull(sdl3.xcframework), Sdl3Locator.xcframeworkSlice(name))
                 linkIosBinaries(target, slice, sdl3.fetchXcframework, linksBinaries)
                 // An iOS game ships as an app bundle, which this plugin does not make yet.
-                configureExecutables(target, distributionPrefix = null, sdl3.fetch, isHost = false, linksBinaries = linksBinaries)
+                configureExecutables(target, distributionPrefix = null, fetch = null, isHost = false, linksBinaries)
             } else {
                 val prefix = checkNotNull(sdl3.prefix)
                 linkDesktopBinaries(target, prefix, sdl3.fetch, linksBinaries)
-                configureExecutables(target, distributionPrefix = prefix, sdl3.fetch, isHost = name == host, linksBinaries = linksBinaries)
+                configureExecutables(target, distributionPrefix = prefix, fetch = sdl3.fetch, isHost = name == host, linksBinaries)
             }
             if (!linksBinaries) {
                 // Kotlin leaves iosSimulatorArm64Test on for a Mac; without its binary it has nothing to run.
@@ -145,26 +145,33 @@ private class KlyphBuild(
     /**
      * Makes every cinterop task of the project run after the download of the SDL3 it may read
      * the headers of: `KlyphExtension.sdl3IncludeDir` for a desktop target, and for an iOS
-     * target `sdl3FrameworkDirOf`, whose headers also become an input of the task.
+     * target `sdl3FrameworkDirOf`, whose headers also become an input of the task. The plugin
+     * cannot tell which cinterop reads SDL3, so every cinterop of an iOS target gets that input.
+     * An iOS target the build script added by itself, such as `iosX64`, is left alone.
      */
     private fun runCinteropsAfterFetch(sdl3: LocatedSdl3) {
         project.tasks.withType(CInteropProcess::class.java).configureEach {
             val xcframework = sdl3.xcframework
+            val iosName = when (konanTarget) {
+                KonanTarget.IOS_ARM64 -> KlyphTargets.IOS_ARM64
+                KonanTarget.IOS_SIMULATOR_ARM64 -> KlyphTargets.IOS_SIMULATOR_ARM64
+                else -> null
+            }
             if (konanTarget.family != Family.IOS) {
                 sdl3.fetch?.let { dependsOn(it) }
-            } else if (xcframework != null) {
+            } else if (xcframework != null && iosName != null) {
                 sdl3.fetchXcframework?.let { dependsOn(it) }
-                val name = if (konanTarget == KonanTarget.IOS_ARM64) KlyphTargets.IOS_ARM64 else KlyphTargets.IOS_SIMULATOR_ARM64
-                val header = File(xcframework, "${Sdl3Locator.xcframeworkSlice(name)}/${Sdl3Locator.FRAMEWORK_HEADER}")
+                val header = File(xcframework, "${Sdl3Locator.xcframeworkSlice(iosName)}/${Sdl3Locator.FRAMEWORK_HEADER}")
                 inputs.dir(header.parentFile).withPropertyName("sdl3FrameworkHeaders").withPathSensitivity(PathSensitivity.RELATIVE)
             }
         }
     }
 
     private fun locateXcframework(): Sdl3Xcframework {
-        val given = providers.gradleProperty("sdl3.xcframework").orNull?.takeIf { it.isNotBlank() }?.let { path ->
-            File(path).takeIf { it.isAbsolute } ?: File(project.layout.settingsDirectory.asFile, path)
-        }
+        val given = Sdl3Locator.givenXcframework(
+            property = providers.gradleProperty("sdl3.xcframework").orNull,
+            rootDirectory = project.layout.settingsDirectory.asFile,
+        )
         val givenHasSlices = given != null &&
             providers.of(Sdl3XcframeworkSource::class.java) { parameters.xcframework.set(given.path) }.get()
         val location = Sdl3Locator.locateXcframework(
@@ -317,7 +324,8 @@ private class KlyphBuild(
     /**
      * Gives every executable of [target] its asset sync and, where they apply, its run and
      * distribution tasks. A library has no executable, so this does nothing for one.
-     * [distributionPrefix] is the SDL3 a distribution ships, `null` for a target that has none.
+     * [distributionPrefix] is the SDL3 a distribution ships and [fetch] the task that downloads
+     * it, if any; both are `null` for a target that has no distribution.
      */
     private fun configureExecutables(
         target: KotlinNativeTarget,

@@ -182,6 +182,18 @@ class Sdl3LocatorTest {
     }
 
     @Test
+    fun xcframeworkPropertyIsTrimmedAndResolvedAgainstTheRoot() {
+        val root = File("/work/game")
+        val absolute = File("/sdl/SDL3.xcframework").absolutePath
+        assertEquals(File(absolute), Sdl3Locator.givenXcframework(absolute, root))
+        // A line of gradle.properties keeps the spaces at its end.
+        assertEquals(File(absolute), Sdl3Locator.givenXcframework("  $absolute \t", root))
+        assertEquals(File(root, "libs/SDL3.xcframework"), Sdl3Locator.givenXcframework(" libs/SDL3.xcframework ", root))
+        assertNull(Sdl3Locator.givenXcframework(null, root))
+        assertNull(Sdl3Locator.givenXcframework("   ", root))
+    }
+
+    @Test
     fun givenXcframeworkIsUsedAsItIs() {
         val given = File("/sdl/SDL3.xcframework")
         val location = Sdl3Locator.locateXcframework(given, givenHasSlices = true, version = "3.4.22", cacheRoot = cache)

@@ -69,11 +69,15 @@ jobs:
       # iOS ones against the SDL3.xcframework the plugin fetches), publishes them and the Gradle
       # plugin to ~/.m2, and runs the plugin's unit and TestKit tests on the same warm daemon.
       # Unsigned: signing runs only when signingInMemoryKey is set, and CI has none.
+      # The samples are not published, so their iOS compilation is named here: without it no
+      # step of CI would compile them for iOS. No test runs in the iOS Simulator in CI yet.
       - name: Publish to mavenLocal and test Gradle plugin
         run: >-
           ./gradlew
           publishToMavenLocal
           -Pklyph.targets=all
+          :samples:compileTestKotlinIosArm64
+          :samples:compileTestKotlinIosSimulatorArm64
           :klyph-gradle-plugin:check
           :klyph-gradle-plugin:publishToMavenLocal
           -x :klyph-gradle-plugin:detekt
