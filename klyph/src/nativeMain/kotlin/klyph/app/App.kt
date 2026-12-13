@@ -20,7 +20,7 @@ import klyph.scene.SceneStack
 
 /**
  * Represents a running klyph application: the world, its command queue, the event bus, the input
- * state, the shared resources, the clock, the assets, the camera, the canvas, the audio, the
+ * state, the shared resources, the clock, the assets, the storage, the camera, the canvas, the audio, the
  * overlap detection, the debug overlay, the scene stack and the systems the frame loop runs.
  * [runApp] creates the one instance and passes it to its `setup` block and to
  * every [System].
@@ -73,6 +73,13 @@ public class App internal constructor(
      * the same without sound. The engine closes it after the last [Phase.SHUTDOWN] system.
      */
     public val audio: Audio,
+    /**
+     * Keeps the files the game saves between runs, such as a best score, in a folder of its own
+     * that [AppConfig.storageName] names. Reading and writing work in any system, [Phase.SHUTDOWN]
+     * included; a phone may stop a game without running that phase, so a game saves when the
+     * thing worth keeping changes.
+     */
+    public val storage: Storage,
 ) {
     private val schedule = Schedule()
     private var startupDone = false

@@ -46,6 +46,19 @@ class Shipping {
         // end snippet
     }
 
+    fun bestScore(app: App) {
+        // snippet: best-score
+        var best = app.storage.readTextOrNull("best.txt")?.toIntOrNull() ?: 0
+
+        fun record(score: Int) {
+            if (score > best) {
+                best = score
+                app.storage.writeText("best.txt", score.toString())
+            }
+        }
+        // end snippet
+    }
+
     fun App.windowKeys() {
         // snippet: window
         addSystem(Phase.INPUT) { app ->

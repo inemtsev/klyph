@@ -20,8 +20,9 @@ import kotlin.time.DurationUnit
  * `AppConfig(title = "Shooter", fixedRate = 50)`. [width] and [height] must be positive,
  * [fixedRate] must be between 1 and 1000, [maxFixedStepsPerFrame] must be at least 1,
  * [collisionCellSize] must be a positive finite number, [frameLimit] must be at least 0,
- * [timeLimit] must not be negative or infinite, and [frameDelta] must be above 0, at most
- * 250 milliseconds and at most [maxFixedStepsPerFrame] fixed steps long. [fromEnvironment] fills
+ * [timeLimit] must not be negative or infinite, [frameDelta] must be above 0, at most
+ * 250 milliseconds and at most [maxFixedStepsPerFrame] fixed steps long, [storageName] must be a
+ * name a folder can have and [storageRoot] must not be empty. [fromEnvironment] fills
  * the limits and a few other settings, among them [frameDelta], [windowMode] and [screenshot],
  * from `KLYPH_*` environment variables.
  *
@@ -112,8 +113,8 @@ public class AppConfig(
     /**
      * The frame the engine captures into a PNG file through `App.window.capture`, or `null` for
      * none. [fromEnvironment] sets it from `KLYPH_SCREENSHOT=<frame>:<path>`, so a run on CI can
-     * save a frame, offscreen too. On an iPhone or iPad the path has to be absolute, as
-     * [Screenshot] explains.
+     * save a frame, offscreen too. On an iPhone or iPad a relative path is saved in the folder
+     * of [App.storage], as [Screenshot] explains.
      */
     public val screenshot: Screenshot? = null,
     /**
@@ -146,6 +147,23 @@ public class AppConfig(
      * texture, for comparing the two while debugging. [fromEnvironment] sets it from `KLYPH_ATLAS`.
      */
     public val atlas: TextureAtlas = TextureAtlas.AUTOMATIC,
+    /**
+     * The name of the folder [App.storage] keeps the game's saved files in, inside the place the
+     * system gives each user's programs for theirs, or `null`, the default, for the [title] with
+     * every character a folder name cannot hold replaced by `_`. Two games with the same name
+     * share one folder, so a game sets its [title] or this name. Set this name when the title may
+     * change later, since a new name is a new, empty folder. It must not be empty, hold any of
+     * `/ \ : * ? " < > |` or a control character, start or end with a space, or end with a dot.
+     * Ignored when [storageRoot] is set.
+     */
+    public val storageName: String? = null,
+    /**
+     * The directory [App.storage] keeps the game's saved files in, in place of the folder the
+     * system gives, or `null`, the default, for that folder. A relative path resolves against the
+     * directory that holds the executable, which suits a game that carries its saves with it on a
+     * desktop; on an iPhone or iPad nothing can be written there. Must not be empty.
+     */
+    public val storageRoot: String? = null,
 ) {
     init {
         require(width > 0) { "Window width $width is not positive." }
@@ -166,6 +184,10 @@ public class AppConfig(
             "Frame delta $frameDelta is longer than $longestFrame, the most that $maxFixedStepsPerFrame fixed steps " +
                 "at a fixed rate of $fixedRate cover."
         }
+        require(storageName == null || isStorageName(storageName)) {
+            "Storage name '$storageName' is empty, holds a character a folder name cannot, starts or ends with a space, or ends with a dot."
+        }
+        require(storageRoot == null || storageRoot.isNotEmpty()) { "Storage root is empty." }
     }
 
     override fun equals(other: Any?): Boolean =
@@ -192,7 +214,9 @@ public class AppConfig(
             screenshot == other.screenshot &&
             textureFilter == other.textureFilter &&
             frameDelta == other.frameDelta &&
-            atlas == other.atlas
+            atlas == other.atlas &&
+            storageName == other.storageName &&
+            storageRoot == other.storageRoot
 
     override fun hashCode(): Int {
         var result = title.hashCode()
@@ -218,6 +242,8 @@ public class AppConfig(
         result = 31 * result + textureFilter.hashCode()
         result = 31 * result + frameDelta.hashCode()
         result = 31 * result + atlas.hashCode()
+        result = 31 * result + storageName.hashCode()
+        result = 31 * result + storageRoot.hashCode()
         return result
     }
 
@@ -231,7 +257,8 @@ public class AppConfig(
             "gpuSync=$gpuSync, validation=$validation, clearColor=$clearColor, assetRoot=$assetRoot, audio=$audio, " +
             "collisionCellSize=$collisionCellSize, overlayKey=$overlayKey, overlay=$overlay, frameLimit=$frameLimit, " +
             "timeLimit=$timeLimit, windowMode=$windowMode, cursor=$cursor, screenshot=$screenshot, " +
-            "textureFilter=$textureFilter, frameDelta=$frameDelta, atlas=$atlas)"
+            "textureFilter=$textureFilter, frameDelta=$frameDelta, atlas=$atlas, storageName=$storageName, " +
+            "storageRoot=$storageRoot)"
 
     /**
      * Returns a config with the settings passed replaced and every other setting of this one kept.
@@ -265,6 +292,8 @@ public class AppConfig(
         textureFilter: SamplerFilter = this.textureFilter,
         frameDelta: Duration? = this.frameDelta,
         atlas: TextureAtlas = this.atlas,
+        storageName: String? = this.storageName,
+        storageRoot: String? = this.storageRoot,
     ): AppConfig = AppConfig(
         title = title,
         width = width,
@@ -289,6 +318,8 @@ public class AppConfig(
         textureFilter = textureFilter,
         frameDelta = frameDelta,
         atlas = atlas,
+        storageName = storageName,
+        storageRoot = storageRoot,
     )
 
     /** Creates configs from the process environment. */

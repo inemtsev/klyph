@@ -11,7 +11,7 @@
     <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun readAll: Any</ID>
     <ID>ReturnCount:Events.kt:EventPump$private fun connectGamepadOrNull: PlatformEvent?</ID>
     <ID>ReturnCount:Events.kt:EventPump$public fun waitOrNull: PlatformEvent?</ID>
-    <ID>ReturnCount:Files.kt:Files$private inline fun &lt;R> readBytesOrElse: R</ID>
+    <ID>ReturnCount:Files.kt:private inline fun &lt;R> readBytesOrElse: R</ID>
     <ID>ReturnCount:FrameCapture.kt:@KlyphPlatformApi public fun CommandBuffer.recordCaptureOrNull: FrameCapture?</ID>
     <ID>ReturnCount:Image.kt:Image.Companion$private inline fun &lt;R> decodeOrElse: R</ID>
     <ID>ReturnCount:VorbisStream.kt:VorbisStream.Companion$internal fun &lt;R> openOrElse: R</ID>

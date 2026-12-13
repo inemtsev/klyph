@@ -614,8 +614,9 @@ public class Assets internal constructor(
     /**
      * Returns the contents of the file at [path] decoded as UTF-8, resolving [path] as every
      * loader here does: under [root] unless it is absolute. Nothing is cached. This is the seam for
-     * a loader of a format klyph does not read, such as a save file or another level editor's
-     * format, written as an extension function `Assets.x(path)` next to [tileMap].
+     * a loader of a format klyph does not read, such as another level editor's, written as an
+     * extension function `Assets.x(path)` next to [tileMap]. The files a game saves while it runs
+     * go through [Storage], since the asset root may not be writable.
      *
      * @throws FileException if the file does not exist or cannot be read.
      * @throws IllegalStateException if these assets are closed.

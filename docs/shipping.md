@@ -121,12 +121,53 @@ window.setCursor(image, hotspotX = 7, hotspotY = 7)
 A game that draws its own pointer hides the cursor and draws a sprite at the mouse position,
 converted to world units after the camera has moved, as [Input](input.md) shows.
 
+## Saving
+
+`app.storage` keeps files between runs, such as a best score, the levels a player has unlocked or
+their settings. This snippet reads the best score when the game starts and writes it when it
+rises. `readTextOrNull` returns `null` on the first run, when no file exists yet.
+
+<!-- snippet: best-score -->
+```kotlin
+var best = app.storage.readTextOrNull("best.txt")?.toIntOrNull() ?: 0
+
+fun record(score: Int) {
+    if (score > best) {
+        best = score
+        app.storage.writeText("best.txt", score.toString())
+    }
+}
+```
+
+Save at the moment the thing worth keeping changes. On a phone the system may stop a game
+without a warning, so code that runs at shutdown may never run. A write replaces the whole file
+in one step, so a game stopped in the middle of one finds the old file on its next run.
+
+The folder lies in a different place on each system:
+
+| System | Folder |
+|---|---|
+| macOS | `~/Library/Application Support/<name>/` |
+| iPhone and iPad | the same place inside the app's own container, removed with the app |
+| Linux | `~/.local/share/<name>/`, or under `XDG_DATA_HOME` when it is set |
+| Windows | `%APPDATA%\<name>\` |
+
+`<name>` is the window title, with characters a folder name cannot hold replaced, unless
+`AppConfig.storageName` sets one. Two games with the same name share a folder, so give your game a
+title or a name of its own.
+
+Paths are relative names with `/` between the parts, such as `"slots/1.json"`. `writeBytes` and
+`readBytesOrNull` work the same way for anything that is not text, and `delete(path)` removes a
+file. The format is up to the game.
+
 ## Screenshots
 
 `app.window.capture(path)` saves the next frame drawn as a PNG. The capture is read back once the
 GPU has finished the frame, and the file is written before the following frame starts. A relative
-path resolves against the executable's folder, and a missing folder is created. A capture that fails,
-for example because the file cannot be written, prints one line to standard error and is dropped.
+path resolves against the executable's folder, and a missing folder is created. On an iPhone or
+iPad nothing can be written there, so a relative path lands in the folder of
+[`app.storage`](#saving). A capture that fails, for example because the file cannot be written,
+prints one line to standard error and is dropped.
 
 <!-- snippet: capture -->
 ```kotlin
