@@ -86,7 +86,9 @@ public object Sdl {
      * machinery and calls [body] once the app has launched. The process would stay alive after
      * [body] there, so this function ends it: with exit status 0 when [body] returned, and with
      * 1 when it threw, after printing the exception and its stack trace to standard error. On
-     * iOS the call therefore never returns, and nothing written after it runs.
+     * iOS the call therefore never returns, and nothing written after it runs. If SDL's entry
+     * point returns there without having run [body], because it could not start the app, the
+     * call throws an [SdlException].
      *
      * Called from inside [body], it calls the inner body directly on every platform.
      *

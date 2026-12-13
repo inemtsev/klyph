@@ -66,16 +66,21 @@ private var pendingMain: (() -> Int)? = null
  */
 private fun enterSdlMain(main: () -> Int) {
     pendingMain = main
-    val status = SDL_RunApp(
-        0,
-        null,
-        staticCFunction { _: Int, _: CPointer<CPointerVar<ByteVar>>? ->
-            val pending = pendingMain
-            pendingMain = null
-            pending?.invoke() ?: EXIT_STATUS_FAILURE
-        },
-        null,
-    )
+    val status = try {
+        SDL_RunApp(
+            0,
+            null,
+            staticCFunction { _: Int, _: CPointer<CPointerVar<ByteVar>>? ->
+                val pending = pendingMain
+                pendingMain = null
+                pending?.invoke() ?: EXIT_STATUS_FAILURE
+            },
+            null,
+        )
+    } finally {
+        // Reached only when SDL_RunApp returns, which it does when it could not start the app.
+        pendingMain = null
+    }
     throw SdlException("SDL_RunApp returned $status before the program's main function ended: ${sdlErrorText()}.")
 }
 

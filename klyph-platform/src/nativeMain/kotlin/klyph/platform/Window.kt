@@ -188,8 +188,8 @@ public class Window internal constructor(
      *
      * The image replaces the one from an earlier call, which is freed. [resetCursor] goes back to
      * the system arrow, and [close] does so too. [cursor] still decides whether it is drawn. Like
-     * [cursor], the image is shared by every window of the process. A touch screen has no cursor
-     * to show it.
+     * [cursor], the image is shared by every window of the process. A touch screen has no
+     * cursor, so on an iPhone or iPad the call checks the hotspot and then shows nothing.
      *
      * @throws IllegalArgumentException if the hotspot is outside the image.
      * @throws SdlException if the platform cannot make a cursor from the image.
