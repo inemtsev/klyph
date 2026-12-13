@@ -26,7 +26,10 @@ import kotlin.math.sin
 
 /** Loads the art and sounds and shares the [Game]. */
 fun startGame(app: App, isAutopilot: Boolean) {
-    app.resources.insert(Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot))
+    val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
+    // The autopilot runs as a test, so it neither reads nor writes the player's saved score.
+    if (!isAutopilot) game.bestScore = app.storage.readBestScore()
+    app.resources.insert(game)
     fitCamera(app)
 }
 
@@ -250,13 +253,16 @@ private fun Round.bite(app: App, bug: Bug, transform: Transform, foodEntity: Ent
 }
 
 /**
- * Records the score once the round is over and returns `true`, so the play scene shows the end
- * screen; returns `false` while it goes on.
+ * Records the score once the round is over, saves it when it is a new best, and returns `true`,
+ * so the play scene shows the end screen; returns `false` while it goes on.
  */
-fun Round.finishIfOver(): Boolean {
+fun Round.finishIfOver(app: App): Boolean {
     val end = endOrNull ?: return false
     game.lastScore = score
-    game.bestScore = maxOf(game.bestScore, score)
+    if (score > game.bestScore) {
+        game.bestScore = score
+        if (!game.isAutopilot) app.storage.writeBestScore(score)
+    }
     game.roundsPlayed++
     println("Round over (${if (end == RoundEnd.TIME_UP) "time up" else "food eaten"}): $score bugs squished.")
     return true

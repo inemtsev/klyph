@@ -109,6 +109,56 @@ class FilesTest {
         assertTrue(message.endsWith("."), message)
     }
 
+    @Test
+    fun writeTextRoundTripsThroughReadText() {
+        Files.writeText(fileName, "héllo, klyph\n")
+        assertEquals("héllo, klyph\n", Files.readText(fileName))
+        assertContentEquals(content, Files.readBytes(fileName))
+    }
+
+    @Test
+    fun deleteReportsWhetherThereWasAFile() {
+        writeTestFile()
+        assertTrue(Files.delete(fileName))
+        assertNull(Files.readBytesOrNull(fileName))
+        assertFalse(Files.delete(fileName))
+    }
+
+    @Test
+    fun moveReplacesTheDestinationAndRemovesTheSource() {
+        val destination = "klyph-files-test-moved.txt"
+        try {
+            writeTestFile()
+            Files.writeText(destination, "old")
+            Files.move(path = fileName, destination = destination)
+            assertContentEquals(content, Files.readBytes(destination))
+            assertNull(Files.readBytesOrNull(fileName))
+            Files.move(path = destination, destination = fileName)
+            assertContentEquals(content, Files.readBytes(fileName))
+            assertNull(Files.readBytesOrNull(destination))
+        } finally {
+            SDL_RemovePath(Files.basePath + destination)
+        }
+    }
+
+    @Test
+    fun moveThrowsForMissingSource() {
+        assertFailsWith<FileException> { Files.move(path = "does-not-exist.bin", destination = fileName) }
+    }
+
+    @Test
+    fun userDirectoryOfGivesADirectoryNamedAfterTheGame() {
+        val name = "klyph-platform-test"
+        val path = Files.userDirectoryOf(name)
+        try {
+            assertTrue(path.endsWith("/") || path.endsWith("\\"), path)
+            assertTrue(name in path, path)
+        } finally {
+            Files.delete(path)
+        }
+        assertFailsWith<IllegalArgumentException> { Files.userDirectoryOf("") }
+    }
+
     /** Writes [content] next to the test executable through SDL, so the test stays portable. */
     private fun writeTestFile() {
         val saved = content.usePinned { SDL_SaveFile(Files.basePath + fileName, it.addressOf(0), content.size.convert()) }

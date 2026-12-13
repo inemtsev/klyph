@@ -10,6 +10,9 @@ All notable changes to klyph are recorded here. The format follows
 
 - `klyph`, `klyph-platform` and `klyph-physics` build for `iosArm64` and `iosSimulatorArm64`, and their tests run in the iOS Simulator.
 - `runApp` runs on iOS from the same `main` as on the desktop, and ends the app there after SHUTDOWN.
+- `app.storage` reads and writes a game's saved files, such as a best score, in a folder of its own on every system.
+- `AppConfig.storageName` names that folder, and `AppConfig.storageRoot` puts it somewhere else.
+- `Files.writeText` and `Files.delete`.
 - Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets, on a Mac.
 - Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
 - Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.

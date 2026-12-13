@@ -236,9 +236,10 @@ public class Window internal constructor(
     /**
      * Queues a capture of the next frame drawn for this window and saves it to [path] as a PNG
      * file with four 8-bit channels, every pixel opaque. A relative [path] resolves against
-     * [Files.basePath]; a missing directory on the way to the file is created when it is written,
-     * as [Files.writeBytes] does. On an iPhone or iPad nothing can be written under
-     * [Files.basePath], so a relative [path] fails there in the way described below.
+     * the directory [captureDirectory] returns, or [Files.basePath] when none is set; a missing
+     * directory on the way to the file is created when it is written, as [Files.writeBytes] does.
+     * On an iPhone or iPad nothing can be written under [Files.basePath], so there the engine
+     * points [captureDirectory] at the folder the game keeps its saved files in.
      *
      * The capture is asynchronous: it applies to the next frame drawn after the call, which the
      * renderer reads back once the GPU has finished it, and the file is written before the frame
@@ -247,9 +248,9 @@ public class Window internal constructor(
      * a frame each get a file of that same frame. The frame that holds a capture waits for the GPU
      * to finish it, so it takes longer than the others.
      *
-     * A capture that fails, for example because the file cannot be written, prints one line to
-     * standard error through [printError] and is dropped; nothing is thrown or reported anywhere
-     * else.
+     * A capture that fails, for example because the file cannot be written or [captureDirectory]
+     * cannot find its directory, prints one line to standard error through [printError] and is
+     * dropped; nothing is thrown or reported anywhere else.
      *
      * Has no sample because it needs a display.
      *
@@ -257,8 +258,26 @@ public class Window internal constructor(
      */
     public fun capture(path: String) {
         require(path.isNotEmpty()) { "Capture path is empty." }
-        queuedCaptures += path
+        val directory = captureDirectory
+        if (directory == null || Files.isAbsolute(path)) {
+            queuedCaptures += path
+            return
+        }
+        try {
+            queuedCaptures += directory() + path
+        } catch (e: FileException) {
+            printError("klyph: frame capture to $path failed: ${e.message}")
+        }
     }
+
+    /**
+     * Returns the directory a relative [capture] path is saved under, ending with a path
+     * separator, or is `null`, the default, for [Files.basePath]. [capture] calls it for each
+     * relative path, so a directory that has to be created first is only created once a capture
+     * asks for it. A [FileException] it throws drops that capture, as [capture] describes.
+     */
+    @KlyphPlatformApi
+    public var captureDirectory: (() -> String)? = null
 
     /** Whether at least one frame capture is queued by [capture]. */
     @KlyphPlatformApi

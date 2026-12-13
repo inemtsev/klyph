@@ -167,6 +167,13 @@ class AppConfigTest {
             AppConfig(frameDelta = 16.milliseconds).hashCode(),
             AppConfig(frameDelta = 16.milliseconds).hashCode(),
         )
+        assertNotEquals(AppConfig(), AppConfig(storageName = "Game"))
+        assertNotEquals(AppConfig(), AppConfig(storageRoot = "saves"))
+        assertEquals(AppConfig(storageName = "Game", storageRoot = "saves"), AppConfig(storageName = "Game", storageRoot = "saves"))
+        assertEquals(
+            AppConfig(storageName = "Game", storageRoot = "saves").hashCode(),
+            AppConfig(storageName = "Game", storageRoot = "saves").hashCode(),
+        )
         assertNotEquals(AppConfig(), AppConfig(atlas = TextureAtlas.NONE))
         assertEquals(AppConfig(atlas = TextureAtlas.NONE), AppConfig(atlas = TextureAtlas.NONE))
         assertEquals(AppConfig(atlas = TextureAtlas.NONE).hashCode(), AppConfig(atlas = TextureAtlas.NONE).hashCode())
@@ -179,7 +186,7 @@ class AppConfigTest {
                 "presentMode=VSYNC, target=WINDOW, gpuSync=NONE, validation=DISABLED, clearColor=Color(#1a1f2eff), assetRoot=null, " +
                 "audio=AudioConfig(output=DEVICE, maxVoices=32, sampleRate=48000, bufferFrames=1024), collisionCellSize=64.0, overlayKey=${Scancode.F3}, " +
                 "overlay=HIDDEN, frameLimit=null, timeLimit=null, windowMode=WINDOWED, cursor=VISIBLE, screenshot=null, " +
-                "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC)",
+                "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC, storageName=null, storageRoot=null)",
             AppConfig().toString(),
         )
         val shot = AppConfig(
@@ -188,7 +195,10 @@ class AppConfigTest {
             frameDelta = 16.milliseconds,
         ).toString()
         assertTrue(
-            shot.endsWith("screenshot=Screenshot(frame=20, path=/tmp/shot.png), textureFilter=NEAREST, frameDelta=16ms, atlas=AUTOMATIC)"),
+            shot.endsWith(
+                "screenshot=Screenshot(frame=20, path=/tmp/shot.png), textureFilter=NEAREST, frameDelta=16ms, " +
+                    "atlas=AUTOMATIC, storageName=null, storageRoot=null)",
+            ),
             shot,
         )
     }
@@ -225,6 +235,8 @@ class AppConfigTest {
             textureFilter = SamplerFilter.NEAREST,
             frameDelta = 20.milliseconds,
             atlas = TextureAtlas.NONE,
+            storageName = "Game",
+            storageRoot = "saves",
         )
         // A setting left out of the list above stays at its default in toString, which the loop below catches.
         val defaults = settingsOf(AppConfig())
@@ -375,6 +387,28 @@ class AppConfigTest {
                 delta.message,
             )
         }
+    }
+
+    @Test
+    fun storageNameMustBeAFolderName() {
+        for (name in listOf("", "a/b", " x", "x.")) {
+            assertFailsWith<IllegalArgumentException>("'$name'") { AppConfig(storageName = name) }
+        }
+        assertEquals("My Game", AppConfig(storageName = "My Game").storageName)
+    }
+
+    @Test
+    fun storageRootMustNotBeEmpty() {
+        assertFailsWith<IllegalArgumentException> { AppConfig(storageRoot = "") }
+        assertEquals("saves", AppConfig(storageRoot = "saves").storageRoot)
+    }
+
+    @Test
+    fun copyKeepsAndChangesTheStorageSettings() {
+        val config = AppConfig(storageName = "Game", storageRoot = "saves")
+        assertEquals(config, config.copy())
+        assertEquals("Other", config.copy(storageName = "Other").storageName)
+        assertEquals("elsewhere", config.copy(storageRoot = "elsewhere").storageRoot)
     }
 
     @Test

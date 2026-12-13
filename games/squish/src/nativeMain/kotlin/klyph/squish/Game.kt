@@ -2,10 +2,12 @@ package klyph.squish
 
 import klyph.app.App
 import klyph.app.Assets
+import klyph.app.Storage
 import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.entity.Entity
 import klyph.platform.Color
+import klyph.platform.FileException
 import klyph.platform.Image
 import klyph.platform.fillCircle
 import klyph.math.degrees
@@ -93,7 +95,7 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
     /** Score of the last round that ended. */
     var lastScore = 0
 
-    /** Best score of every round since the process started. */
+    /** Best score of every round, kept in the game's save folder as `best.txt` unless the autopilot plays. */
     var bestScore = 0
 
     /** Bugs squished over every round, for the line printed at exit. */
@@ -190,3 +192,17 @@ private fun splatImage(size: Int): Image {
 
 /** Angle in degrees and radius as a share of the image of each drop around the splat's blob. */
 private val SPLAT_DROPS = floatArrayOf(10f, 0.09f, 75f, 0.06f, 130f, 0.11f, 200f, 0.07f, 250f, 0.1f, 315f, 0.08f, 345f, 0.05f)
+
+/** Returns the best score saved in `best.txt`, or 0 when the file is missing or does not hold a whole number of at least 0. */
+fun Storage.readBestScore(): Int = readTextOrNull(BEST_SCORE_FILE)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
+
+/** Saves [score] as the best score in `best.txt`, and prints one line instead of failing when the file cannot be written. */
+fun Storage.writeBestScore(score: Int) {
+    try {
+        writeText(BEST_SCORE_FILE, score.toString())
+    } catch (e: FileException) {
+        println("Could not save the best score: ${e.message}")
+    }
+}
+
+private const val BEST_SCORE_FILE = "best.txt"
