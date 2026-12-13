@@ -342,7 +342,8 @@ targets leave the host out, such as `-Pklyph.target=mingwX64 -Psdl3.prefix=<MinG
 with no `run`, `runRelease`, `distribute` or `prepareDistribution` (there is no app bundle or
 signing yet). iOS binaries link with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`,
 and a simulator test binary also with an rpath to the framework folder. `Sdl.init` calls
-`SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start.
+`SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start;
+`runApp` does start through it on iOS (`Sdl.runMain`, see Frame order).
 `all` counts only as the whole value; an unknown name or
 both properties at once stops the build, and targets are configured in the order `macosArm64`,
 `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64` whatever
@@ -402,6 +403,21 @@ keeps its last value until it enters again. The engine steps ask the internal
 `SceneStack.isFrozen(owner)` for an entity's owner id, and entities of no scene are never frozen;
 games cannot ask, so a game keeps its game logic in scene systems, which leaves frozen entities
 untouched. After the last frame every scene leaves the stack, top first, and SHUTDOWN runs.
+
+`runApp` runs all of this inside `Sdl.runMain` (`@KlyphPlatformApi`, the internal `MainRunner` in
+`klyph-platform`). On a desktop that calls the body, so `runApp` returns after SHUTDOWN and an
+exception from `setup` or a system propagates out of it. On iOS it calls `SDL_RunApp` from the
+Kotlin `main`, which starts UIKit and calls the body back on the main thread once the app has
+launched; the blocking loop runs there unchanged, because SDL's event pump runs the system's run
+loop. iOS keeps the process alive after that body, so `MainRunner` ends it with `exit`: status 0
+after a normal end, 1 after printing the exception and its stack trace to standard error when one
+left the body. So on iOS nothing after `runApp` in a `main` runs, and a game's end-of-run code
+belongs in a SHUTDOWN system, where the five games' autopilot checks already are (a failed
+`check` there is the exception that gives status 1). A nested `Sdl.runMain` calls its body
+directly. `MainRunnerTest` covers the rules with fakes on the host and in the simulator; the real
+`SDL_RunApp` path runs only in an app on a device. Relative output paths (`KLYPH_SCREENSHOT`,
+`Window.capture`, `Files.writeBytes`) resolve into the read-only app bundle on iOS and fail there
+until the save folder exists.
 
 ## Audio
 

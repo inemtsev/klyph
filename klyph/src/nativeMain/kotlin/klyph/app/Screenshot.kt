@@ -8,6 +8,10 @@ package klyph.app
  * `Window.capture`: a relative path resolves against the directory that holds the executable, and
  * a missing directory on the way to the file is created. A frame the app never reaches is not captured.
  *
+ * On an iPhone or iPad that directory is the app itself, which the system lets no program write
+ * into, so a relative path saves nothing there: the capture prints one line to standard error
+ * and the app runs on. Give an absolute path into a folder the app may write.
+ *
  * Two screenshots are equal when their frames and paths are equal.
  *
  * @throws IllegalArgumentException if [frame] is less than 1 or [path] is empty.

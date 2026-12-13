@@ -26,7 +26,8 @@ import klyph.scene.SceneStack
  * every [System].
  *
  * An `App` is only valid inside [runApp]. Once [runApp] returns, its window, GPU device, audio
- * and assets are closed, so keeping a reference and using it afterwards is an error.
+ * and assets are closed, so keeping a reference and using it afterwards is an error. On an
+ * iPhone or iPad [runApp] ends the process instead of returning.
  *
  * Not thread-safe; call it from systems only.
  *
@@ -198,6 +199,10 @@ public class App internal constructor(
      * Ends the loop after the current frame. The rest of the frame, including rendering, still
      * runs, then every [Phase.SHUTDOWN] system runs and [runApp] returns. Called from
      * [Phase.STARTUP], it ends the app before the first frame. Calling it again has no effect.
+     *
+     * On an iPhone or iPad the app closes and the player is back on the home screen, as [runApp]
+     * ends the process there. People leave an app on those with the system's own gesture, so a
+     * game needs no quit button there.
      *
      * The engine calls it when the platform reports `PlatformEvent.Quit` and publishes the `QuitRequested` event, such as the window's close
      * button, and once [AppConfig.frameLimit] frames have run or [Time.elapsed] has reached

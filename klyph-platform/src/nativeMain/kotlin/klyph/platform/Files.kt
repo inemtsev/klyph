@@ -30,6 +30,8 @@ import sdl3.SDL_free
 public object Files {
     /**
      * Returns the directory that holds the running executable, ending with a path separator.
+     * On an iPhone or iPad that is the app itself, which can be read but never written into, so
+     * [writeBytes] fails for a relative path there.
      *
      * The value is read from SDL once and cached. When SDL cannot report it, which can happen
      * before [Sdl.init] on some platforms, the value is `"./"` and relative paths resolve against

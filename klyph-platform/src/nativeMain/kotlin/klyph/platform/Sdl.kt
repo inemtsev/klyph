@@ -55,8 +55,8 @@ public object Sdl {
      * subsystem separately, so the call may be repeated for different subsystems. Start video
      * before using any other platform function. [quit] shuts all of them down.
      *
-     * It works in a program that did not start through SDL's own entry point, such as a test
-     * binary on iOS.
+     * It works in a program that did not start through SDL's own entry point, [runMain], such as
+     * a test binary on iOS.
      *
      * @throws SdlException if SDL cannot start one of them.
      */
@@ -75,6 +75,28 @@ public object Sdl {
     @KlyphPlatformApi
     public fun quit() {
         SDL_Quit()
+    }
+
+    /**
+     * Runs [body] as the program's main function, entered the way the platform asks for. Call it
+     * from `main`, on the thread the program started on.
+     *
+     * On a desktop it calls [body] and returns when [body] does, and an exception from [body]
+     * propagates. On iOS it gives [body] to SDL's own entry point, which starts the system's app
+     * machinery and calls [body] once the app has launched. The process would stay alive after
+     * [body] there, so this function ends it: with exit status 0 when [body] returned, and with
+     * 1 when it threw, after printing the exception and its stack trace to standard error. On
+     * iOS the call therefore never returns, and nothing written after it runs.
+     *
+     * Called from inside [body], it calls the inner body directly on every platform.
+     *
+     * It has no sample: in a test binary on iOS it would take the process over.
+     *
+     * @throws SdlException on iOS if SDL's entry point returns without having run [body].
+     */
+    @KlyphPlatformApi
+    public fun runMain(body: () -> Unit) {
+        platformMainRunner.run(body)
     }
 
     /**

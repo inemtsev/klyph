@@ -49,7 +49,14 @@ import kotlin.time.TimeSource
 
 /**
  * Opens a window, calls [setup] on a new [App], runs the frame loop until [App.quit] is called,
- * and releases everything before it returns.
+ * and releases everything before it returns. Call it from `main`, on the thread the program
+ * started on.
+ *
+ * On an iPhone or iPad it does not return. iOS keeps a program alive after its main function, so
+ * once everything is released the engine ends the process itself, and nothing a `main` holds
+ * after this call runs there; put what must happen at the end into a [Phase.SHUTDOWN] system. The
+ * process ends with exit status 0, or with 1 when an exception left this call, which the engine
+ * prints to standard error with its stack trace first.
  *
  * [setup] registers systems with [App.addSystem]. Then [Phase.STARTUP] runs once, the loop runs
  * [Phase.INPUT], [Phase.FIXED_UPDATE] (zero or more steps), a transform propagation followed by
@@ -124,7 +131,8 @@ import kotlin.time.TimeSource
  * The SDL video, gamepad and audio subsystems, the window, the GPU device, the audio device,
  * [App.assets], [App.audio] and the renderer exist only while this call runs, and only one app may
  * run at a time. Exceptions thrown by [setup] or a system end
- * the loop without running SHUTDOWN; everything is still released, and the exception propagates.
+ * the loop without running SHUTDOWN; everything is still released, and the exception propagates,
+ * or on iOS ends the process as described above.
  * Initialization fails with an exception if SDL, the window or the GPU device cannot be created.
  *
  * Samples live in the sandbox because they need a display.
@@ -132,6 +140,13 @@ import kotlin.time.TimeSource
  * @throws klyph.platform.SdlException if SDL, the window or the GPU device cannot be initialized.
  */
 public fun runApp(config: AppConfig = AppConfig(), setup: App.() -> Unit) {
+    // On iOS this enters SDL's own main, which calls the block back once the app has launched and
+    // ends the process after it. On a desktop it calls the block.
+    Sdl.runMain { runAppOnMain(config, setup) }
+}
+
+/** Runs the app described by [runApp] from start to end, inside the program's main function. */
+private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
     Sdl.init(setOf(Subsystem.VIDEO, Subsystem.GAMEPAD))
     try {
         val audio = Audio(config.audio)

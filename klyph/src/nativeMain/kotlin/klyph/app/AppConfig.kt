@@ -35,9 +35,13 @@ import kotlin.time.DurationUnit
 public class AppConfig(
     /** The window title. */
     public val title: String = "klyph",
-    /** The window width in points, which is less than its width in pixels on high-density displays. */
+    /**
+     * The window width in points, which is less than its width in pixels on high-density displays.
+     * On an iPhone or iPad the window fills the screen whatever size is asked for, and
+     * `App.window` holds the size it got.
+     */
     public val width: Int = 1280,
-    /** The window height in points. */
+    /** The window height in points. As [width], it is a desktop setting: on an iPhone or iPad the window fills the screen. */
     public val height: Int = 720,
     /** The number of [Phase.FIXED_UPDATE] steps per second of game time, between 1 and 1000. */
     public val fixedRate: Int = 60,
@@ -96,17 +100,20 @@ public class AppConfig(
     /**
      * Whether the window opens as a normal window or borderless fullscreen on its display.
      * `App.window.mode` switches it later; [fromEnvironment] sets it from `KLYPH_FULLSCREEN`.
+     * On an iPhone or iPad the window fills the screen in either mode.
      */
     public val windowMode: WindowMode = WindowMode.WINDOWED,
     /**
      * Whether the mouse cursor is drawn over the window, applied when the window opens.
-     * `App.window.cursor` changes it later.
+     * `App.window.cursor` changes it later. A touch screen has no cursor, so there it shows
+     * nothing either way.
      */
     public val cursor: CursorMode = CursorMode.VISIBLE,
     /**
      * The frame the engine captures into a PNG file through `App.window.capture`, or `null` for
      * none. [fromEnvironment] sets it from `KLYPH_SCREENSHOT=<frame>:<path>`, so a run on CI can
-     * save a frame, offscreen too.
+     * save a frame, offscreen too. On an iPhone or iPad the path has to be absolute, as
+     * [Screenshot] explains.
      */
     public val screenshot: Screenshot? = null,
     /**
