@@ -40,10 +40,10 @@ sound effects and music, with sounds and tracks loaded through `app.assets.sound
 `app.assets.musicTrack`, `app.storage`, the files a game saves between runs (`Storage`: `readText`,
 `readTextOrNull`, `readBytes`, `readBytesOrNull`, `writeText`, `writeBytes` and `delete`, by relative
 path only, a `require` refusing an absolute path, a `\`, a `.` or `..` part and a name ending in
-`.tmp`; a write goes to `<file>.tmp` and is moved over the file through the `@KlyphPlatformApi`
+`.tmp` in any letter case; a write goes to `<file>.tmp` and is moved over the file through the `@KlyphPlatformApi`
 `Files.move`, so a game stopped mid-write keeps the old file; the folder is
 `Files.userDirectoryOf(name)`, SDL's `SDL_GetPrefPath` with no organization, asked for at the first
-read or write, its name `AppConfig.storageName` or the title with the characters a folder name
+read, write or delete (a `FileException` when the system has none, `null` from the two `OrNull` reads), its name `AppConfig.storageName` or the title with the characters a folder name
 cannot hold replaced, and `AppConfig.storageRoot` or the public `Storage(root)` puts it elsewhere
 for tests, samples and games that carry their saves),
 `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
@@ -426,7 +426,8 @@ belongs in a SHUTDOWN system, where the five games' autopilot checks already are
 directly. `MainRunnerTest` covers the rules with fakes on the host and in the simulator; the real
 `SDL_RunApp` path runs only in an app on a device. `Files.writeBytes` with a relative path
 resolves into the read-only app bundle on iOS and fails there (`Files.isBasePathReadOnly`), so on
-iOS `runApp` sets `Window.captureDirectory` to the storage folder, where a relative
+iOS `runApp` sets `Window.captureDirectory` to a function returning the storage folder (so the
+folder is still found only at the first capture or save), where a relative
 `KLYPH_SCREENSHOT` or `Window.capture` path then lands; a game's own files go through `app.storage`.
 
 ## Audio

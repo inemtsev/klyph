@@ -60,7 +60,9 @@ public object Files {
      * container on an iPhone or iPad, `~/.local/share/<name>/` on Linux, or under `XDG_DATA_HOME`
      * when that is set, and `%APPDATA%\<name>\` on Windows.
      *
-     * [name] is used as a directory name as given, so it must be one the file system accepts.
+     * [name] is used as a directory name as given, so it must be one the file system accepts,
+     * and an empty [name] is refused. When the system has no such place, or the directory cannot
+     * be created there, the call fails with a [FileException].
      *
      * Has no sample because it creates a directory in the user's home.
      *

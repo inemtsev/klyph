@@ -170,7 +170,8 @@ private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
                                     SpritePass(device, window, config.target, config.gpuSync).use { pass ->
                                         val storage = storageOf(config)
                                         // Nothing can be written beside the executable there, so captures go where saves go.
-                                        if (Files.isBasePathReadOnly) window.captureDirectory = storage.root
+                                        // The folder is still only found when a capture asks for it.
+                                        if (Files.isBasePathReadOnly) window.captureDirectory = { storage.root }
                                         val app = App(config, window, presentMode, assets, startCamera(window), audio, storage)
                                         app.setup()
                                         if (!app.commands.isEmpty()) app.commands.apply()

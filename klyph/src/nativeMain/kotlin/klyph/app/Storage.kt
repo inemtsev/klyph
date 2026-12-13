@@ -11,15 +11,17 @@ import klyph.platform.Files
  * `"progress.json"` or `"slots/1.json"`; folders on the way to a file are created when it is
  * written. Where the folder lies is the system's business: [AppConfig.storageName] names it and
  * [AppConfig.storageRoot] moves it. A path that is empty, starts at a root, holds a `\`, a `.` or
- * `..` part or an empty part, or ends in `.tmp`, is refused, so a game can neither read nor write
- * outside its folder.
+ * `..` part or an empty part, or ends in `.tmp` in any letter case, is refused, so a game can
+ * neither read nor write outside its folder.
  *
  * A write replaces the file whole, and in one step: the new contents go into a file beside it
  * whose name ends in `.tmp`, which then takes the file's place. A game stopped in the middle of a
  * write, as a phone may stop one at any moment, finds the old file intact on its next run.
  *
- * The folder is found, and created when the system gives one out, at the first call that reads
- * or writes, so a game that never saves leaves nothing behind.
+ * The folder is found, and created when the system gives one out, at the first call that reads,
+ * writes or deletes, so a game that never saves leaves nothing behind. When the system has no
+ * such folder or it cannot be created, that call and every later one throws a [FileException],
+ * except [readTextOrNull] and [readBytesOrNull], which return `null`.
  *
  * Not thread-safe; call it from systems only.
  *
@@ -29,7 +31,8 @@ public class Storage internal constructor(private val locate: () -> String) {
     /**
      * Creates a storage that keeps its files in the directory [root], which a test or a tool
      * passes in place of the folder the system gives a game. A relative [root] resolves against
-     * the directory that holds the executable. The directory is created at the first write.
+     * the directory that holds the executable. The directory is created at the first write. An
+     * empty [root] is refused.
      *
      * @throws IllegalArgumentException if [root] is empty.
      */
@@ -49,7 +52,8 @@ public class Storage internal constructor(private val locate: () -> String) {
      * the replacement character `U+FFFD`.
      *
      * @throws IllegalArgumentException if [path] is not one a storage accepts.
-     * @throws FileException if the file does not exist or cannot be read.
+     * @throws FileException if the file does not exist or cannot be read, or the game's folder
+     *   cannot be found.
      *
      * @sample samples.app.Storages.readText
      */
@@ -57,20 +61,21 @@ public class Storage internal constructor(private val locate: () -> String) {
 
     /**
      * Returns the contents of the file at [path] decoded as UTF-8 as [readText] does, or `null` if
-     * the file does not exist or cannot be read. A game reads its saved state with it, since on
-     * its first run there is no file yet.
+     * the file does not exist or cannot be read, which includes a folder the system could not
+     * give out. A game reads its saved state with it, since on its first run there is no file yet.
      *
      * @throws IllegalArgumentException if [path] is not one a storage accepts.
      *
      * @sample samples.app.Storages.readTextOrNull
      */
-    public fun readTextOrNull(path: String): String? = Files.readTextOrNull(resolve(path))
+    public fun readTextOrNull(path: String): String? = resolveOrNull(path)?.let { Files.readTextOrNull(it) }
 
     /**
      * Returns the bytes of the file at [path] in a new array the caller owns.
      *
      * @throws IllegalArgumentException if [path] is not one a storage accepts.
-     * @throws FileException if the file does not exist or cannot be read.
+     * @throws FileException if the file does not exist or cannot be read, or the game's folder
+     *   cannot be found.
      *
      * @sample samples.app.Storages.readBytes
      */
@@ -78,13 +83,13 @@ public class Storage internal constructor(private val locate: () -> String) {
 
     /**
      * Returns the bytes of the file at [path] as [readBytes] does, or `null` if the file does not
-     * exist or cannot be read.
+     * exist or cannot be read, which includes a folder the system could not give out.
      *
      * @throws IllegalArgumentException if [path] is not one a storage accepts.
      *
      * @sample samples.app.Storages.readBytes
      */
-    public fun readBytesOrNull(path: String): ByteArray? = Files.readBytesOrNull(resolve(path))
+    public fun readBytesOrNull(path: String): ByteArray? = resolveOrNull(path)?.let { Files.readBytesOrNull(it) }
 
     /**
      * Writes [text] to the file at [path] encoded as UTF-8, creating the file or replacing it
@@ -132,17 +137,33 @@ public class Storage internal constructor(private val locate: () -> String) {
      * Returns `false` and changes nothing when there is no such file.
      *
      * @throws IllegalArgumentException if [path] is not one a storage accepts.
-     * @throws FileException if the file is there and cannot be removed.
+     * @throws FileException if the file is there and cannot be removed, or the game's folder
+     *   cannot be found.
      *
      * @sample samples.app.Storages.delete
      */
     public fun delete(path: String): Boolean = Files.delete(resolve(path))
 
+    /** Returns where the file at [path] lies, after checking [path] and finding the folder. */
     private fun resolve(path: String): String {
+        checkPath(path)
+        return root + path
+    }
+
+    /** Returns where the file at [path] lies as [resolve] does, or `null` when the folder cannot be found. */
+    private fun resolveOrNull(path: String): String? {
+        checkPath(path)
+        return try {
+            root + path
+        } catch (ignored: FileException) {
+            null
+        }
+    }
+
+    private fun checkPath(path: String) {
         require(isStoragePath(path)) {
             "Storage path '$path' is not a relative path of names with '/' between them, or it ends in '$TEMPORARY_SUFFIX'."
         }
-        return root + path
     }
 
     /**
@@ -167,13 +188,14 @@ private const val FORBIDDEN_NAME_CHARACTERS: String = "/\\:*?\"<>|"
 
 /**
  * Returns whether [path] is one a [Storage] accepts: relative, of one or more names with `/`
- * between them, none of them empty, `.` or `..`, with no `\`, and not ending in `.tmp`.
+ * between them, none of them empty, `.` or `..`, with no `\`, and not ending in `.tmp` in any
+ * letter case, since many file systems take `SAVE.TMP` and `save.tmp` for one file.
  */
 internal fun isStoragePath(path: String): Boolean =
     path.isNotEmpty() &&
         !Files.isAbsolute(path) &&
         '\\' !in path &&
-        !path.endsWith(TEMPORARY_SUFFIX) &&
+        !path.endsWith(TEMPORARY_SUFFIX, ignoreCase = true) &&
         path.split('/').none { it.isEmpty() || it == "." || it == ".." }
 
 /**

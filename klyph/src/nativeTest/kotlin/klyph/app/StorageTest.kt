@@ -16,6 +16,7 @@ class StorageTest {
 
     private val refused = listOf(
         "", "/abs.txt", "C:/abs.txt", "a\\b.txt", "../up.txt", "a/../b.txt", "./a.txt", "a//b.txt", "a/", "save.tmp",
+        "save.TMP", "slots/1.Tmp",
     )
 
     @AfterTest
@@ -137,6 +138,33 @@ class StorageTest {
         assertEquals("Storage(root=klyph-storage-test/)", storage.toString())
         // Not read or written: that would find the real user directory.
         assertEquals("Storage(not used yet)", storageOf(AppConfig(title = "x")).toString())
+    }
+
+    @Test
+    fun folderThatCannotBeFoundReadsAsNullAndFailsEveryOtherCall() {
+        val lost = Storage { throw FileException("User directory 'x' could not be found or created: no home.") }
+        assertNull(lost.readTextOrNull("best.txt"))
+        assertNull(lost.readBytesOrNull("best.bin"))
+        assertFailsWith<FileException> { lost.readText("best.txt") }
+        assertFailsWith<FileException> { lost.readBytes("best.bin") }
+        assertFailsWith<FileException> { lost.writeText("best.txt", "1") }
+        assertFailsWith<FileException> { lost.delete("best.txt") }
+        // A bad path is still the caller's mistake, whatever became of the folder.
+        assertFailsWith<IllegalArgumentException> { lost.readTextOrNull("../best.txt") }
+        assertEquals("Storage(not used yet)", lost.toString())
+    }
+
+    @Test
+    fun folderIsOnlyFoundWhenAPathIsUsed() {
+        var asked = 0
+        val lazy = Storage {
+            asked++
+            "klyph-storage-test/"
+        }
+        assertEquals(0, asked)
+        assertNull(lazy.readTextOrNull("missing.txt"))
+        assertNull(lazy.readTextOrNull("missing.txt"))
+        assertEquals(1, asked)
     }
 
     @Test
