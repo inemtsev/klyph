@@ -90,7 +90,7 @@
     <ID>MaxLineLength:TextureRegionTest.kt:TextureRegionTest$assertEquals(texture.region(x = 0, y = 0, width = 8, height = 8).hashCode(), texture.region(x = 0, y = 0, width = 8, height = 8).hashCode())</ID>
     <ID>MayBeConstant:BuiltInFont.kt:BuiltInFont.Companion$/** Top-left texel of the 3 by 3 white block in the cell after the last glyph. */ private val WHITE_X = (GLYPH_COUNT % COLUMNS) * CELL + 1</ID>
     <ID>MayBeConstant:BuiltInFont.kt:BuiltInFont.Companion$private val WHITE_Y = (GLYPH_COUNT / COLUMNS) * CELL + 1</ID>
-    <ID>NestedBlockDepth:Loop.kt:public fun runApp</ID>
+    <ID>NestedBlockDepth:Loop.kt:private fun runAppOnMain</ID>
     <ID>ReturnCount:Assets.kt:Assets$private fun textureOrNullAt: Texture?</ID>
     <ID>ReturnCount:Assets.kt:Assets$public fun fontOrNull: Font?</ID>
     <ID>ReturnCount:Assets.kt:Assets$public fun musicTrackOrNull: MusicTrack?</ID>

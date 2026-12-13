@@ -147,7 +147,8 @@ public class Window internal constructor(
      *
      * The platform hides the cursor only while it is over the window; it reappears when it moves
      * onto another window or the desktop, and disappears again when it comes back. The setting is
-     * shared by every window of the process, since the platform has one cursor.
+     * shared by every window of the process, since the platform has one cursor. A touch screen has
+     * no cursor, so there the setting shows nothing either way.
      */
     public var cursor: CursorMode
         get() = if (SDL_CursorVisible()) CursorMode.VISIBLE else CursorMode.HIDDEN
@@ -167,6 +168,8 @@ public class Window internal constructor(
      * user can leave fullscreen with the window's own controls. Each change of size arrives as a
      * resize event once it has happened.
      *
+     * On an iPhone or iPad the window fills the screen in either mode.
+     *
      * @throws SdlException if the platform refuses the switch.
      */
     public var mode: WindowMode
@@ -185,7 +188,8 @@ public class Window internal constructor(
      *
      * The image replaces the one from an earlier call, which is freed. [resetCursor] goes back to
      * the system arrow, and [close] does so too. [cursor] still decides whether it is drawn. Like
-     * [cursor], the image is shared by every window of the process.
+     * [cursor], the image is shared by every window of the process. A touch screen has no
+     * cursor, so on an iPhone or iPad the call checks the hotspot and then shows nothing.
      *
      * @throws IllegalArgumentException if the hotspot is outside the image.
      * @throws SdlException if the platform cannot make a cursor from the image.
@@ -233,7 +237,8 @@ public class Window internal constructor(
      * Queues a capture of the next frame drawn for this window and saves it to [path] as a PNG
      * file with four 8-bit channels, every pixel opaque. A relative [path] resolves against
      * [Files.basePath]; a missing directory on the way to the file is created when it is written,
-     * as [Files.writeBytes] does.
+     * as [Files.writeBytes] does. On an iPhone or iPad nothing can be written under
+     * [Files.basePath], so a relative [path] fails there in the way described below.
      *
      * The capture is asynchronous: it applies to the next frame drawn after the call, which the
      * renderer reads back once the GPU has finished it, and the file is written before the frame

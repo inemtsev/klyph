@@ -30,6 +30,8 @@ import sdl3.SDL_free
 public object Files {
     /**
      * Returns the directory that holds the running executable, ending with a path separator.
+     * On an iPhone or iPad that is the app itself, which can be read but never written into, so
+     * [writeBytes] fails for a relative path there.
      *
      * The value is read from SDL once and cached. When SDL cannot report it, which can happen
      * before [Sdl.init] on some platforms, the value is `"./"` and relative paths resolve against
@@ -95,8 +97,9 @@ public object Files {
      * Writes [bytes] to the file at [path], creating the file or replacing its contents. A
      * directory on the way to the file that does not exist yet is created first, parents included.
      *
-     * A relative [path] resolves against [basePath]; an absolute one is used as given. [bytes] is
-     * only read during the call and never retained.
+     * A relative [path] resolves against [basePath]; an absolute one is used as given. On an
+     * iPhone or iPad [basePath] is the app itself, which cannot be written into, so a relative
+     * [path] fails there. [bytes] is only read during the call and never retained.
      *
      * Has no sample because it writes a file to disk.
      *
