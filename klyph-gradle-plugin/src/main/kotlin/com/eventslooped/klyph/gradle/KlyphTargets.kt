@@ -55,12 +55,26 @@ internal object KlyphTargets {
      * The Gradle property `klyph.targets` (comma-separated) wins, then `klyph.target`, then the
      * extension's list. `host` names the host's own target. `all` selects [allOn] the host, so the
      * iOS targets only on macOS, and only as the whole value: inside a list it is an unknown name.
-     * Naming an iOS target on another host fails.
+     * Naming an iOS target on another host fails. With [addIos] and neither property set, the
+     * iOS targets are added to the extension's list.
      *
      * @throws GradleException if both properties are set, a name is unknown, nothing is named, or
      * an iOS target is named on a host that is not macOS.
      */
-    fun resolve(targetsProperty: String?, targetProperty: String?, extension: List<String>, host: String): List<String> {
+    fun resolve(
+        targetsProperty: String?,
+        targetProperty: String?,
+        extension: List<String>,
+        host: String,
+        addIos: Boolean = false,
+    ): List<String> {
+        val names = selected(targetsProperty, targetProperty, extension, host)
+        val ios = if (addIos && targetsProperty == null && targetProperty == null) listOf(IOS_ARM64, IOS_SIMULATOR_ARM64) else emptyList()
+        return all.filter { it in names || it in ios }
+    }
+
+    /** Returns the targets the properties or the extension name, as [resolve] describes, before the iOS targets of an app. */
+    private fun selected(targetsProperty: String?, targetProperty: String?, extension: List<String>, host: String): List<String> {
         val list = targetsProperty?.trim()
         val single = targetProperty?.trim()
         if (list != null && single != null) {
@@ -86,6 +100,6 @@ internal object KlyphTargets {
                 "Cannot build ${unbuildable.joinToString()} on this machine: an iOS target needs macOS, and this host builds $host.",
             )
         }
-        return all.filter { it in names }
+        return names
     }
 }

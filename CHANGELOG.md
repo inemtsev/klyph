@@ -16,11 +16,17 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets, on a Mac.
 - Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
 - Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
+- Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as an iPhone app, with `displayName`, `icon` and `teamId` optional.
+- Gradle plugin: `assembleIosDevice` builds and signs the release app for the phone on the cable, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
+- Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
+- Gradle plugin: `klyph.ios.teamId` and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
 
 ### Changed
 
 - `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
 - `-Pklyph.sdl3.download=false` covers the desktop SDL3 only; the iOS targets still fetch their xcframework unless you pass `-Psdl3.xcframework`.
+- On a Mac with Xcode, a game with an `ios { }` bundle id and every library module add the two iOS targets without `-Pklyph.targets`; a library's simulator tests run only when a targets setting names `iosSimulatorArm64`.
+- iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
 
 ## [1.5.0] - 2026-12-09
 

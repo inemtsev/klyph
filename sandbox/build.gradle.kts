@@ -7,6 +7,13 @@ plugins {
 
 klyph {
     entryPoint = "klyph.sandbox.main"
+    ios {
+        // One bundle id per game under a prefix. An id belongs to the first team that signs it,
+        // so sign with your own team under your own prefix: klyph.ios.bundleIdPrefix=com.example
+        // in ~/.gradle/gradle.properties.
+        bundleId = providers.gradleProperty("klyph.ios.bundleIdPrefix").orElse("com.eventslooped.klyph").map { "$it.sandbox" }
+        displayName = "klyph sandbox"
+    }
 }
 
 kotlin {

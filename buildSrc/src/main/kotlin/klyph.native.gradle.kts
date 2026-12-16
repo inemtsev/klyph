@@ -25,12 +25,19 @@ plugins {
 // targets on those hosts.
 val hostTarget: String = klyph.hostTarget.get()
 
+// On a Mac with Xcode the plugin adds the iOS targets by itself when no targets property is
+// given, so that the games' iOS apps can link against these modules. `check` leaves those
+// targets to the builds that need them; with -Pklyph.targets or -Pklyph.target naming them, it
+// compiles and tests them as below.
+val targetsNamed: Boolean = providers.gradleProperty("klyph.targets").isPresent || providers.gradleProperty("klyph.target").isPresent
+fun checksTarget(name: String): Boolean = targetsNamed || !name.startsWith("ios")
+
 kotlin {
-    // Tests run on the host's own target and, when iosSimulatorArm64 is configured, in the iOS
+    // Tests run on the host's own target and, when iosSimulatorArm64 is named, in the iOS
     // Simulator, whose test binary the plugin links for a library on a Mac: `check` runs both.
     // Any other target's test binary cannot execute here. The plugin already skips linking it;
     // `check` still compiles the main and test sources of every such target.
-    targets.withType<KotlinNativeTarget>().matching { it.name != hostTarget && it.name != "iosSimulatorArm64" }.configureEach {
+    targets.withType<KotlinNativeTarget>().matching { it.name != hostTarget && it.name != "iosSimulatorArm64" && checksTarget(it.name) }.configureEach {
         val target = this
         tasks.matching { it.name == target.name + "Test" }.configureEach { enabled = false }
         tasks.named("check") {
@@ -45,5 +52,5 @@ kotlin {
 val configuredTargets: Provider<List<String>> = klyph.configuredTargets
 val metadataCompilations = tasks.matching { it.name.startsWith("compile") && it.name.endsWith("KotlinMetadata") }
 tasks.named("check") {
-    dependsOn(configuredTargets.map { if (it.size > 1) metadataCompilations.toList() else emptyList() })
+    dependsOn(configuredTargets.map { targets -> if (targets.count { checksTarget(it) } > 1) metadataCompilations.toList() else emptyList() })
 }

@@ -123,4 +123,15 @@ class KlyphTargetsTest {
         assertEquals(listOf("OSX", "LINUX", "LINUX", "MINGW", "IOS", "IOS"), KlyphTargets.all.map { KlyphTargets.family(it) })
         assertEquals(listOf("iosArm64", "iosSimulatorArm64"), KlyphTargets.all.filter { KlyphTargets.isIos(it) })
     }
+
+    @Test
+    fun anIosAppAddsTheIosTargetsUnlessAPropertyNamesTargets() {
+        val withIos = listOf("macosArm64", "iosArm64", "iosSimulatorArm64")
+        assertEquals(withIos, KlyphTargets.resolve(null, null, listOf("host"), host, addIos = true))
+        assertEquals(withIos, KlyphTargets.resolve(null, null, listOf("host", "iosArm64"), host, addIos = true))
+        assertEquals(listOf(host), KlyphTargets.resolve("host", null, listOf("host"), host, addIos = true))
+        assertEquals(listOf("iosArm64"), KlyphTargets.resolve(null, "iosArm64", listOf("host"), host, addIos = true))
+        assertEquals(KlyphTargets.all, KlyphTargets.resolve("all", null, listOf("host"), host, addIos = true))
+        assertEquals(listOf(host), KlyphTargets.resolve(null, null, listOf("host"), host, addIos = false))
+    }
 }

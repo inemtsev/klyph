@@ -23,8 +23,12 @@ import java.io.File
  * Turns a project into a klyph game: applies Kotlin Multiplatform, configures the klyph targets
  * with one executable each, finds or downloads SDL3, and registers `run`, `runRelease`,
  * `copyAssets`, `distribute` and, when SDL3 has to be downloaded, one `fetchSdl3` on the root
- * project for the whole build (`fetchSdl3Xcframework` for the iOS targets). An iOS target
- * compiles and links its executable; turning that into an app is not this plugin's work yet.
+ * project for the whole build (`fetchSdl3Xcframework` for the iOS targets).
+ *
+ * With a bundle id in `klyph { ios { } }`, on a Mac with Xcode, the build also configures
+ * `iosArm64` and `iosSimulatorArm64` and makes the iOS app from their executables: it writes an
+ * Xcode project under `build/klyph/ios/` and builds the app with `xcodebuild`, unsigned for the
+ * simulator (`assembleIosSimulator`) or signed for the phone on the cable (`assembleIosDevice`).
  *
  * Configure it through [KlyphExtension] (`klyph { entryPoint = "my.game.main" }`).
  */
@@ -37,8 +41,10 @@ public class KlyphPlugin : Plugin<Project> {
 /**
  * Turns a project into a klyph library, such as the shared code of a game split into modules:
  * the same targets, SDL3 lookup and link settings for its test binaries as [KlyphPlugin], but no
- * executable, no `entryPoint` and none of the run, asset or distribution tasks. On a Mac its
- * `iosSimulatorArm64` tests link and run in the iOS Simulator whenever that target is configured.
+ * executable, no `entryPoint` and none of the run, asset, distribution or iOS app tasks. On a Mac
+ * with the iPhone SDK it also compiles for `iosArm64` and `iosSimulatorArm64` unless a targets
+ * property is given, so a game of the same build can make its iOS app; its `iosSimulatorArm64`
+ * tests link and run in the iOS Simulator when a targets setting names that target.
  *
  * Its id is `com.eventslooped.klyph.library`; configure it through [KlyphExtension].
  */
@@ -60,6 +66,43 @@ private class LocatedSdl3(
     val fetchXcframework: TaskProvider<Task>?,
 )
 
+/**
+ * Which binaries of a build link. Desktop binaries link against the one SDL3 prefix found for the
+ * [host], which holds the host's library only. So a build that configures the host links only the
+ * host's executables and test binaries; the other targets still compile. A build without the host
+ * target is a cross build (-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>, or
+ * -Pklyph.target=iosArm64) and links them all. Two more things link next to the host: a library's
+ * iosSimulatorArm64 test binary, which runs on the Mac that built it, when [namedTargets] holds
+ * that target, and the iOS executables of a game with a bundle id ([isIosApp]), which its iOS app
+ * is made of.
+ */
+private class LinkRules(
+    val host: String,
+    targetNames: List<String>,
+    private val isLibrary: Boolean,
+    private val isIosApp: Boolean,
+    private val namedTargets: List<String>,
+) {
+    private val crossBuild = host !in targetNames
+
+    fun linksTests(name: String): Boolean =
+        name == host || crossBuild || (isLibrary && name == KlyphTargets.IOS_SIMULATOR_ARM64 && name in namedTargets)
+
+    fun linksExecutables(name: String): Boolean = linksTests(name) || (isIosApp && KlyphTargets.isIos(name))
+
+    override fun toString(): String = "LinkRules($host, crossBuild=$crossBuild, isLibrary=$isLibrary, isIosApp=$isIosApp)"
+}
+
+private fun KotlinMultiplatformExtension.createKlyphTarget(name: String): KotlinNativeTarget = when (name) {
+    KlyphTargets.MACOS_ARM64 -> macosArm64()
+    KlyphTargets.LINUX_X64 -> linuxX64()
+    KlyphTargets.LINUX_ARM64 -> linuxArm64()
+    KlyphTargets.MINGW_X64 -> mingwX64()
+    KlyphTargets.IOS_ARM64 -> iosArm64()
+    KlyphTargets.IOS_SIMULATOR_ARM64 -> iosSimulatorArm64()
+    else -> throw GradleException("Unknown klyph target '$name'.")
+}
+
 private class KlyphBuild(
     private val project: Project,
     private val extension: KlyphExtension,
@@ -78,45 +121,54 @@ private class KlyphBuild(
         val targetNames = extension.configuredTargets.get()
         val sdl3 = locateSdl3For(targetNames, host)
         runCinteropsAfterFetch(sdl3)
-        // Desktop binaries link against the one SDL3 prefix found for the host, which holds the
-        // host's library only. So a build that configures the host links only the host's
-        // executables and test binaries; the other targets still compile. A build without the
-        // host target is a cross build (-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>,
-        // or -Pklyph.target=iosArm64) and links them all. One more thing links next to the host:
-        // a library's iosSimulatorArm64 test binary, which runs on the Mac that built it.
-        val crossBuild = host !in targetNames
         val isLibrary = copyAssets == null
+        val bundleId = if (isLibrary) null else iosBundleIdOf(project, extension)
+        val links = LinkRules(host, targetNames, isLibrary, isIosApp = bundleId != null, namedTargets = extension.namedTargets())
+        val iosSupport = if (targetNames.any { KlyphTargets.isIos(it) }) iosSupportOf(project, host) else null
+        val iosExecutables = mutableMapOf<Pair<String, NativeBuildType>, Executable>()
         for (name in targetNames) {
-            val target = createTarget(name)
-            val linksBinaries = name == host || crossBuild || (isLibrary && name == KlyphTargets.IOS_SIMULATOR_ARM64)
-            if (entryPoint != null) target.binaries.executable { this.entryPoint = entryPoint }
-            if (KlyphTargets.isIos(name)) {
-                val slice = File(checkNotNull(sdl3.xcframework), Sdl3Locator.xcframeworkSlice(name))
-                linkIosBinaries(target, slice, sdl3.fetchXcframework, linksBinaries)
-                // An iOS game ships as an app bundle, which this plugin does not make yet.
-                configureExecutables(target, distributionPrefix = null, fetch = null, isHost = false, linksBinaries)
-            } else {
-                val prefix = checkNotNull(sdl3.prefix)
-                linkDesktopBinaries(target, prefix, sdl3.fetch, linksBinaries)
-                configureExecutables(target, distributionPrefix = prefix, fetch = sdl3.fetch, isHost = name == host, linksBinaries)
-            }
-            if (!linksBinaries) {
-                // Kotlin leaves iosSimulatorArm64Test on for a Mac; without its binary it has nothing to run.
-                project.tasks.matching { it.name == name + "Test" }.configureEach { enabled = false }
-            }
+            configureTarget(name, entryPoint, sdl3, links, (iosSupport as? IosSupport.Available)?.sdkVersion, iosExecutables)
+        }
+        if (!isLibrary && (extension.iosBlockUsed || extension.ios.bundleId.isPresent)) {
+            val fromProperty = providers.gradleProperty(BUNDLE_ID_PROPERTY).isPresent
+            val bundleIdSource = if (fromProperty) "-P$BUNDLE_ID_PROPERTY" else "klyph { ios { bundleId } }"
+            val targetsProperty = listOf("klyph.targets", "klyph.target").firstOrNull { providers.gradleProperty(it).isPresent }
+            val stop = IosStops.stop(iosSupport ?: iosSupportOf(project, host), bundleId, bundleIdSource, targetNames, targetsProperty)
+            IosAppTasks(project, extension).register(stop, bundleId, iosExecutables, sdl3.xcframework)
         }
     }
 
-    private fun createTarget(name: String): KotlinNativeTarget {
-        val kotlin = project.extensions.getByType(KotlinMultiplatformExtension::class.java)
-        return when (name) {
-            KlyphTargets.MACOS_ARM64 -> kotlin.macosArm64()
-            KlyphTargets.LINUX_X64 -> kotlin.linuxX64()
-            KlyphTargets.LINUX_ARM64 -> kotlin.linuxArm64()
-            KlyphTargets.MINGW_X64 -> kotlin.mingwX64()
-            KlyphTargets.IOS_ARM64 -> kotlin.iosArm64()
-            KlyphTargets.IOS_SIMULATOR_ARM64 -> kotlin.iosSimulatorArm64()
-            else -> throw GradleException("Unknown klyph target '$name'.")
+    /**
+     * Creates the target [name] with an executable for a game, points its binaries at SDL3 and
+     * gives its executables their tasks. The executables of an iOS target are recorded in
+     * [iosExecutables] for the iOS app tasks.
+     */
+    private fun configureTarget(
+        name: String,
+        entryPoint: String?,
+        sdl3: LocatedSdl3,
+        links: LinkRules,
+        sdkVersion: String?,
+        iosExecutables: MutableMap<Pair<String, NativeBuildType>, Executable>,
+    ) {
+        val target = project.extensions.getByType(KotlinMultiplatformExtension::class.java).createKlyphTarget(name)
+        val linksTests = links.linksTests(name)
+        val linksBinaries = links.linksExecutables(name)
+        if (entryPoint != null) target.binaries.executable { this.entryPoint = entryPoint }
+        if (KlyphTargets.isIos(name)) {
+            val slice = File(checkNotNull(sdl3.xcframework), Sdl3Locator.xcframeworkSlice(name))
+            linkIosBinaries(target, slice, sdl3.fetchXcframework, linksBinaries, linksTests, sdkVersion)
+            // An iOS game ships as an app bundle, which the iOS app tasks make, not as a zip.
+            configureExecutables(target, distributionPrefix = null, fetch = null, isHost = false, linksBinaries)
+            target.binaries.withType(Executable::class.java).forEach { iosExecutables[name to it.buildType] = it }
+        } else {
+            val prefix = checkNotNull(sdl3.prefix)
+            linkDesktopBinaries(target, prefix, sdl3.fetch, linksBinaries)
+            configureExecutables(target, distributionPrefix = prefix, fetch = sdl3.fetch, isHost = name == links.host, linksBinaries)
+        }
+        if (!linksTests) {
+            // Kotlin leaves iosSimulatorArm64Test on for a Mac; without its binary it has nothing to run.
+            project.tasks.matching { it.name == name + "Test" }.configureEach { enabled = false }
         }
     }
 
@@ -255,19 +307,33 @@ private class KlyphBuild(
     /**
      * Points every binary of an iOS [target] (executables and test runners) at the framework in
      * [slice], its folder of `SDL3.xcframework`. The engine's cinterop klib carries
-     * `-framework SDL3`, so only the search path and the runtime paths are added.
+     * `-framework SDL3`, so only the search path and the runtime paths are added. Executables
+     * also get the installed iPhone SDK's [sdkVersion] when it is known. [linksExecutables] and
+     * [linksTests] say which of the binaries link; the others are skipped.
      */
-    private fun linkIosBinaries(target: KotlinNativeTarget, slice: File, fetch: TaskProvider<Task>?, linksBinaries: Boolean) {
+    private fun linkIosBinaries(
+        target: KotlinNativeTarget,
+        slice: File,
+        fetch: TaskProvider<Task>?,
+        linksExecutables: Boolean,
+        linksTests: Boolean,
+        sdkVersion: String?,
+    ) {
         val runsFromTheBuildFolder = target.name == KlyphTargets.IOS_SIMULATOR_ARM64
         target.binaries.configureEach {
+            // Kotlin/Native writes the SDK it was built with into the binary, and iOS runs an app
+            // that names an older SDK than the phone's in a letterboxed compatibility mode. The
+            // installed SDK's version replaces it; the key covers the phone and the simulator.
+            if (this is Executable && sdkVersion != null) freeCompilerArgs += "-Xoverride-konan-properties=sdkVersion.ios=$sdkVersion"
             // An app keeps its frameworks in <name>.app/Frameworks, next to the executable.
             linkerOpts("-F$slice", "-Wl,-rpath,@executable_path/Frameworks")
             // A simulator test binary is no app: it runs where the link left it, on this Mac's
             // own files, so it loads the framework from the xcframework itself.
             if (this is TestExecutable && runsFromTheBuildFolder) linkerOpts("-Wl,-rpath,$slice")
+            val links = if (this is TestExecutable) linksTests else linksExecutables
             linkTaskProvider.configure {
                 // Skipped, not removed, so `assemble`, `build` and `check` still succeed.
-                enabled = linksBinaries
+                enabled = links
                 if (fetch != null) dependsOn(fetch)
             }
         }
@@ -412,6 +478,33 @@ private class KlyphBuild(
         private const val FETCH_TASK = "fetchSdl3"
         private const val FETCH_XCFRAMEWORK_TASK = "fetchSdl3Xcframework"
         private const val FETCH_PREFIX = "com.eventslooped.klyph.sdl3.fetchPrefix"
+        private const val IOS_SDK_KEY = "com.eventslooped.klyph.iosSdkVersion"
+        private const val BUNDLE_ID_PROPERTY = "klyph.ios.bundleId"
+
+        /**
+         * Returns the app's bundle id, or `null` when the `ios { }` block sets none. When it sets
+         * one, the Gradle property `klyph.ios.bundleId` replaces it, so the property changes the
+         * id of every game of the build that has one and switches iOS on for no other.
+         */
+        fun iosBundleIdOf(project: Project, extension: KlyphExtension): String? {
+            val own = extension.ios.bundleId.orNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return project.providers.gradleProperty(BUNDLE_ID_PROPERTY).orNull?.trim()?.takeIf { it.isNotEmpty() } ?: own
+        }
+
+        /**
+         * Returns whether this machine builds iOS apps. Off a Mac it asks no tool. On a Mac it
+         * runs `xcrun --sdk iphoneos --show-sdk-version` once per build, the first project to ask
+         * recording the answer as a string in the root project's extra properties, since
+         * projects may load this plugin in different class loaders.
+         */
+        fun iosSupportOf(project: Project, host: String): IosSupport {
+            if (host != KlyphTargets.MACOS_ARM64) return IosSupport.of(host, null)
+            val extra = project.rootProject.extensions.extraProperties
+            val recorded = if (extra.has(IOS_SDK_KEY)) extra.get(IOS_SDK_KEY) as String else null
+            val version = recorded
+                ?: (project.providers.of(IosSdkVersionSource::class.java) {}.orNull ?: "").also { extra.set(IOS_SDK_KEY, it) }
+            return IosSupport.of(host, version.ifEmpty { null })
+        }
 
         /** Applies klyph to [project]: a [game] gets executables and their tasks, a library does not. */
         fun apply(project: Project, game: Boolean) {
@@ -426,6 +519,14 @@ private class KlyphBuild(
             extension.assetExcludes.convention(listOf("README.md"))
             extension.sdl3Version.convention(Sdl3Release.DEFAULT_VERSION)
             extension.targets.convention(listOf("host"))
+            extension.ios.displayName.convention(project.name)
+            extension.ios.teamId.convention(project.providers.gradleProperty("klyph.ios.teamId"))
+            // A game adds the iOS targets for its app; a library adds them for a game of the
+            // same build that may have one.
+            extension.addsIosTargets = {
+                (!game || iosBundleIdOf(project, extension) != null) &&
+                    iosSupportOf(project, extension.hostTarget.get()) is IosSupport.Available
+            }
 
             val copyAssets = if (!game) {
                 null
