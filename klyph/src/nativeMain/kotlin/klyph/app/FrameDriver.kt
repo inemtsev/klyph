@@ -1,0 +1,62 @@
+package klyph.app
+
+import kotlin.time.ComparableTimeMark
+import kotlin.time.Duration
+import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.TimeSource
+
+/**
+ * Paces the frame loop: measures each frame's duration on [clock] and runs the frame, and while
+ * [lifecycle] is in the background runs none, polling for the signal that ends it instead.
+ *
+ * A frame's delta is [AppConfig.frameDelta] of [config] when it is set, and otherwise the time
+ * since the previous frame began. While the app is in the background the driver
+ * calls [pollInBackground] and then [sleep] with [BACKGROUND_SLEEP], until [lifecycle] is no
+ * longer in the background or a quit is requested; nothing else runs, so nothing touches the GPU.
+ * The first frame after a return gets the delta the last frame before it got, so the time spent
+ * away never reaches the game's clocks or its fixed steps.
+ */
+internal class FrameDriver(
+    private val clock: TimeSource.WithComparableMarks,
+    private val lifecycle: AppLifecycle,
+    private val config: AppConfig,
+    private val pollInBackground: () -> Unit,
+    private val sleep: (Duration) -> Unit,
+) {
+    /**
+     * Runs [frame] with each frame's delta until [isQuitRequested] returns `true`, which it asks
+     * before every frame and between the polls in the background.
+     */
+    fun run(isQuitRequested: () -> Boolean, frame: (delta: Duration) -> Unit) {
+        var frameStart: ComparableTimeMark = clock.markNow()
+        var lastDelta = Duration.ZERO
+        var isReturning = false
+        while (!isQuitRequested()) {
+            if (lifecycle.isInBackground) {
+                waitInBackground(isQuitRequested)
+                isReturning = true
+                continue
+            }
+            val now = clock.markNow()
+            val measured = if (isReturning) lastDelta else now - frameStart
+            isReturning = false
+            frameStart = now
+            lastDelta = measured
+            frame(config.frameDeltaOf(measured))
+        }
+    }
+
+    private fun waitInBackground(isQuitRequested: () -> Boolean) {
+        while (lifecycle.isInBackground && !isQuitRequested()) {
+            pollInBackground()
+            if (lifecycle.isInBackground && !isQuitRequested()) sleep(BACKGROUND_SLEEP)
+        }
+    }
+
+    override fun toString(): String = "FrameDriver(lifecycle=$lifecycle, frameDelta=${config.frameDelta})"
+
+    companion object {
+        /** How long the driver sleeps between two polls in the background. */
+        val BACKGROUND_SLEEP: Duration = 16.milliseconds
+    }
+}

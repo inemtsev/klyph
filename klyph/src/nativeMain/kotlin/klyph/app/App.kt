@@ -104,6 +104,9 @@ public class App internal constructor(
      */
     public val commands: Commands = Commands(world)
 
+    /** The [onSuspend] actions. */
+    private val suspendActions = ActionList<App>(commands)
+
     /**
      * The event bus. The engine publishes `klyph.event` events into it during [Phase.INPUT], and
      * `klyph.collision.Overlap` events between [Phase.FIXED_UPDATE] and [Phase.UPDATE].
@@ -214,9 +217,63 @@ public class App internal constructor(
      * The engine calls it when the platform reports `PlatformEvent.Quit` and publishes the `QuitRequested` event, such as the window's close
      * button, and once [AppConfig.frameLimit] frames have run or [Time.elapsed] has reached
      * [AppConfig.timeLimit].
+     *
+     * On an iPhone or iPad, a quit that arrives as the app goes to the background, or while it is
+     * there, ends the loop with no further frame: no system sees its `QuitRequested`, and the
+     * scenes still leave the stack and [Phase.SHUTDOWN] still runs.
      */
     public fun quit() {
         isQuitRequested = true
+    }
+
+    /**
+     * Adds an action that runs when an iPhone or iPad sends the app to the background, the place to
+     * save what must survive. The next frame may never come: a suspended app gets no more time,
+     * and the system may end it later without another word, and without running [Phase.SHUTDOWN].
+     *
+     * The app goes to the background when the player goes to the home screen or to another app,
+     * locks the screen or takes a call that covers the game. Control Center, the app switcher or a
+     * notification pulled down only make the app inactive: the game keeps running, gets
+     * `WindowFocusLost`, and the action runs only if the app goes on to the background. The action
+     * also runs when the system ends the app while it is in front, unless it has already run since
+     * the app was last active. Each time it runs once, however often the system reports the change.
+     *
+     * The actions run in the order they were added, between two frames: after the last frame was
+     * drawn and before any system of the next one runs, with [time], [world] and the scene clocks
+     * as that frame left them. [events] and [input] are already those of the frame being taken
+     * in, half filled, so an action reads neither events nor "just pressed" edges; it saves the
+     * game's own state. The engine applies [commands] after each one, pauses the sound after the
+     * last one and draws nothing until the app is active again. Then the frames go on, the first
+     * one as long as the last one before the break, so [time] and the scene clocks do not jump,
+     * and the sound resumes.
+     *
+     * The system gives an app about five seconds in all once it is in the background, so an action
+     * writes its files through [storage] and returns. It has no time for loading, network calls or
+     * waiting. It cannot draw either: [canvas] is closed there, as everywhere outside
+     * [Phase.RENDER], so a draw call throws. To greet the player with a pause screen, set a flag
+     * in the action, or pause on `WindowFocusLost`, and draw the screen in a RENDER system after
+     * the return.
+     *
+     * It never runs on a desktop, where an app is never suspended. A desktop game saves when the
+     * thing worth keeping changes, as [storage] describes, or in a [Phase.SHUTDOWN] system, which
+     * runs when the player quits.
+     *
+     * Add actions from the `setup` block of [runApp] or from a system; one added by an action runs
+     * from the next time on. If an action throws, the actions after it do not run, the sound is
+     * still paused, and the exception ends the app as one thrown by a system does: it leaves
+     * [runApp], which on an iPhone or iPad prints it with its stack trace. When the system is
+     * ending the app, the engine prints the exception and its stack trace to standard error at
+     * once, because the process may end before anything else happens.
+     *
+     * Samples live in the sandbox because they need a display.
+     */
+    public fun onSuspend(action: (App) -> Unit) {
+        suspendActions.add(action)
+    }
+
+    /** Runs the [onSuspend] actions in the order they were added, applying [commands] after each one. */
+    internal fun runSuspendActions() {
+        suspendActions.runAll(this)
     }
 
     /** Runs the systems of [phase] and then the top scene's, applying [commands] after each one. */

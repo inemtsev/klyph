@@ -1,15 +1,23 @@
 package klyph.platform
 
 import cnames.structs.SDL_Gamepad
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.time.Duration
 import kotlin.time.TimeSource
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.alloc
+import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.free
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.staticCFunction
 import kotlinx.cinterop.toKString
+import sdl3.SDL_AddEventWatch
 import sdl3.SDL_CloseGamepad
+import sdl3.SDL_EVENT_DID_ENTER_BACKGROUND
+import sdl3.SDL_EVENT_DID_ENTER_FOREGROUND
 import sdl3.SDL_EVENT_GAMEPAD_ADDED
 import sdl3.SDL_EVENT_GAMEPAD_AXIS_MOTION
 import sdl3.SDL_EVENT_GAMEPAD_BUTTON_DOWN
@@ -17,11 +25,15 @@ import sdl3.SDL_EVENT_GAMEPAD_BUTTON_UP
 import sdl3.SDL_EVENT_GAMEPAD_REMOVED
 import sdl3.SDL_EVENT_KEY_DOWN
 import sdl3.SDL_EVENT_KEY_UP
+import sdl3.SDL_EVENT_LOW_MEMORY
 import sdl3.SDL_EVENT_MOUSE_BUTTON_DOWN
 import sdl3.SDL_EVENT_MOUSE_BUTTON_UP
 import sdl3.SDL_EVENT_MOUSE_MOTION
 import sdl3.SDL_EVENT_MOUSE_WHEEL
 import sdl3.SDL_EVENT_QUIT
+import sdl3.SDL_EVENT_TERMINATING
+import sdl3.SDL_EVENT_WILL_ENTER_BACKGROUND
+import sdl3.SDL_EVENT_WILL_ENTER_FOREGROUND
 import sdl3.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
 import sdl3.SDL_EVENT_WINDOW_FOCUS_GAINED
 import sdl3.SDL_EVENT_WINDOW_FOCUS_LOST
@@ -33,7 +45,9 @@ import sdl3.SDL_GetWindowPixelDensity
 import sdl3.SDL_MouseWheelDirection
 import sdl3.SDL_OpenGamepad
 import sdl3.SDL_PollEvent
+import sdl3.SDL_RemoveEventWatch
 import sdl3.SDL_WaitEventTimeout
+import sdl3.klyph_event_type
 
 /**
  * An event taken from the platform's event queue by [EventPump.pollOrNull].
@@ -270,6 +284,10 @@ public sealed class PlatformEvent {
     }
 }
 
+/** Whether the system this program was built for sends [LifecycleSignal]s, which only iOS does here. */
+@OptIn(ExperimentalNativeApi::class)
+internal val platformSendsLifecycleSignals: Boolean = Platform.osFamily == OsFamily.IOS
+
 /**
  * Kind of the current event populated by [EventPump.pollNext].
  */
@@ -310,6 +328,40 @@ public enum class PlatformEventKind {
 }
 
 /**
+ * A change in the app's standing with the system, which an iPhone or iPad reports as the player
+ * leaves and returns to the app. [EventPump] hands each one to its lifecycle listener at the
+ * moment the system reports it, in the middle of a poll, because the system may stop the process
+ * before the next poll.
+ *
+ * A desktop sends none of them. iOS sends each one twice in a row, so a listener must treat a
+ * repeat as nothing new.
+ */
+@KlyphPlatformApi
+public enum class LifecycleSignal {
+    /**
+     * The app stopped being active: the player opened Control Center or the app switcher, pulled
+     * down a notification, got a call, locked the screen or pressed home. It keeps running and
+     * may come back with [DID_ENTER_FOREGROUND] without going to the background.
+     */
+    WILL_ENTER_BACKGROUND,
+
+    /** The app is in the background. The system suspends it about a second later. */
+    DID_ENTER_BACKGROUND,
+
+    /** The app is about to leave the background. [DID_ENTER_FOREGROUND] follows. */
+    WILL_ENTER_FOREGROUND,
+
+    /** The app is active again, after [DID_ENTER_BACKGROUND] or [WILL_ENTER_BACKGROUND] alone. */
+    DID_ENTER_FOREGROUND,
+
+    /** The system is low on memory and may end the app unless it frees some. */
+    LOW_MEMORY,
+
+    /** The system is ending the app. Nothing runs after the listener returns. */
+    TERMINATING,
+}
+
+/**
  * Drains SDL's event queue. Owns one native event record, so [pollNext] allocates nothing per
  * event and [pollOrNull] allocates nothing beyond the returned [PlatformEvent]. [close] it when
  * the pump is no longer needed, before [Sdl.quit].
@@ -318,12 +370,49 @@ public enum class PlatformEventKind {
  * open gamepads, and closes each one when it is disconnected or the pump is closed. Start
  * [Subsystem.GAMEPAD] to get gamepad events at all.
  *
+ * With a lifecycle listener, the pump also watches for the [LifecycleSignal]s an iPhone or iPad
+ * sends. SDL never queues them, so no poll returns them: the pump calls the listener with each one
+ * as SDL reports it, on the main thread, from inside the poll call that is running. The listener
+ * runs inside a UIKit notification while SDL holds the lock of its event watches, so an event
+ * pushed from another thread meanwhile waits until the listener returns. If the listener throws,
+ * the pump keeps the exception and throws it from that poll call once SDL has returned, so it
+ * never passes through SDL's own code; a signal that arrives outside a poll throws from the next
+ * one. Create the pump after [Sdl.init], so the watch is added to a running event queue. The watch
+ * sees every event SDL adds, so it does nothing for the others and allocates nothing. On a desktop,
+ * which sends no lifecycle signal, no watch is added and the listener is never called.
+ *
  * Samples live in the sandbox because they need a display.
  */
 @KlyphPlatformApi
-public class EventPump : AutoCloseable {
+public class EventPump internal constructor(
+    lifecycleListener: ((LifecycleSignal) -> Unit)?,
+    watchesLifecycle: Boolean,
+) : AutoCloseable {
+    /**
+     * Creates a pump that hands the [LifecycleSignal]s of an iPhone or iPad to [lifecycleListener],
+     * as the class describes, or watches for none when it is `null` or on a desktop.
+     *
+     * @throws SdlException if SDL cannot add the watch the [lifecycleListener] needs.
+     */
+    public constructor(lifecycleListener: ((LifecycleSignal) -> Unit)? = null) :
+        this(lifecycleListener, watchesLifecycle = platformSendsLifecycleSignals)
+
     private val event = nativeHeap.alloc<SDL_Event>()
     private val gamepads = HashMap<UInt, CPointer<SDL_Gamepad>>()
+
+    /** Hands the signals to the listener and keeps what it throws, or `null` without a watch. */
+    private val relay: LifecycleRelay? = if (watchesLifecycle) lifecycleListener?.let(::LifecycleRelay) else null
+
+    /** [relay] as the watch's `userdata`, or `null` without a listener. */
+    private val watchRef: StableRef<LifecycleRelay>? = relay?.let { StableRef.create(it) }
+
+    init {
+        if (watchRef != null && !SDL_AddEventWatch(lifecycleWatch, watchRef.asCPointer())) {
+            watchRef.dispose()
+            nativeHeap.free(event)
+            sdlFailure("SDL_AddEventWatch")
+        }
+    }
 
     /** Kind of the event read by the last `true` [pollNext] call. */
     public var eventKind: PlatformEventKind = PlatformEventKind.QUIT
@@ -401,12 +490,27 @@ public class EventPump : AutoCloseable {
      * Advances to the next modeled event in the queue without allocating a [PlatformEvent],
      * populating the cursor properties and returning `true`, or returns `false` when the queue is
      * empty.
+     *
+     * Throws what the lifecycle listener threw while the call ran, as the class describes.
+     *
+     * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
+     *   poll since the last one.
      */
     public fun pollNext(): Boolean {
-        while (SDL_PollEvent(event.ptr)) {
+        while (pollSdl()) {
             if (populateInputEvent() || populateDeviceOrWindowEvent()) return true
         }
         return false
+    }
+
+    /**
+     * Takes the next event off SDL's queue into the native record and returns `true`, or returns
+     * `false` when the queue is empty, then throws what the lifecycle listener threw meanwhile.
+     */
+    private fun pollSdl(): Boolean {
+        val polled = SDL_PollEvent(event.ptr)
+        relay?.throwFailure()
+        return polled
     }
 
     private fun populateInputEvent(): Boolean {
@@ -538,10 +642,14 @@ public class EventPump : AutoCloseable {
      * Returns the next event from the queue, or `null` when the queue is empty.
      *
      * Events that [PlatformEvent] does not model are discarded, so `null` means no event of
-     * interest is waiting. Call it in a loop until it returns `null`, once per frame.
+     * interest is waiting. Call it in a loop until it returns `null`, once per frame. It throws
+     * what the lifecycle listener threw while it ran, as the class describes.
+     *
+     * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
+     *   poll since the last one.
      */
     public fun pollOrNull(): PlatformEvent? {
-        while (SDL_PollEvent(event.ptr)) {
+        while (pollSdl()) {
             translateOrNull()?.let { return it }
         }
         return null
@@ -552,9 +660,12 @@ public class EventPump : AutoCloseable {
      * when none arrives in time. [Duration.INFINITE] waits until an event arrives.
      *
      * Use it instead of [pollOrNull] in a loop that has nothing to do between events. The wait can
-     * run past [timeout] by the system's scheduling delay. [timeout] must not be negative.
+     * run past [timeout] by the system's scheduling delay. [timeout] must not be negative. It
+     * throws what the lifecycle listener threw while it ran, as the class describes.
      *
      * @throws IllegalArgumentException if [timeout] is negative.
+     * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
+     *   poll since the last one.
      */
     public fun waitOrNull(timeout: Duration): PlatformEvent? {
         require(!timeout.isNegative()) { "Timeout $timeout is negative." }
@@ -565,7 +676,9 @@ public class EventPump : AutoCloseable {
             if (remaining <= Duration.ZERO) return null
             // SDL waits forever on -1; a finite wait of less than a millisecond still waits one.
             val milliseconds = if (timeout.isInfinite()) -1 else remaining.inWholeMilliseconds.coerceIn(1L, Int.MAX_VALUE.toLong()).toInt()
-            if (!SDL_WaitEventTimeout(event.ptr, milliseconds)) return null
+            val received = SDL_WaitEventTimeout(event.ptr, milliseconds)
+            relay?.throwFailure()
+            if (!received) return null
             translateOrNull()?.let { return it }
         }
     }
@@ -625,13 +738,72 @@ public class EventPump : AutoCloseable {
 
     private var isClosed = false
 
+    /** Removes the lifecycle watch, closes every open gamepad and frees the event record. Calling it again does nothing. */
     override fun close() {
         if (isClosed) return
         isClosed = true
+        if (watchRef != null) {
+            SDL_RemoveEventWatch(lifecycleWatch, watchRef.asCPointer())
+            watchRef.dispose()
+        }
         for (gamepad in gamepads.values) SDL_CloseGamepad(gamepad)
         gamepads.clear()
         nativeHeap.free(event)
     }
 
     override fun toString(): String = "EventPump(gamepads=${gamepads.size})"
+
+    /** Hands lifecycle signals to [listener] from the watch and keeps what it throws for the poll to throw. */
+    private class LifecycleRelay(private val listener: (LifecycleSignal) -> Unit) {
+        /** The first exception the listener threw since the last [throwFailure]. */
+        private var failure: Throwable? = null
+
+        /** Hands [signal] to the listener, keeping what it throws. */
+        fun deliver(signal: LifecycleSignal) {
+            try {
+                listener(signal)
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // A Kotlin exception must not unwind through SDL's C frames; the poll throws it instead.
+                if (failure == null) failure = e
+            }
+        }
+
+        /** Throws, once, the exception the listener threw since the last call. */
+        fun throwFailure() {
+            val thrown = failure ?: return
+            failure = null
+            throw thrown
+        }
+
+        override fun toString(): String = "LifecycleRelay(failed=${failure != null})"
+    }
+
+    private companion object {
+        /**
+         * The event watch SDL calls for every event it adds, on the thread that adds it, and for
+         * the lifecycle events it never queues, on the main thread. It reads the type and returns
+         * for every other event, so the common case allocates nothing and never touches the pump.
+         * Its return value only matters to an event filter, which this is not.
+         *
+         * The type is read through a C function and compared as an `Int`: reading the field from
+         * Kotlin makes an object, and comparing `UInt`s in a `when` boxes them in a debug build.
+         * `LifecycleWatchTest` counts the objects.
+         */
+        val lifecycleWatch = staticCFunction { userdata: COpaquePointer?, event: CPointer<SDL_Event>? ->
+            if (userdata != null && event != null) {
+                val type = klyph_event_type(event).toInt()
+                val signal = when (type) {
+                    SDL_EVENT_WILL_ENTER_BACKGROUND.toInt() -> LifecycleSignal.WILL_ENTER_BACKGROUND
+                    SDL_EVENT_DID_ENTER_BACKGROUND.toInt() -> LifecycleSignal.DID_ENTER_BACKGROUND
+                    SDL_EVENT_WILL_ENTER_FOREGROUND.toInt() -> LifecycleSignal.WILL_ENTER_FOREGROUND
+                    SDL_EVENT_DID_ENTER_FOREGROUND.toInt() -> LifecycleSignal.DID_ENTER_FOREGROUND
+                    SDL_EVENT_LOW_MEMORY.toInt() -> LifecycleSignal.LOW_MEMORY
+                    SDL_EVENT_TERMINATING.toInt() -> LifecycleSignal.TERMINATING
+                    else -> null
+                }
+                if (signal != null) userdata.asStableRef<LifecycleRelay>().get().deliver(signal)
+            }
+            true
+        }
+    }
 }

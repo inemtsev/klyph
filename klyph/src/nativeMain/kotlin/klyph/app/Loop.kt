@@ -109,6 +109,18 @@ import kotlin.time.TimeSource
  * After the last frame every scene leaves the stack, top first, running its `onExit` action and
  * losing its entities, and then SHUTDOWN runs.
  *
+ * On an iPhone or iPad the loop follows the app's standing with the system. While the app is only
+ * inactive, under Control Center, the app switcher, a notification or a call, frames run as usual
+ * and the game has had `WindowFocusLost`. When the app goes to the background, the engine runs the
+ * [App.onSuspend] actions and pauses the audio device at once, from inside the frame's event
+ * intake. That frame ends there, before any system runs, and counts as no frame: [App.time] still
+ * reads as the frame before left it. Until the app is active again no frame runs, nothing is drawn
+ * and the GPU is not used; the loop polls for events and sleeps. The events of the cut frame and
+ * those that came meanwhile reach the systems in the first frame back, whose duration is that of
+ * the last frame before, so [Time.elapsed], the scene clocks and the fixed steps do not jump, and
+ * the audio device resumes. A low memory warning publishes `MemoryWarningReceived` in the next
+ * frame. A desktop sends none of these signals.
+ *
  * The camera starts with the window's size in points as its viewport, zoom 1 so that one world
  * unit is one point, and centered on the middle of the window, so world (0, 0) is the top-left
  * corner. When the window is resized the engine updates the viewport and leaves the camera where
@@ -166,16 +178,18 @@ private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
                             // Opening the assets also uploads the built-in font, so the device must exist.
                             val assetRoot = config.assetRoot ?: (Files.basePath + "assets/")
                             Assets(device, assetRoot, config.textureFilter, config.atlas).use { assets ->
-                                EventPump().use { pump ->
-                                    SpritePass(device, window, config.target, config.gpuSync).use { pass ->
-                                        val storage = storageOf(config)
-                                        // Nothing can be written beside the executable there, so captures go where saves go.
-                                        // The folder is still only found when a capture asks for it.
-                                        if (Files.isBasePathReadOnly) window.captureDirectory = { storage.root }
-                                        val app = App(config, window, presentMode, assets, startCamera(window), audio, storage)
-                                        app.setup()
-                                        if (!app.commands.isEmpty()) app.commands.apply()
-                                        FrameLoop(app, pump, pass, audioDevice).run()
+                                SpritePass(device, window, config.target, config.gpuSync).use { pass ->
+                                    val storage = storageOf(config)
+                                    // Nothing can be written beside the executable there, so captures go where saves go.
+                                    // The folder is still only found when a capture asks for it.
+                                    if (Files.isBasePathReadOnly) window.captureDirectory = { storage.root }
+                                    val app = App(config, window, presentMode, assets, startCamera(window), audio, storage)
+                                    val lifecycle = AppLifecycle(suspend = app::runSuspendActions, audio = DeviceAudioSwitch(audioDevice))
+                                    app.setup()
+                                    if (!app.commands.isEmpty()) app.commands.apply()
+                                    // The pump hands the phone's lifecycle signals to the app as they arrive, from inside its polls.
+                                    EventPump(lifecycleListener = lifecycle::handle).use { pump ->
+                                        FrameLoop(app, pump, pass, audioDevice, lifecycle).run()
                                     }
                                 }
                             }
@@ -255,6 +269,27 @@ private fun pointsOf(pixels: Int, density: Float): Float = (pixels / density).co
 internal fun AppConfig.frameDeltaOf(measured: Duration): Duration = frameDelta ?: measured
 
 /**
+ * Returns `true` once [time] has counted [AppConfig.frameLimit] frames or its [Time.elapsed] has
+ * reached [AppConfig.timeLimit]. A frame the background cuts short counts as none, so it brings
+ * neither closer.
+ */
+internal fun AppConfig.isLimitReachedBy(time: Time): Boolean {
+    val frames = frameLimit
+    val seconds = timeLimit
+    return (frames != null && time.frameCount >= frames) || (seconds != null && time.elapsed >= seconds)
+}
+
+/**
+ * Returns `true` when the frame [time] is in is the one [AppConfig.screenshot] names, counted from
+ * 1 over the frames that ran, so a frame the background cuts short moves the number on by none.
+ */
+internal fun AppConfig.isScreenshotFrame(time: Time): Boolean {
+    val screenshot = screenshot ?: return false
+    // time.frameCount counts completed frames, so this frame is number frame + 1.
+    return time.frameCount + 1 == screenshot.frame.toLong()
+}
+
+/**
  * Applies the transitions queued on this stack through [host] at the end of a frame. When any is
  * queued, it first sets [camera]'s offset to 0, so the scene that ends up on top is drawn centered
  * unless its `onEnter` action sets an offset; a frame that changes no scene leaves the offset as
@@ -268,15 +303,45 @@ internal fun SceneStack.applyFrameTransitions(host: SceneHost, camera: Camera) {
     applyTransitions(host)
 }
 
+/**
+ * Pauses and resumes [device], the app's audio device, or does nothing without one. A device that
+ * refuses prints one line to standard error and the app goes on, because the switch runs while the
+ * app leaves or returns, where a failure must not end it.
+ */
+private class DeviceAudioSwitch(private val device: AudioDevice?) : AudioSwitch {
+    override fun pause() {
+        try {
+            device?.pause()
+        } catch (e: SdlException) {
+            printError("klyph: audio did not pause: ${e.message}")
+        }
+    }
+
+    override fun resume() {
+        try {
+            device?.resume()
+        } catch (e: SdlException) {
+            printError("klyph: audio did not resume: ${e.message}")
+        }
+    }
+
+    override fun toString(): String = "DeviceAudioSwitch(device=$device)"
+}
+
 /** Runs [app]'s phases: startup, frames until a quit request, shutdown. */
 private class FrameLoop(
     private val app: App,
     private val pump: EventPump,
     private val pass: SpritePass,
     private val audioDevice: AudioDevice?,
+    private val lifecycle: AppLifecycle,
 ) {
     private val clock = TimeSource.Monotonic
     private val stepper = FixedStepper(app.time.fixedDelta, app.config.maxFixedStepsPerFrame)
+    private val intake = FrameIntake(app.time, app.events, app.input, app.scenes, lifecycle)
+
+    /** [translatePlatformEvents] as a function value, made once so no frame allocates one. */
+    private val translate: () -> Unit = ::translatePlatformEvents
 
     /** The window's pixel density the camera's viewport was last computed with. */
     private var pixelDensity = app.window.pixelDensity
@@ -293,32 +358,28 @@ private class FrameLoop(
         app.applySceneTransitions()
         app.stats.recordStartup(startup.elapsedNow().inWholeNanoseconds)
 
-        var frameStart = clock.markNow()
         // A frame limit of zero runs no frame; a time limit needs a frame to count time.
         val frameLimit = app.config.frameLimit
         if (frameLimit != null && frameLimit <= 0) app.quit()
-        while (!app.isQuitRequested) {
-            val now = clock.markNow()
-            val delta = app.config.frameDeltaOf(measured = now - frameStart)
-            frameStart = now
-            frame(delta, now)
-        }
+        val driver = FrameDriver(
+            clock = clock,
+            lifecycle = lifecycle,
+            config = app.config,
+            pollInBackground = { intake.takeInBackground(translate) },
+            sleep = { duration -> Sdl.delay(duration.inWholeMilliseconds.toInt()) },
+        )
+        driver.run(isQuitRequested = { app.isQuitRequested }, frame = ::frame)
         app.exitScenes()
         app.run(Phase.SHUTDOWN)
     }
 
-    private fun frame(delta: Duration, start: TimeSource.Monotonic.ValueTimeMark) {
+    private fun frame(delta: Duration) {
+        val start = clock.markNow()
         val time = app.time
         val stats = app.stats
-        app.events.endFrame()
-        time.beginFrame(delta)
-        // Outside a fixed step, so delta is the frame's duration and the scene clock counts frames, not steps.
-        app.scenes.advanceClock(time.delta)
+        // A frame the background cuts short ends here, with its events kept for the first frame back.
+        if (!intake.begin(delta, app.camera, translate)) return
         updateAudio()
-
-        app.input.beginFrame()
-        translatePlatformEvents()
-        app.input.endFrame(app.camera)
         toggleOverlay()
         app.run(Phase.INPUT)
         var mark = clock.markNow()
@@ -392,17 +453,12 @@ private class FrameLoop(
     }
 
     /** Returns `true` once [AppConfig.frameLimit] frames have run or [Time.elapsed] has reached [AppConfig.timeLimit]. */
-    private fun isLimitReached(): Boolean {
-        val frames = app.config.frameLimit
-        val seconds = app.config.timeLimit
-        return (frames != null && app.time.frameCount >= frames) || (seconds != null && app.time.elapsed >= seconds)
-    }
+    private fun isLimitReached(): Boolean = app.config.isLimitReachedBy(app.time)
 
     /** Queues a capture of this frame when it is the one [AppConfig.screenshot] names. */
     private fun queueScreenshot() {
         val screenshot = app.config.screenshot ?: return
-        // time.frameCount counts completed frames, so this frame is number frame + 1.
-        if (app.time.frameCount + 1 == screenshot.frame.toLong()) app.window.capture(screenshot.path)
+        if (app.config.isScreenshotFrame(app.time)) app.window.capture(screenshot.path)
     }
 
     /** Shows or hides [App.overlay] when [AppConfig.overlayKey] went down this frame. */

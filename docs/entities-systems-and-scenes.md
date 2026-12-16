@@ -373,7 +373,7 @@ addSystem(Phase.INPUT) { app ->
 The engine publishes its own events at the start of INPUT, before any system runs: `KeyPressed`,
 `KeyReleased`, `MouseMoved`, `MouseButtonPressed`, `MouseButtonReleased`, `MouseWheelScrolled`,
 the gamepad events, `WindowResized`, `WindowDensityChanged`, `WindowFocusGained`,
-`WindowFocusLost` and `QuitRequested`. `Overlap` follows the fixed steps and `AnimationFinished`
+`WindowFocusLost`, `MemoryWarningReceived` and `QuitRequested`. `Overlap` follows the fixed steps and `AnimationFinished`
 comes before LATE_UPDATE. Most games read `app.input` instead of key events; events suit things
 that happen once, such as a window losing focus.
 
