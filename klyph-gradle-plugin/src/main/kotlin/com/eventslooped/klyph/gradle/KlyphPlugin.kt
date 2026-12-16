@@ -31,7 +31,8 @@ import java.io.File
  * simulator (`assembleIosSimulator`) or signed for the phone on the cable (`assembleIosDevice`).
  * `runIosDevice` installs that app with `devicectl`, runs it with the `-Pklyph.<name>` run
  * properties, streams its output and fails unless it exits with code 0, and copies a relative
- * `klyph.screenshot` back from the phone.
+ * `klyph.screenshot` back from the phone. `checkIosSetup` prints what a first run on a phone
+ * needs, one line per requirement with the fix, and the phone tasks make the same checks first.
  *
  * Configure it through [KlyphExtension] (`klyph { entryPoint = "my.game.main" }`).
  */

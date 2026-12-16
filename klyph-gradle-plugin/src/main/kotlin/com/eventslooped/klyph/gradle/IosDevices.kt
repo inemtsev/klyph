@@ -125,19 +125,24 @@ internal object IosDevices {
      * two equally good candidates are a failure that lists them. A chosen device whose
      * Developer Mode is off is a failure that says where to turn it on.
      *
-     * Whether a paired phone can be reached now is not judged: both recordings of a reachable
-     * phone, on the cable and on Wi-Fi, show `tunnelState` `disconnected`, and the offline case
+     * Whether a paired phone can be reached now is not judged: every recording of a reachable
+     * phone, on the cable and on Wi-Fi, shows `tunnelState` `disconnected`, and the offline case
      * waits for a recording of a paired phone that is switched off or out of range.
      */
     fun choose(devices: List<IosDevice>, wanted: String?): DeviceChoice {
-        val phones = devices.filter { isPhysicalPhone(it) }
-        val pick = wanted?.trim()?.takeIf { it.isNotEmpty() }
-        val choice = if (pick != null) pick(phones, pick) else best(phones)
+        val choice = findPhone(devices, wanted)
         return if (choice is DeviceChoice.Chosen && choice.device.developerMode == "disabled") {
             DeviceChoice.Failed(IosSetup.developerModeOff(choice.device.describe()))
         } else {
             choice
         }
+    }
+
+    /** Returns the device [choose] picks for [wanted], without judging its Developer Mode. */
+    fun findPhone(devices: List<IosDevice>, wanted: String?): DeviceChoice {
+        val phones = devices.filter { isPhysicalPhone(it) }
+        val pick = wanted?.trim()?.takeIf { it.isNotEmpty() }
+        return if (pick != null) pick(phones, pick) else best(phones)
     }
 
     private fun pick(phones: List<IosDevice>, pick: String): DeviceChoice {

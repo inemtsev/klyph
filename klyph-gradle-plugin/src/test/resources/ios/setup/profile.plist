@@ -1,0 +1,60 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+	<key>AppIDName</key>
+	<string>XC com eventslooped klyph squish</string>
+	<key>ApplicationIdentifierPrefix</key>
+	<array>
+	<string>ABCDE12345</string>
+	</array>
+	<key>CreationDate</key>
+	<date>2026-12-09T14:28:19Z</date>
+	<key>Platform</key>
+	<array>
+		<string>iOS</string>
+		<string>xrOS</string>
+		<string>visionOS</string>
+	</array>
+	<key>IsXcodeManaged</key>
+	<true/>
+	<key>DeveloperCertificates</key>
+	<array>
+	</array>
+	<key>Entitlements</key>
+	<dict>
+		<key>application-identifier</key>
+		<string>ABCDE12345.com.eventslooped.klyph.squish</string>
+		<key>keychain-access-groups</key>
+		<array>
+				<string>ABCDE12345.*</string>
+		</array>
+		<key>get-task-allow</key>
+		<true/>
+		<key>com.apple.developer.team-identifier</key>
+		<string>ABCDE12345</string>
+	</dict>
+	<key>ExpirationDate</key>
+	<date>2026-12-16T14:28:19Z</date>
+	<key>Name</key>
+	<string>iOS Team Provisioning Profile: com.eventslooped.klyph.squish</string>
+	<key>ProvisionedDevices</key>
+	<array>
+		<string>00008006-0000000000001006</string>
+	</array>
+	<key>LocalProvision</key>
+	<true/>
+	<key>TeamIdentifier</key>
+	<array>
+		<string>ABCDE12345</string>
+	</array>
+	<key>TeamName</key>
+	<string>Test Person</string>
+	<key>TimeToLive</key>
+	<integer>7</integer>
+	<key>UUID</key>
+	<string>aaaaaaaa-bbbb-4ccc-8ddd-eeeeeeeeeeee</string>
+	<key>Version</key>
+	<integer>1</integer>
+</dict>
+</plist>

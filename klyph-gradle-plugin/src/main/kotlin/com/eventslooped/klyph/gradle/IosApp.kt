@@ -19,14 +19,6 @@ internal object IosApp {
     /** Example team id the messages show; a real one has the same shape. */
     const val EXAMPLE_TEAM_ID: String = "ABCDE12345"
 
-    /**
-     * The command that prints the team of every Apple Development certificate in the keychain,
-     * after `OU=`. The list is empty until Xcode has signed in to an Apple account.
-     */
-    const val TEAM_ID_COMMAND: String =
-        "security find-certificate -a -c \"Apple Development\" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | " +
-            "openssl pkcs7 -print_certs -noout | grep subject"
-
     /** Returns the line a phone build prints before it signs: the team [teamId] and [source], where it came from. */
     fun signingWith(teamId: String, source: String): String = "Signing with team $teamId, from $source."
 
@@ -76,7 +68,7 @@ internal object IosApp {
     fun teamIdProblem(teamId: String, source: String): String? {
         if (teamIdPattern.matches(teamId)) return null
         return "The team id \"$teamId\" from $source is not ten capital letters and digits, " +
-            "such as $EXAMPLE_TEAM_ID; a team's name is not its id. $TEAM_ID_COMMAND prints the ids after OU=."
+            "such as $EXAMPLE_TEAM_ID; a team's name is not its id. ./gradlew checkIosSetup lists the team ids of your certificates."
     }
 
     /**

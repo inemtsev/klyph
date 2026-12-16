@@ -26,6 +26,9 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
 - Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
 - Gradle plugin: `klyph.ios.teamId`, which wins over `ios { teamId }`, and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
+- Gradle plugin: `checkIosSetup` checks Xcode, the signing certificate, the team id, the phone, Developer Mode and the app's profile, one line each with the fix.
+- Gradle plugin: without a team id, the phone tasks print the `klyph.ios.teamId` line for each team with a certificate in the keychain.
+- Gradle plugin: `runIosDevice` waits up to a minute for a locked phone to be unlocked, then starts the game.
 
 ### Changed
 

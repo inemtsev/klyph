@@ -276,6 +276,7 @@ CI job (no display, no GPU) uses it; the Windows job runs it in bash like its ot
 ./gradlew :games:shooter:distribute                             # zip in games/shooter/build/distributions/, runs without SDL3 installed
 ./gradlew :games:squish:runIosDevice -Pklyph.autopilot=1 -Pklyph.seconds=10   # release app on the paired iPhone; needs klyph.ios.teamId
 ./gradlew :sandbox:runIosDevice -Pklyph.frames=300 -Pklyph.screenshot=120:build/phone.png   # the PNG comes back to build/phone.png
+./gradlew :games:squish:checkIosSetup                       # one line per iOS requirement, with the fix; fails if one is missing
 ./gradlew :benchmarks:benchmarkSpritesOffscreen -Pklyph.sprites=100000
 ./gradlew :benchmarks:benchmarkSprites -Pklyph.sprites=50000     # in a window
 ./gradlew :benchmarks:benchmarkHierarchy -Pklyph.sprites=5000 -Pklyph.children=8
@@ -417,9 +418,45 @@ the engine's capture line (`CaptureLines`); every `KLYPH_*` shell variable and t
 malformed `klyph.screenshot` or a path on the Mac stops `checkIosRun` before anything links. Without a Mac with the iPhone SDK, a bundle id,
 both iOS targets or (for the device tasks) a team id, those tasks stay registered and stop with
 the reason (`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off
-stops too. The setup stops (no Xcode, no team id, no paired phone, Developer Mode, the untrusted
-developer) are the sentences of `IosSetup`, and `IosFailures` maps recorded tool output to them;
-output it does not know is shown as it is with the log's path.
+stops too. The setup stops (no Xcode, no team id, no paired phone, Developer Mode, a phone that
+stayed locked, the untrusted developer, an ended profile) are the sentences of `IosSetup`, and
+`IosFailures` maps recorded tool output to them (the untrusted developer and the locked launch);
+output it does not know is shown as it is with the log's path. `checkIosSetup` (`CheckIosSetup`,
+`IosSetupCheck`, registered on a Mac even when the other iOS tasks are stops, a stop with
+`IosSetup.notAMac` elsewhere) prints one `SetupLine` per requirement at the quiet log level,
+`ok`, `FAIL` or `UNKNOWN` (a tool that could not answer, which does not pass), and `note` lines
+that count as nothing, and fails after the last: the Mac, `xcode-select -p` (the Command Line
+Tools or a missing folder fail, with a `DEVELOPER_DIR` fix when the variable is set; an empty
+one counts as unset), `xcodebuild -version` against `IosSetup.MINIMUM_XCODE` (26.0), the iPhone
+SDK, an Apple Development certificate (`security find-certificate -a -c "Apple Development" -p`,
+read with the JDK's X.509 classes for `OU`, `O`, the end and the SHA-1, which must be among the
+valid identities of `security find-identity -v -p codesigning`, `IosSigning`; named by team id,
+team name and end, never by its common name, which holds the developer's Apple ID or name; one
+per team; `FAIL` without a team id and a certificate, `FAIL` naming the keychain's teams when the
+set team has none but others have, which the phone tasks only warn of, and a note when there is
+none at all), the
+team id (without one, a `klyph.ios.teamId=<id>` line per team, `IosSetup.teamIdHint`), the phone
+(`IosDevices.findPhone`, with a 120 s limit, as `devicectl` may run `xcodebuild -runFirstLaunch`
+first after an Xcode update), Developer Mode, a `note` on the lock (`devicectl device info
+lockState`, `result.passcodeRequired`, which follows the lock), the `embedded.mobileprovision`
+end of each phone app built (`security cms -D -i`, `FAIL` once ended, named a day ahead), and a
+`FAIL` line `Build` with the build's own stop (`IosStops`) unless that is the missing SDK.
+`devicectl` writes its JSON into files in the task's temporary folder. Each check is a pure
+function in `IosChecks` or `IosSigningChecks` over a `ToolResult`, tested against outputs
+recorded on this Mac in `src/test/resources/ios/setup/` and certificates `keytool` makes in the
+test; the tools run through `ProcessTools`, with standard input closed so nothing can ask, a
+time limit and a bounded wait for the output reader, and only in task actions. The phone tasks
+check first and print only what fails: `selectIosDevice` stops for an Xcode older than 26.0 next
+to the phone stops and warns when the team has no certificate, which `xcodebuild
+-allowProvisioningUpdates` makes itself. Nothing about the lock stops a run before the build:
+when the launch is refused as locked (`IosFailures.LOCKED`), `IosDeviceRun` prints
+`IosSetup.waitingForUnlock`, asks `lockState` about every second and launches again once it
+reads unlocked, and every 10 s whatever it reads (only that when it cannot be asked), giving up
+after 60 s with `IosSetup.launchLocked` (`LockWait` holds the three durations, short in the
+tests); a refused launch's error block, held back because its first line is `ERROR:`, goes to
+the console file only, and Ctrl-C ends the wait at once. Without a team id the phone tasks are
+`IosTeamIdStop`s, which read the keychain when they run for the same hint; the plugin never uses
+an id nobody set. No simulator runtime is checked: games do not run in the simulator yet.
 iOS binaries link with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`,
 and a simulator test binary also with an rpath to the framework folder. `Sdl.init` calls
 `SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start;

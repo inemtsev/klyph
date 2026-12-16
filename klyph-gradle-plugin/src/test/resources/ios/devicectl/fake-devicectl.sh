@@ -1,6 +1,12 @@
 #!/bin/bash
 # Stands in for `xcrun devicectl` in IosDeviceRunTest. The first argument names the scenario;
 # the rest are devicectl's. Every call is written to calls.txt beside this script.
+#
+# The lock scenarios count the launches and lock state questions in launches.txt and asks.txt:
+#   locked        every launch is refused as locked, and the phone reads locked.
+#   unlock-later  the first launch is refused and the phone reads locked once, then unlocked.
+#   flag-stuck    the phone always reads locked; the second launch starts the app.
+#   no-lockstate  the lock state cannot be asked; the second launch starts the app.
 scenario="$1"
 shift
 dir="$(cd "$(dirname "$0")" && pwd)"
@@ -38,6 +44,37 @@ case "$1 $2" in
         echo "File received from Device"
         echo "$destination"
         exit 0
+        ;;
+    "device info")
+        echo x >> "$dir/asks.txt"
+        asks=$(wc -l < "$dir/asks.txt")
+        case "$scenario" in
+            no-lockstate)
+                echo "ERROR: The specified device was not found." >&2
+                exit 1
+                ;;
+            unlock-later) [ "$asks" -gt 1 ] && state=unlocked || state=locked ;;
+            *) state=locked ;;
+        esac
+        cp "$dir/lockstate-$state.json" "$json"
+        exit 0
+        ;;
+    "device process")
+        echo x >> "$dir/launches.txt"
+        launches=$(wc -l < "$dir/launches.txt")
+        case "$scenario" in
+            locked)
+                cat "$dir/launch-locked.console"
+                exit 1
+                ;;
+            unlock-later | flag-stuck | no-lockstate)
+                if [ "$launches" -eq 1 ]; then
+                    cat "$dir/launch-locked.console"
+                    exit 1
+                fi
+                scenario=exit0
+                ;;
+        esac
         ;;
 esac
 

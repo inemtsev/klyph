@@ -13,6 +13,14 @@ internal object Devicectl {
     /** The command that starts `devicectl`. */
     val TOOL: List<String> = listOf("xcrun", "devicectl")
 
+    /** Returns the command that writes the devices this Mac knows into [jsonOutput]. */
+    fun listCommand(jsonOutput: File, tool: List<String> = TOOL): List<String> =
+        tool + listOf("list", "devices", "--json-output", jsonOutput.path)
+
+    /** Returns the command that asks the phone [identifier] whether it is locked and writes the answer into [jsonOutput]. */
+    fun lockStateCommand(identifier: String, jsonOutput: File, tool: List<String> = TOOL): List<String> =
+        tool + listOf("device", "info", "lockState", "--device", identifier, "--timeout", "10", "--json-output", jsonOutput.path)
+
     /** Returns the command that installs [app] on the device whose CoreDevice id is [identifier]. */
     fun installCommand(tool: List<String>, identifier: String, app: File, jsonOutput: File): List<String> =
         tool + listOf("device", "install", "app", "--device", identifier, app.path, "--json-output", jsonOutput.path)
@@ -57,6 +65,9 @@ internal object Devicectl {
      * waiting for and ending the app, which the run task replaces with its own lines.
      */
     fun isOwnLine(line: String): Boolean = ownLines.any { it.matches(line.trim()) }
+
+    /** Returns whether [line] is `devicectl`'s report that the app started, which comes before the app's own output. */
+    fun isLaunchLine(line: String): Boolean = ownLines.first().matches(line.trim())
 }
 
 private val TERMINATED_WITH_CODE = Regex("The app terminated with the exit code (-?\\d+)\\.")

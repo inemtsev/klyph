@@ -35,7 +35,10 @@ class IosDeviceRunTest {
     init {
         File("src/test/resources/ios/devicectl/fake-devicectl.sh").copyTo(script)
         script.setExecutable(true)
-        File("src/test/resources/ios/devicectl/launch-refused.console").copyTo(File(directory, "launch-refused.console"))
+        val fixtures = listOf("launch-refused.console", "launch-locked.console", "lockstate-locked.json", "lockstate-unlocked.json")
+        for (name in fixtures) {
+            File("src/test/resources/ios/devicectl/$name").copyTo(File(directory, name))
+        }
     }
 
     @AfterTest
@@ -43,10 +46,20 @@ class IosDeviceRunTest {
         directory.deleteRecursively()
     }
 
-    private fun run(scenario: String, environment: Map<String, String> = emptyMap(), screenshot: String? = null) {
-        IosDeviceRun(listOf(script.path, scenario), logs, "runIosDevice", console)
+    /** A wait for the unlock that gives up after 1.5 s, asks every 100 ms and launches again every 500 ms. */
+    private val shortWait = LockWait(giveUpMillis = 1_500, pollMillis = 100, retryMillis = 500)
+
+    private fun run(
+        scenario: String,
+        environment: Map<String, String> = emptyMap(),
+        screenshot: String? = null,
+        lockWait: LockWait = shortWait,
+    ) {
+        IosDeviceRun(listOf(script.path, scenario), logs, "runIosDevice", console, lockWait = lockWait)
             .run(app, "com.example.hello", device, environment, screenshot, root)
     }
+
+    private fun countOf(name: String): Int = File(directory, name).takeIf { it.isFile }?.readLines()?.size ?: 0
 
     private fun calls(): List<String> = File(directory, "calls.txt").readLines()
 
@@ -108,6 +121,74 @@ class IosDeviceRunTest {
         assertTrue(failure.message.orEmpty().startsWith(IosSetup.untrustedDeveloper("com.example.hello")), failure.message)
         // The refusal itself streamed to the console as it came.
         assertTrue(appLines.any { it.second.startsWith("ERROR: The application failed to launch.") })
+    }
+
+    @Test
+    fun aPhoneUnlockedDuringTheWaitStartsTheGame() {
+        run("unlock-later")
+        assertEquals(2, countOf("launches.txt"), "The run launched again as soon as the phone read unlocked.")
+        assertEquals(2, countOf("asks.txt"))
+        assertContains(taskLines, IosSetup.waitingForUnlock("Test iPhone"))
+        assertEquals("com.example.hello exited with code 0.", taskLines.last())
+        // The refused launch's error block went to the console file only.
+        assertEquals(listOf("first line", "second line"), appLines.map { it.second })
+        val saved = File(logs, "runIosDevice.console").readText()
+        assertContains(saved, "because the device was not, or could not be, unlocked")
+        assertContains(saved, "first line\n")
+    }
+
+    @Test
+    fun aPhoneThatStaysLockedStopsTheRunAfterTheWait() {
+        val started = System.nanoTime()
+        val failure = assertFailsWith<GradleException> { run("locked") }
+        val took = (System.nanoTime() - started) / 1_000_000
+        assertTrue(failure.message.orEmpty().startsWith(IosSetup.launchLocked("com.example.hello")), failure.message)
+        assertContains(failure.message.orEmpty(), "The tool's output is in ${File(logs, "runIosDevice.console")}.")
+        assertTrue(took in 1_400..4_000, "The wait took $took ms.")
+        // The first launch, then one every 500 ms.
+        assertTrue(countOf("launches.txt") in 3..5, "${countOf("launches.txt")} launches")
+        assertTrue(countOf("asks.txt") >= 5, "${countOf("asks.txt")} questions")
+        // Only the last refused launch reaches the terminal.
+        assertEquals(1, appLines.count { it.second.startsWith("ERROR: The application failed to launch.") }, "$appLines")
+    }
+
+    @Test
+    fun aLockFlagThatStaysLockedCostsOnlyTheRetryInterval() {
+        run("flag-stuck")
+        assertEquals(2, countOf("launches.txt"))
+        assertTrue(countOf("asks.txt") >= 3, "The run kept asking until the retry: ${countOf("asks.txt")} questions")
+        assertEquals("com.example.hello exited with code 0.", taskLines.last())
+    }
+
+    @Test
+    fun aPhoneThatCannotBeAskedGetsOnlyTheRetries() {
+        run("no-lockstate")
+        assertEquals(2, countOf("launches.txt"))
+        assertEquals(1, countOf("asks.txt"), "The run asked again after the phone could not be asked.")
+        assertEquals("com.example.hello exited with code 0.", taskLines.last())
+    }
+
+    @Test
+    fun anInterruptDuringTheWaitEndsTheRunAtOnce() {
+        var error: Throwable? = null
+        val thread = Thread {
+            try {
+                run("locked", lockWait = LockWait())
+            } catch (e: InterruptedException) {
+                error = e
+            }
+        }
+        thread.start()
+        val deadline = System.currentTimeMillis() + 10_000
+        while (IosSetup.waitingForUnlock("Test iPhone") !in taskLines && System.currentTimeMillis() < deadline) Thread.sleep(20)
+        assertContains(taskLines, IosSetup.waitingForUnlock("Test iPhone"))
+        val start = System.nanoTime()
+        thread.interrupt()
+        thread.join(10_000)
+        val took = (System.nanoTime() - start) / 1_000_000
+        assertFalse(thread.isAlive, "The run did not end after the interrupt.")
+        assertTrue(error is InterruptedException, "The run ended with $error instead of the interrupt.")
+        assertTrue(took < 2_000, "The run took $took ms to end.")
     }
 
     @Test

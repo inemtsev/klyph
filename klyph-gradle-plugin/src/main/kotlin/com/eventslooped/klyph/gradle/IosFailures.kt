@@ -27,8 +27,18 @@ internal object IosFailures {
         stop = IosSetup::untrustedDeveloper,
     )
 
+    /**
+     * The phone was locked when the app was to start: CoreDeviceError 10002, which SpringBoard
+     * denied "for reason: Locked". Recorded on Xcode 27.1 with iOS 27.2.1.
+     */
+    val LOCKED: IosFailure = IosFailure(
+        name = "locked phone",
+        texts = listOf("because the device was not, or could not be, unlocked", "(SBMainWorkspace) for reason: Locked"),
+        stop = IosSetup::launchLocked,
+    )
+
     /** Every recognised stop, the first match winning. */
-    val all: List<IosFailure> = listOf(UNTRUSTED_DEVELOPER)
+    val all: List<IosFailure> = listOf(UNTRUSTED_DEVELOPER, LOCKED)
 
     /** Returns the stop [output] shows for [bundleId], or `null` when it matches no recorded text. */
     fun explainOrNull(output: String, bundleId: String): String? = all.firstOrNull { it.matches(output) }?.stop?.invoke(bundleId)

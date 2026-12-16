@@ -89,13 +89,13 @@ class IosAppTest {
         assertContains(IosStops.missingBundleId(), "klyph { ios { bundleId = \"com.example.mygame\" } }")
         // The property only replaces an id the block sets, so the stop does not offer it.
         assertFalse(IosStops.missingBundleId().contains("-Pklyph.ios.bundleId"))
-        val team = IosSetup.missingTeamId("assembleIosDevice")
-        assertContains(team, "assembleIosDevice")
-        assertContains(team, "klyph.ios.teamId=ABCDE12345")
+        val team = IosSetup.missingTeamId("assembleIosDevice", IosSetup.teamIdHint(emptyList(), java.time.Instant.EPOCH))
+        assertContains(team, "assembleIosDevice signs the app with your Apple team, and no team id is set.")
+        assertContains(team, "klyph.ios.teamId=")
         assertContains(team, "~/.gradle/gradle.properties")
-        assertContains(team, "klyph { ios { teamId")
-        assertContains(team, "security find-certificate -a -c \"Apple Development\" -p")
-        assertContains(team, "once Xcode has signed in to your Apple account")
+        assertContains(team, "Settings, Accounts")
+        val wrong = IosApp.teamIdProblem("Jane Doe", "klyph { ios { teamId } }").orEmpty()
+        assertContains(wrong, "./gradlew checkIosSetup lists the team ids of your certificates.")
         assertContains(IosStops.targetsLeaveIosOut("klyph.targets"), "add ios to it, as in -Pklyph.targets=host,ios.")
     }
 

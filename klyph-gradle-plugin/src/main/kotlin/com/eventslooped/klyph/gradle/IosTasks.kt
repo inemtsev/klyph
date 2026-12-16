@@ -27,6 +27,8 @@ import org.gradle.work.DisableCachingByDefault
 import java.io.File
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
+import java.time.Instant
+import java.time.ZoneId
 import java.util.Properties
 import javax.inject.Inject
 
@@ -227,15 +229,28 @@ internal abstract class GenerateIosProject @Inject constructor(private val objec
 }
 
 /**
- * Picks the iPhone or iPad a phone build is for from `devicectl`'s device list, prints it and
- * writes its ids into [deviceFile] for the tasks that build for it. `-Pklyph.ios.device` picks
- * one by name, UDID or identifier.
+ * Makes the checks a phone build needs before anything links, then picks the iPhone or iPad it
+ * is for from `devicectl`'s device list, prints it and writes its ids into [deviceFile] for the
+ * tasks that build for it. An Xcode older than [IosSetup.MINIMUM_XCODE], no phone, an unpaired
+ * one or one with Developer Mode off stops the build, every such sentence at once; a keychain
+ * without a certificate of [teamId] is only a warning, as `xcodebuild` makes one when Xcode is
+ * signed in. `-Pklyph.ios.device` picks the phone by name, UDID or identifier.
  */
 @DisableCachingByDefault(because = "Asks which phones are connected now.")
 internal abstract class SelectIosDevice @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
     @get:Input
     @get:Optional
     abstract val wanted: Property<String>
+
+    /** The team that signs the build, whose certificate the checks look for. */
+    @get:Input
+    @get:Optional
+    abstract val teamId: Property<String>
+
+    /** The shell's `DEVELOPER_DIR`, which wins over `xcode-select`. */
+    @get:Input
+    @get:Optional
+    abstract val developerDirectory: Property<String>
 
     /** Where `devicectl` writes its list, kept for a look when the choice surprises. */
     @get:Internal
@@ -250,27 +265,35 @@ internal abstract class SelectIosDevice @Inject constructor(private val exec: Ex
 
     @TaskAction
     fun select() {
+        val started = System.nanoTime()
+        val build = teamId.orNull?.let {
+            IosSetupCheck(ProcessTools(developerDirectory.orNull), Instant.now(), ZoneId.systemDefault(), temporaryDir).phoneBuild(it)
+        }
+        for (warning in build?.warnings.orEmpty()) logger.warn(warning)
         val list = listFile.get().asFile
         list.parentFile.mkdirs()
         list.delete()
         CommandRunner(exec).run(listOf("xcrun", "devicectl", "list", "devices", "--json-output", list.path))
-        when (val choice = IosDevices.choose(IosDevices.parse(list.readText()), wanted.orNull)) {
-            is DeviceChoice.Failed -> throw GradleException(choice.message)
-            is DeviceChoice.Chosen -> {
-                for (note in choice.notes) logger.lifecycle(note)
-                val device = choice.device
-                val udid = device.udid
-                    ?: throw GradleException("devicectl gives no UDID for ${device.describe()}. The device list is in $list.")
-                logger.lifecycle("iOS device: ${device.describe()}, UDID $udid")
-                val properties = Properties()
-                properties["name"] = device.name
-                properties["udid"] = udid
-                properties["identifier"] = device.identifier
-                // Gradle makes the folder of an output file, but the task does not count on it.
-                val file = deviceFile.get().asFile.apply { parentFile.mkdirs() }
-                file.outputStream().use { properties.store(it, null) }
-            }
-        }
+        val choice = IosDevices.choose(IosDevices.parse(list.readText()), wanted.orNull)
+        logger.info("The checks before the phone build took ${(System.nanoTime() - started) / NANOS_PER_MILLI} ms.")
+        val stops = build?.stops.orEmpty() + listOfNotNull((choice as? DeviceChoice.Failed)?.message)
+        if (stops.isNotEmpty()) throw GradleException(stops.joinToString("\n"))
+        write((choice as DeviceChoice.Chosen), list)
+    }
+
+    private fun write(choice: DeviceChoice.Chosen, list: File) {
+        for (note in choice.notes) logger.lifecycle(note)
+        val device = choice.device
+        val udid = device.udid ?: throw GradleException("devicectl gives no UDID for ${device.describe()}. The device list is in $list.")
+        logger.lifecycle("iOS device: ${device.describe()}, UDID $udid")
+        val properties = Properties()
+        // The phone as checkIosSetup and every stop name it, for the run's own lines.
+        properties["description"] = device.describe()
+        properties["udid"] = udid
+        properties["identifier"] = device.identifier
+        // Gradle makes the folder of an output file, but the task does not count on it.
+        val file = deviceFile.get().asFile.apply { parentFile.mkdirs() }
+        file.outputStream().use { properties.store(it, null) }
     }
 }
 
@@ -454,7 +477,7 @@ internal abstract class RunIosApp : DefaultTask() {
         IosDeviceRun(Devicectl.TOOL, logDirectory.get().asFile, name, console).run(
             app = app.get().asFile,
             bundleId = bundleId.get(),
-            device = RunDevice(name = device.getProperty("name"), identifier = device.getProperty("identifier")),
+            device = RunDevice(name = device.getProperty("description"), identifier = device.getProperty("identifier")),
             environment = values,
             screenshot = values["KLYPH_SCREENSHOT"]?.let { RunEnvironment.screenshotPathOf(it) },
             rootDirectory = rootDirectory.get().asFile,

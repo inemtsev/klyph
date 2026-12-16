@@ -93,7 +93,8 @@ class XcodebuildTest {
         val missing = assertIs<IosSupport.Unavailable>(IosSupport.of(KlyphTargets.MACOS_ARM64, null))
         assertEquals(
             "This Mac has no iPhone SDK: xcrun --sdk iphoneos --show-sdk-version failed, as it does with only the Command Line Tools. " +
-                "Install Xcode from the App Store, then run sudo xcode-select -s /Applications/Xcode.app/Contents/Developer.",
+                "Install Xcode from the App Store, then run sudo xcode-select -s /Applications/Xcode.app/Contents/Developer; " +
+                "./gradlew checkIosSetup shows the whole setup.",
             missing.reason,
         )
         assertEquals("27.1", assertIs<IosSupport.Available>(IosSupport.of(KlyphTargets.MACOS_ARM64, "27.1")).sdkVersion)
