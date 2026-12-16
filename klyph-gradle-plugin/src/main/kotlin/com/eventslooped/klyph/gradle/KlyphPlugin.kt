@@ -41,10 +41,11 @@ public class KlyphPlugin : Plugin<Project> {
 /**
  * Turns a project into a klyph library, such as the shared code of a game split into modules:
  * the same targets, SDL3 lookup and link settings for its test binaries as [KlyphPlugin], but no
- * executable, no `entryPoint` and none of the run, asset, distribution or iOS app tasks. On a Mac
- * with the iPhone SDK it also compiles for `iosArm64` and `iosSimulatorArm64` unless a targets
- * property is given, so a game of the same build can make its iOS app; its `iosSimulatorArm64`
- * tests link and run in the iOS Simulator when a targets setting names that target.
+ * executable, no `entryPoint` and none of the run, asset, distribution or iOS app tasks. It
+ * builds for the host alone unless its targets say otherwise; `listOf("host", "ios")` adds
+ * `iosArm64` and `iosSimulatorArm64` on a Mac with the iPhone SDK, for a game of the same build
+ * that makes an iOS app. Its `iosSimulatorArm64` tests link and run in the iOS Simulator when a
+ * targets setting names that target or is `all`.
  *
  * Its id is `com.eventslooped.klyph.library`; configure it through [KlyphExtension].
  */
@@ -71,22 +72,26 @@ private class LocatedSdl3(
  * [host], which holds the host's library only. So a build that configures the host links only the
  * host's executables and test binaries; the other targets still compile. A build without the host
  * target is a cross build (-Pklyph.target=mingwX64 -Psdl3.prefix=<MinGW folder>, or
- * -Pklyph.target=iosArm64) and links them all. Two more things link next to the host: a library's
- * iosSimulatorArm64 test binary, which runs on the Mac that built it, when [namedTargets] holds
- * that target, and the iOS executables of a game with a bundle id ([isIosApp]), which its iOS app
- * is made of.
+ * -Pklyph.target=iosArm64) and links them all. A library's iosSimulatorArm64 test binary, which
+ * runs on the Mac that built it, follows its own rule: it links when the targets setting names
+ * that target or is `all` ([runsSimulatorTests]), and not for `ios` alone, which only compiles.
+ * The iOS executables of a game with a bundle id ([isIosApp]) link too, since its iOS app is made
+ * of them.
  */
 private class LinkRules(
     val host: String,
     targetNames: List<String>,
     private val isLibrary: Boolean,
     private val isIosApp: Boolean,
-    private val namedTargets: List<String>,
+    private val runsSimulatorTests: Boolean,
 ) {
     private val crossBuild = host !in targetNames
 
-    fun linksTests(name: String): Boolean =
-        name == host || crossBuild || (isLibrary && name == KlyphTargets.IOS_SIMULATOR_ARM64 && name in namedTargets)
+    fun linksTests(name: String): Boolean = when {
+        name == host -> true
+        isLibrary && name == KlyphTargets.IOS_SIMULATOR_ARM64 -> runsSimulatorTests
+        else -> crossBuild
+    }
 
     fun linksExecutables(name: String): Boolean = linksTests(name) || (isIosApp && KlyphTargets.isIos(name))
 
@@ -123,7 +128,7 @@ private class KlyphBuild(
         runCinteropsAfterFetch(sdl3)
         val isLibrary = copyAssets == null
         val bundleId = if (isLibrary) null else iosBundleIdOf(project, extension)
-        val links = LinkRules(host, targetNames, isLibrary, isIosApp = bundleId != null, namedTargets = extension.namedTargets())
+        val links = LinkRules(host, targetNames, isLibrary, isIosApp = bundleId != null, runsSimulatorTests = extension.namesSimulator())
         val iosSupport = if (targetNames.any { KlyphTargets.isIos(it) }) iosSupportOf(project, host) else null
         val iosExecutables = mutableMapOf<Pair<String, NativeBuildType>, Executable>()
         for (name in targetNames) {
@@ -521,12 +526,10 @@ private class KlyphBuild(
             extension.targets.convention(listOf("host"))
             extension.ios.displayName.convention(project.name)
             extension.ios.teamId.convention(project.providers.gradleProperty("klyph.ios.teamId"))
-            // A game adds the iOS targets for its app; a library adds them for a game of the
-            // same build that may have one.
-            extension.addsIosTargets = {
-                (!game || iosBundleIdOf(project, extension) != null) &&
-                    iosSupportOf(project, extension.hostTarget.get()) is IosSupport.Available
-            }
+            extension.buildsIos = { iosSupportOf(project, extension.hostTarget.get()) is IosSupport.Available }
+            // A game adds the iOS targets for its app. A library adds them only when its
+            // targets name them, as with listOf("host", "ios").
+            extension.addsIosTargets = { game && iosBundleIdOf(project, extension) != null && extension.buildsIos() }
 
             val copyAssets = if (!game) {
                 null

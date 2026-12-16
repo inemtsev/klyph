@@ -96,18 +96,18 @@ class IosAppTest {
         assertContains(team, "klyph { ios { teamId")
         assertContains(team, "security find-certificate -a -c \"Apple Development\" -p")
         assertContains(team, "once Xcode has signed in to your Apple account")
-        assertContains(IosStops.targetsLeaveIosOut("klyph.targets"), "-Pklyph.targets=host,iosArm64,iosSimulatorArm64")
+        assertContains(IosStops.targetsLeaveIosOut("klyph.targets"), "add ios to it, as in -Pklyph.targets=host,ios.")
     }
 
     @Test
     fun targetPropertyTakesOneNameSoTheAdviceIsTheListProperty() {
         val message = IosStops.targetsLeaveIosOut("klyph.target")
         assertEquals(
-            "-Pklyph.target names one target, and the iOS app tasks link two, iosArm64 and iosSimulatorArm64. " +
-                "Drop it, or pass -Pklyph.targets=host,iosArm64,iosSimulatorArm64 instead.",
+            "-Pklyph.target leaves out iosArm64 or iosSimulatorArm64, which the iOS app tasks link. " +
+                "Drop it, or pass -Pklyph.targets=host,ios instead.",
             message,
         )
-        assertFalse(message.contains("name both targets in it"))
+        assertFalse(message.contains("add ios to it"))
     }
 
     @Test

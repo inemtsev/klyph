@@ -47,10 +47,10 @@ internal object IosStops {
      * [property] leaves out an iOS target the app needs.
      */
     fun targetsLeaveIosOut(property: String): String = if (property == "klyph.target") {
-        "-Pklyph.target names one target, and the iOS app tasks link two, iosArm64 and iosSimulatorArm64. " +
-            "Drop it, or pass -Pklyph.targets=host,iosArm64,iosSimulatorArm64 instead."
+        "-Pklyph.target leaves out iosArm64 or iosSimulatorArm64, which the iOS app tasks link. " +
+            "Drop it, or pass -Pklyph.targets=host,ios instead."
     } else {
         "-P$property leaves out iosArm64 or iosSimulatorArm64, which the iOS app tasks link. " +
-            "Drop the property, or name both targets in it, as in -P$property=host,iosArm64,iosSimulatorArm64."
+            "Drop the property, or add ios to it, as in -P$property=host,ios."
     }
 }
