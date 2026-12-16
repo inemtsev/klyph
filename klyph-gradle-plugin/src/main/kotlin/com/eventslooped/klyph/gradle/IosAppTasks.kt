@@ -4,6 +4,7 @@ import org.gradle.api.Project
 import org.gradle.api.Task
 import org.gradle.api.provider.Provider
 import org.gradle.api.services.BuildService
+import org.gradle.api.services.BuildServiceParameters
 import org.gradle.api.tasks.TaskProvider
 import org.jetbrains.kotlin.gradle.plugin.mpp.Executable
 import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
@@ -11,9 +12,10 @@ import java.io.File
 
 /**
  * Registers the iOS app tasks of a game: `generateIosProject`, `assembleIosSimulator[Debug]`,
- * `assembleIosDevice[Debug]`, `openIosProject` and the `selectIosDevice` they use. When the build
- * cannot make an app, each is an [IosStop] that names the fix and depends on nothing, so the
- * stop comes before anything links; the phone builds stop the same way without a team id.
+ * `assembleIosDevice[Debug]`, `runIosDevice[Debug]`, `openIosProject` and the `selectIosDevice`
+ * and `checkIosRun` they use. When the build cannot make an app, each is an [IosStop] that names
+ * the fix and depends on nothing, so the stop comes before anything links; the phone builds and
+ * runs stop the same way without a team id.
  */
 internal class IosAppTasks(private val project: Project, private val extension: KlyphExtension) {
     private val tasks = project.tasks
@@ -71,13 +73,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
 
         app(SIMULATOR, "Release", simulatorRelease, generate, device = null)
         app(SIMULATOR_DEBUG, "Debug", simulatorDebug, generate, device = null)
-        if (team == null) {
-            stopTask(DEVICE, IosStops.missingTeamId(DEVICE))
-            stopTask(DEVICE_DEBUG, IosStops.missingTeamId(DEVICE_DEBUG))
-        } else {
-            app(DEVICE, "Release", phoneRelease, generate, select, team)
-            app(DEVICE_DEBUG, "Debug", phoneDebug, generate, select, team)
-        }
+        phoneTasks(team, bundleId, name, phoneDebug, phoneRelease, generate, select)
         tasks.register(OPEN, OpenIosProject::class.java) {
             describe(OPEN)
             dependsOn(generate, phoneDebug.linkTaskProvider, phoneRelease.linkTaskProvider)
@@ -95,6 +91,38 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             deviceFile.set(out.map { it.file("device.properties") })
         }
 
+    /**
+     * Registers the phone builds and runs, or, without [team], stops that name it, and the
+     * `checkIosRun` the runs start with.
+     */
+    private fun phoneTasks(
+        team: IosSetting?,
+        bundleId: String,
+        name: String,
+        phoneDebug: Executable,
+        phoneRelease: Executable,
+        generate: TaskProvider<GenerateIosProject>,
+        select: TaskProvider<SelectIosDevice>,
+    ) {
+        if (team == null) {
+            for (task in listOf(DEVICE, DEVICE_DEBUG, RUN, RUN_DEBUG)) stopTask(task, IosSetup.missingTeamId(task))
+        } else {
+            val check = tasks.register(CHECK_RUN, CheckIosRun::class.java) {
+                description = "Checks that the KLYPH_* run properties can go to a phone, before anything links."
+                properties.set(project.providers.gradlePropertiesPrefixedBy("klyph."))
+                environment.set(project.providers.environmentVariablesPrefixedBy("KLYPH_"))
+            }
+            // A path on the Mac stops the run before the phone is asked for and before the slow links.
+            for (task in listOf(generate, select, phoneDebug.linkTaskProvider, phoneRelease.linkTaskProvider)) {
+                task.configure { mustRunAfter(check) }
+            }
+            val release = app(DEVICE, "Release", phoneRelease, generate, select, team)
+            val debug = app(DEVICE_DEBUG, "Debug", phoneDebug, generate, select, team)
+            run(RUN, "Release", release, select, check, bundleId, name)
+            run(RUN_DEBUG, "Debug", debug, select, check, bundleId, name)
+        }
+    }
+
     private fun app(
         taskName: String,
         configuration: String,
@@ -102,9 +130,9 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         generate: TaskProvider<GenerateIosProject>,
         device: TaskProvider<SelectIosDevice>?,
         team: IosSetting? = null,
-    ) {
+    ): TaskProvider<BuildIosApp> {
         val service = xcodebuild
-        tasks.register(taskName, BuildIosApp::class.java) {
+        return tasks.register(taskName, BuildIosApp::class.java) {
             describe(taskName)
             usesService(service)
             xcodebuildService.set(service)
@@ -124,23 +152,51 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         }
     }
 
-    /**
-     * The build's one [XcodebuildService], looked up once for the project's builds. The first copy
-     * of the plugin to register it records its class in the build's extra properties. Should
-     * another copy, loaded by another class loader, find a different class there, it registers
-     * its own service under a second name, which serializes only its own builds. Comparing the
-     * classes leaves the service itself unmade until a task runs.
-     */
-    private val xcodebuild: Provider<out BuildService<*>> by lazy {
-        val extra = project.gradle.extensions.extraProperties
-        val own = XcodebuildService::class.java
-        if (!extra.has(SERVICE_OWNER_KEY)) extra.set(SERVICE_OWNER_KEY, own)
-        val name = if (extra.get(SERVICE_OWNER_KEY) === own) {
-            XcodebuildService.NAME
-        } else {
-            "${XcodebuildService.NAME}-${System.identityHashCode(own)}"
+    private fun run(
+        taskName: String,
+        configuration: String,
+        assemble: TaskProvider<BuildIosApp>,
+        select: TaskProvider<SelectIosDevice>,
+        check: TaskProvider<CheckIosRun>,
+        bundleId: String,
+        name: String,
+    ) {
+        val service = deviceRun
+        tasks.register(taskName, RunIosApp::class.java) {
+            describe(taskName)
+            usesService(service)
+            deviceRunService.set(service)
+            dependsOn(check, assemble)
+            this.bundleId.set(bundleId)
+            app.set(out.map { it.dir("derived/" + Xcodebuild.productPath(name, configuration, "iphoneos")) })
+            deviceFile.set(select.flatMap { it.deviceFile })
+            properties.set(project.providers.gradlePropertiesPrefixedBy("klyph."))
+            environment.set(project.providers.environmentVariablesPrefixedBy("KLYPH_"))
+            rootDirectory.set(project.layout.settingsDirectory)
+            logDirectory.set(out.map { it.dir("logs") })
         }
-        project.gradle.sharedServices.registerIfAbsent(name, own) { maxParallelUsages.set(1) }
+    }
+
+    /** The build's one [XcodebuildService], looked up once for the project's builds. */
+    private val xcodebuild: Provider<out BuildService<*>> by lazy { oneAtATime(XcodebuildService.NAME, XcodebuildService::class.java) }
+
+    /** The build's one [DeviceRunService], looked up once for the project's runs. */
+    private val deviceRun: Provider<out BuildService<*>> by lazy { oneAtATime(DeviceRunService.NAME, DeviceRunService::class.java) }
+
+    /**
+     * Returns the build's one service of [type] registered as [name] with `maxParallelUsages = 1`,
+     * so the tasks that use it run one at a time. The first copy of the plugin to register [name]
+     * records its class in the build's extra properties. Should another copy, loaded by another
+     * class loader, find a different class there, it registers its own service under a second
+     * name, which serializes only its own tasks. Comparing the classes leaves the service itself
+     * unmade until a task runs.
+     */
+    private fun <T : BuildService<BuildServiceParameters.None>> oneAtATime(name: String, type: Class<T>): Provider<out BuildService<*>> {
+        val extra = project.gradle.extensions.extraProperties
+        val key = "$SERVICE_OWNER_KEY.$name"
+        if (!extra.has(key)) extra.set(key, type)
+        val unique = if (extra.get(key) === type) name else "$name-${System.identityHashCode(type)}"
+        return project.gradle.sharedServices.registerIfAbsent(unique, type) { maxParallelUsages.set(1) }
     }
 
     /**
@@ -172,7 +228,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
     companion object {
         const val GROUP: String = "application"
         private const val TEAM_ID_PROPERTY = "klyph.ios.teamId"
-        private const val SERVICE_OWNER_KEY = "com.eventslooped.klyph.xcodebuildServiceClass"
+        private const val SERVICE_OWNER_KEY = "com.eventslooped.klyph.serviceClass"
         const val GENERATE: String = "generateIosProject"
         const val SIMULATOR: String = "assembleIosSimulator"
         const val SIMULATOR_DEBUG: String = "assembleIosSimulatorDebug"
@@ -180,6 +236,9 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         const val DEVICE_DEBUG: String = "assembleIosDeviceDebug"
         const val OPEN: String = "openIosProject"
         const val SELECT: String = "selectIosDevice"
+        const val RUN: String = "runIosDevice"
+        const val RUN_DEBUG: String = "runIosDeviceDebug"
+        const val CHECK_RUN: String = "checkIosRun"
 
         /** The public iOS tasks and their descriptions, as `./gradlew tasks` shows them. */
         val TASKS: Map<String, String> = linkedMapOf(
@@ -190,6 +249,11 @@ internal class IosAppTasks(private val project: Project, private val extension: 
                 "Release is the default because a debug build runs too slowly on a phone to judge a game by. Needs klyph.ios.teamId.",
             DEVICE_DEBUG to "Builds and signs the iPhone app from the debug executable, for the paired iPhone, cable before Wi-Fi. " +
                 "Needs klyph.ios.teamId.",
+            RUN to "Installs the release iPhone app on the paired iPhone and runs it, its output streamed here, " +
+                "failing unless it exits with code 0. Release because a debug build runs too slowly on a phone to judge a game by. " +
+                "Run properties such as -Pklyph.frames reach the app. Needs klyph.ios.teamId.",
+            RUN_DEBUG to "Installs the debug iPhone app on the paired iPhone and runs it, its output streamed here, " +
+                "failing unless it exits with code 0. Needs klyph.ios.teamId.",
             OPEN to "Links the phone executables, writes the Xcode project and opens it in Xcode, for its debugger and Instruments.",
         )
     }

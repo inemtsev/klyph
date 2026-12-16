@@ -1,0 +1,117 @@
+#!/bin/bash
+# Stands in for `xcrun devicectl` in IosDeviceRunTest. The first argument names the scenario;
+# the rest are devicectl's. Every call is written to calls.txt beside this script.
+scenario="$1"
+shift
+dir="$(cd "$(dirname "$0")" && pwd)"
+echo "$*" >> "$dir/calls.txt"
+
+json=""
+destination=""
+previous=""
+for argument in "$@"; do
+    [ "$previous" = "--json-output" ] && json="$argument"
+    [ "$previous" = "--destination" ] && destination="$argument"
+    previous="$argument"
+done
+
+result() {
+    printf '{"info":{"outcome":"success"},"result":{"terminationResult":%s}}\n' "$1" > "$json"
+}
+
+case "$1 $2" in
+    "device install")
+        if [ "$scenario" = "install-fails" ]; then
+            echo "ERROR: The application could not be installed: no space left." >&2
+            exit 1
+        fi
+        echo "App installed:"
+        exit 0
+        ;;
+    "device copy")
+        if [ "$scenario" = "screenshot-empty" ]; then
+            : > "$destination"
+            echo "File received from Device"
+            exit 0
+        fi
+        printf 'PNG' > "$destination"
+        echo "File received from Device"
+        echo "$destination"
+        exit 0
+        ;;
+esac
+
+echo "Launched application with com.example.hello bundle identifier."
+echo "Waiting for the application to terminate…"
+case "$scenario" in
+    exit0)
+        echo "first line"
+        sleep 1
+        echo "second line" >&2
+        result '{"exitCode":0,"wasCoreDumpCreated":false}'
+        echo "The app terminated with the exit code 0."
+        exit 0
+        ;;
+    exit3)
+        echo "Ran 180 frames."
+        result '{"exitCode":3,"wasCoreDumpCreated":false}'
+        echo "The app terminated with the exit code 3."
+        exit 3
+        ;;
+    console-only)
+        echo "Ran 1 frames."
+        echo "The app terminated with the exit code 1."
+        exit 1
+        ;;
+    signal9)
+        result '{"terminatingSignal":9,"wasCoreDumpCreated":false}'
+        echo "App terminated due to signal 9."
+        exit 1
+        ;;
+    refused)
+        cat "$dir/launch-refused.console"
+        exit 1
+        ;;
+    screenshot)
+        folder="/private/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/Library/Application Support/hello"
+        echo "klyph: frame capture a.png saved to $folder/a.png"
+        echo "klyph: frame capture shots/a.png saved to $folder/shots/a.png"
+        result '{"exitCode":0,"wasCoreDumpCreated":false}'
+        exit 0
+        ;;
+    screenshot-empty)
+        echo "klyph: frame capture a.png saved to /var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/Documents/a.png"
+        result '{"exitCode":0,"wasCoreDumpCreated":false}'
+        exit 0
+        ;;
+    no-screenshot)
+        echo "Ran 5 frames."
+        result '{"exitCode":2,"wasCoreDumpCreated":false}'
+        exit 2
+        ;;
+    wait)
+        # perl installs its handler even when SIGINT was ignored on entry, as it is for a child of
+        # a Gradle started from a script or a background job; bash could not trap it then.
+        echo $$ > "$dir/pid.txt"
+        exec perl -e '
+            $| = 1;
+            my $json = shift;
+            $SIG{INT} = sub {
+                print "quit requested\n";
+                open(my $file, ">", $json);
+                print $file "{\"result\":{\"terminationResult\":{\"exitCode\":0}}}\n";
+                close $file;
+                exit 0;
+            };
+            print "ready\n";
+            sleep 1 while 1;
+        ' "$json"
+        ;;
+    stubborn)
+        # Ignores SIGINT and SIGTERM, so only the kill ends it.
+        echo $$ > "$dir/pid.txt"
+        exec perl -e '$| = 1; $SIG{INT} = "IGNORE"; $SIG{TERM} = "IGNORE"; print "ready\n"; sleep 1 while 1;'
+        ;;
+esac
+echo "Unknown scenario $scenario." >&2
+exit 64

@@ -89,8 +89,8 @@ public class Window internal constructor(
     /** The cursor made by the last [setCursor], or `null` while the system arrow is in use. */
     private var customCursor: CPointer<SDL_Cursor>? = null
 
-    /** Paths passed to [capture] since the last frame read back. */
-    private val queuedCaptures = ArrayList<String>()
+    /** Files [capture] queued since the last frame read back. */
+    private val queuedCaptures = ArrayList<CaptureFile>()
 
     /** The swapchain texture last acquired for this window, and its size in pixels. */
     internal var swapchainTexture: CPointer<SDL_GPUTexture>? = null
@@ -239,7 +239,10 @@ public class Window internal constructor(
      * the directory [captureDirectory] returns, or [Files.basePath] when none is set; a missing
      * directory on the way to the file is created when it is written, as [Files.writeBytes] does.
      * On an iPhone or iPad nothing can be written under [Files.basePath], so there the engine
-     * points [captureDirectory] at the folder the game keeps its saved files in.
+     * points [captureDirectory] at the folder the game keeps its saved files in. A file saved
+     * under [captureDirectory] prints one line to standard output once it is written,
+     * `klyph: frame capture <path> saved to <full path>`, which the Gradle plugin's phone run task
+     * reads to copy the file back to the Mac; without [captureDirectory] nothing is printed.
      *
      * The capture is asynchronous: it applies to the next frame drawn after the call, which the
      * renderer reads back once the GPU has finished it, and the file is written before the frame
@@ -258,13 +261,8 @@ public class Window internal constructor(
      */
     public fun capture(path: String) {
         require(path.isNotEmpty()) { "Capture path is empty." }
-        val directory = captureDirectory
-        if (directory == null || Files.isAbsolute(path)) {
-            queuedCaptures += path
-            return
-        }
         try {
-            queuedCaptures += directory() + path
+            queuedCaptures += captureFileOf(path, captureDirectory)
         } catch (e: FileException) {
             printError("klyph: frame capture to $path failed: ${e.message}")
         }
@@ -294,12 +292,12 @@ public class Window internal constructor(
     public val swapchainPixelHeight: Int
         get() = swapchainHeight
 
-    /** Returns the paths queued by [capture] and empties the queue, or returns `null` when it is empty. */
-    internal fun takeQueuedCapturesOrNull(): List<String>? {
+    /** Returns the files queued by [capture] and empties the queue, or returns `null` when it is empty. */
+    internal fun takeQueuedCapturesOrNull(): List<CaptureFile>? {
         if (queuedCaptures.isEmpty()) return null
-        val paths = queuedCaptures.toList()
+        val files = queuedCaptures.toList()
         queuedCaptures.clear()
-        return paths
+        return files
     }
 
     private var isClosed = false

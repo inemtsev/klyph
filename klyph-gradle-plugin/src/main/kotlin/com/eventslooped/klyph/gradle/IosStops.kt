@@ -30,13 +30,6 @@ internal object IosStops {
     fun missingBundleId(): String =
         "Building an iOS app needs a bundle id. Set klyph { ios { bundleId = \"${IosApp.EXAMPLE_BUNDLE_ID}\" } } in the build file."
 
-    /** Returns the stop for a phone build of [task] when no team id is set. */
-    fun missingTeamId(task: String): String =
-        "$task signs the app with your Apple team, and no team id is set. " +
-            "Add klyph.ios.teamId=${IosApp.EXAMPLE_TEAM_ID}, with your own ten-character team id, to ~/.gradle/gradle.properties " +
-            "or set it in klyph { ios { teamId } }; ${IosApp.TEAM_ID_COMMAND} prints your teams' ids after OU=, " +
-            "once Xcode has signed in to your Apple account under Settings, Accounts."
-
     /**
      * Returns the stop for an iOS task when the `klyph.targets` or `klyph.target` property in
      * [property] leaves out an iOS target the app needs.

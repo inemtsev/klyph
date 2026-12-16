@@ -8,7 +8,7 @@ import org.gradle.api.provider.Property
  *
  * Only [bundleId] is required. Setting it on a Mac with Xcode adds the `iosArm64` and
  * `iosSimulatorArm64` targets to the build and enables the iOS tasks: `generateIosProject`,
- * `assembleIosSimulator`, `assembleIosDevice` and `openIosProject`, each with a debug form where
+ * `assembleIosSimulator`, `assembleIosDevice`, `runIosDevice` and `openIosProject`, each with a debug form where
  * it has one. The plugin reads every property after the build script has run.
  */
 public abstract class KlyphIosExtension {

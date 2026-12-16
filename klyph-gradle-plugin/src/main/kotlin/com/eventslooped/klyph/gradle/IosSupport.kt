@@ -29,15 +29,8 @@ internal sealed interface IosSupport {
          * [SDK_VERSION_COMMAND] printed [sdkVersion], `null` when it failed or was not run.
          */
         fun of(host: String, sdkVersion: String?): IosSupport = when {
-            host != KlyphTargets.MACOS_ARM64 -> Unavailable(
-                "iOS apps build only on a Mac with Xcode, and this machine builds $host. " +
-                    "Run the iOS tasks on a Mac; the desktop tasks work here as before.",
-            )
-            sdkVersion == null -> Unavailable(
-                "This Mac has no iPhone SDK: ${SDK_VERSION_COMMAND.joinToString(" ")} failed, " +
-                    "as it does with only the Command Line Tools. " +
-                    "Install Xcode from the App Store, then run sudo xcode-select -s /Applications/Xcode.app/Contents/Developer.",
-            )
+            host != KlyphTargets.MACOS_ARM64 -> Unavailable(IosSetup.notAMac(host))
+            sdkVersion == null -> Unavailable(IosSetup.noXcode(SDK_VERSION_COMMAND.joinToString(" ")))
             else -> Available(sdkVersion)
         }
 

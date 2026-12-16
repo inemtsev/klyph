@@ -1,0 +1,6 @@
+Launched application with com.eventslooped.klyph.squish bundle identifier.
+Waiting for the application to terminate…
+2026-12-16 12:25:10.476 squish[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+2026-12-16 12:25:10.476 squish[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+Squish ran 1147 frames: score 6, best 0, 6 bugs squished, 0 rounds finished, autopilot on.
+The app terminated with the exit code 0.

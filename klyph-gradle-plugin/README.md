@@ -115,7 +115,7 @@ compile, and `iosArm64` only ever compiles, since a phone's test binary cannot r
 | `distribute<Target>` | The same for one target whose executables link (see [Targets](#targets)), such as `distributeMingwX64` in a cross build. |
 | `fetchSdl3` | Downloads SDL3. Registered only when no installed SDL3 is found, once per build on the root project however many projects apply the plugin; every link and distribution depends on it. |
 | `fetchSdl3Xcframework` | Copies `SDL3.xcframework` out of SDL's release disk image for the iOS targets. Registered on the root project when an iOS target is configured and `-Psdl3.xcframework` is not set; every iOS cinterop and link task runs after it. |
-| `generateIosProject`, `assembleIosSimulator`, `assembleIosDevice`, `openIosProject` | Build the iPhone app; see [iOS apps](#ios-apps). |
+| `runIosDevice`, `assembleIosDevice`, `assembleIosSimulator`, `openIosProject`, `generateIosProject` | Build the iPhone app and run it on a phone; see [iOS apps](#ios-apps). |
 
 The zip holds one folder named after the zip, with the executable, `assets/` and
 `libSDL3.0.dylib` or `SDL3.framework` on macOS, `libSDL3.so.0` on Linux, `SDL3.dll` on Windows.
@@ -131,10 +131,10 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
-| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. |
+| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
 | `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
-| `-Pklyph.ios.device=<name or UDID>` | The phone `assembleIosDevice` builds for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
+| `-Pklyph.ios.device=<name or UDID>` | The phone `runIosDevice` and `assembleIosDevice` build for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
 | `-Pklyph.sdl3.sha256=<hash>` | Expected SHA-256 when downloading an SDL version the plugin does not pin. |
 | `-Pklyph.sdl3.ignoreSystem=true` | For testing the download: skips the system locations below. |
 | `-Pklyph.sdl3.download=false` | Never downloads the desktop SDL3: without an installed one the build stops and names the folders it searched. Put it in `gradle.properties` for a build that must use the system's SDL3. It does not stop the iOS fetch, because no system has an SDL3 for iOS; pass `-Psdl3.xcframework` to build iOS offline. |
@@ -268,6 +268,8 @@ iPhone SDK's version, which keeps new phones from showing the app letterboxed.
 
 | Task | What it does |
 |---|---|
+| `runIosDevice` | Builds the release app like `assembleIosDevice`, installs it on the phone and runs it, with the game's output in the terminal; the task fails unless the game exits with code 0. Release because a debug build runs too slowly on a phone to judge a game by. See [Running on a phone](#running-on-a-phone). |
+| `runIosDeviceDebug` | The same with the debug executable. |
 | `assembleIosDevice` | Links the release executable and builds and signs the app for the paired iPhone or iPad, cable before Wi-Fi. Release is the default because a debug build runs too slowly on a phone to judge a game by. Needs the team id. |
 | `assembleIosDeviceDebug` | The same with the debug executable. |
 | `assembleIosSimulator` | Builds the iOS Simulator app from the release executable, unsigned, so it needs no team id and no phone. Use it to check that the app builds, such as in CI. |
@@ -279,9 +281,6 @@ The phone builds pick the paired iPhone or iPad, one on a cable before one on Wi
 they chose and which unpaired phone they left out, and stop when two are equally close;
 `-Pklyph.ios.device=<name or UDID>` picks one. A phone with Developer Mode off stops the build
 with where to turn it on (Settings, Privacy & Security, Developer Mode; the phone restarts).
-Install the result with `xcrun devicectl device install app --device <UDID> <path to the .app>`.
-The first launch of an app signed by a free team is refused until you trust the
-developer on the phone, under Settings, General, VPN & Device Management.
 
 Everything goes to `build/klyph/ios/`: `<project>.xcodeproj`, `Info.plist`, `Assets.xcassets`
 with the icon, a copy of `assets/` (less `assetExcludes`), Xcode's build folder `derived/` and
@@ -296,6 +295,45 @@ iPad, fills the screen with a generated launch screen, and asks for 120 Hz where
 
 Off a Mac, or on a Mac with only the Command Line Tools, the block is accepted, the desktop
 tasks work as before, and the iOS tasks stop with a sentence that says what to install.
+
+### Running on a phone
+
+```
+./gradlew runIosDevice                                   # the release build on the paired iPhone
+./gradlew runIosDevice -Pklyph.autopilot=1 -Pklyph.seconds=10
+./gradlew runIosDevice -Pklyph.frames=300 -Pklyph.screenshot=120:build/phone.png
+```
+
+`runIosDevice` prints the phone it installs on and the bundle id it launches, ends a copy of the
+game that still runs there, then streams the game's standard output and error to the terminal
+line by line until it exits. The task reports the game's exit code and fails unless it is 0, so
+an autopilot's failed `check` fails it as on the desktop. Runs take turns: two run tasks in one
+command, or a root `runIosDevice` in a build of several games, run one after the other. It also fails when iOS ends the game
+on a signal: signal 9 is what a game closed from the app switcher, replaced by a new install or
+stopped for using too much memory gets. A game ended that way runs no SHUTDOWN system, so an
+autopilot's check at exit does not run either; let it end by itself with `klyph.frames` or
+`klyph.seconds`. Ctrl-C, or cancelling the build in the IDE, asks the game to quit as Ctrl-C in a
+terminal would, and ends `devicectl` within about 6 seconds whatever it does; the next run is
+never blocked by a copy left running. `devicectl`'s output goes to `build/klyph/ios/logs/`, the
+game's console in `runIosDevice.console` (`runIosDeviceDebug.console` for the debug task).
+
+The first launch of an app signed by a personal team is refused until the phone trusts the
+developer. The task then stops and says where: on the phone, Settings, General, VPN & Device
+Management, the Apple Development entry, Trust. Run the task again; the app is already
+installed.
+
+The `-Pklyph.<name>` run properties of the [Gradle properties](#gradle-properties) table, and
+every `KLYPH_*` variable of the shell, reach the game on the phone as they are, a property winning
+over the variable of the same name. A path in them is a path on the phone, so an absolute one,
+which names a place on the Mac, stops the run before anything links, and so does a
+`klyph.screenshot` not of the form `<frame>:<path>` with the frame counted from 1, which the game
+would ignore. A relative `klyph.screenshot` path, such as `120:build/phone.png`, is saved in the
+game's save folder on the phone (`app.storage`), which prints
+`klyph: frame capture build/phone.png saved to <full path>`; the task copies the file back to
+that path under the root project folder and prints where it went. When the game ends before that
+frame, or was built with a klyph older than 1.6, the task says no screenshot came back and still
+reports the game's exit code. A relative `klyph.music`
+path is read from inside the app, where `assets/` is, as in `-Pklyph.music=assets/music.ogg`.
 
 ## Building the plugin
 

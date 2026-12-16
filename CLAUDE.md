@@ -274,6 +274,8 @@ CI job (no display, no GPU) uses it; the Windows job runs it in bash like its ot
 ./gradlew :games:topple:run                                     # drag the sling with the mouse, or arrows + hold Space/south; autopilot clears all three levels in ~45 s
 ./gradlew :games:flipper:run                                    # LShift/Z and RShift// flip, hold Space/Down to plunge; autopilot fails if it scores nothing
 ./gradlew :games:shooter:distribute                             # zip in games/shooter/build/distributions/, runs without SDL3 installed
+./gradlew :games:squish:runIosDevice -Pklyph.autopilot=1 -Pklyph.seconds=10   # release app on the paired iPhone; needs klyph.ios.teamId
+./gradlew :sandbox:runIosDevice -Pklyph.frames=300 -Pklyph.screenshot=120:build/phone.png   # the PNG comes back to build/phone.png
 ./gradlew :benchmarks:benchmarkSpritesOffscreen -Pklyph.sprites=100000
 ./gradlew :benchmarks:benchmarkSprites -Pklyph.sprites=50000     # in a window
 ./gradlew :benchmarks:benchmarkHierarchy -Pklyph.sprites=5000 -Pklyph.children=8
@@ -398,9 +400,26 @@ with its output in `logs/`, one at a time through the `XcodebuildService` build 
 behind: `assembleIosSimulator[Debug]`
 unsigned, `assembleIosDevice[Debug]` signed with `-allowProvisioningUpdates` for the phone
 `selectIosDevice` picks from `devicectl list devices` (`IosDevices`, `-Pklyph.ios.device`), and
-`openIosProject` for Xcode. Without a Mac with the iPhone SDK, a bundle id, both iOS targets or
-(for the device tasks) a team id, those tasks stay registered and stop with the reason
-(`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off stops too.
+`openIosProject` for Xcode, and `runIosDevice[Debug]` (`RunIosApp`, `IosDeviceRun`), which
+installs the phone app with `devicectl device install app`, launches it with `devicectl device
+process launch --console --terminate-existing --environment-variables <json> --json-output
+<file>` through its own `ToolProcess` (lines streamed as they come; Gradle's cancel interrupts the
+task, which sends `devicectl` SIGINT, where Gradle's `exec` would kill it, then SIGTERM after 4 s
+and a kill after 1 s more, inside the 10 s after which Gradle force-stops a busy daemon), one run
+at a time through the `DeviceRunService` build service, reads how the app ended
+from the JSON's `terminationResult` (`exitCode`, `terminatingSignal`, or none for a refused
+launch; the console's last "The app terminated…" line when the JSON is missing; `LaunchResult` in
+`Devicectl.kt`, tested against scrubbed recordings in `src/test/resources/ios/devicectl/`) and
+fails unless the code is 0, and copies a relative screenshot back with `devicectl device copy
+from --domain-type appDataContainer` into `logs/` and then over the destination, after reading
+the engine's capture line (`CaptureLines`); every `KLYPH_*` shell variable and the
+`-Pklyph.<name>` properties go to the phone as they are (`RunEnvironment.forDevice`), and a
+malformed `klyph.screenshot` or a path on the Mac stops `checkIosRun` before anything links. Without a Mac with the iPhone SDK, a bundle id,
+both iOS targets or (for the device tasks) a team id, those tasks stay registered and stop with
+the reason (`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off
+stops too. The setup stops (no Xcode, no team id, no paired phone, Developer Mode, the untrusted
+developer) are the sentences of `IosSetup`, and `IosFailures` maps recorded tool output to them;
+output it does not know is shown as it is with the log's path.
 iOS binaries link with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`,
 and a simulator test binary also with an rpath to the framework folder. `Sdl.init` calls
 `SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start;
@@ -512,7 +531,11 @@ directly. `MainRunnerTest` covers the rules with fakes on the host and in the si
 resolves into the read-only app bundle on iOS and fails there (`Files.isBasePathReadOnly`), so on
 iOS `runApp` sets `Window.captureDirectory` to a function returning the storage folder (so the
 folder is still found only at the first capture or save), where a relative
-`KLYPH_SCREENSHOT` or `Window.capture` path then lands; a game's own files go through `app.storage`.
+`KLYPH_SCREENSHOT` or `Window.capture` path then lands, and each file saved there prints
+`klyph: frame capture <path as asked for> saved to <full path>` to standard output
+(`captureSavedLine` in `FrameCapture.kt`, which `runIosDevice` matches exactly by the path it
+asked for, a plugin test reading that file to keep the texts equal; nothing is printed without
+`captureDirectory`, so desktop output is unchanged); a game's own files go through `app.storage`.
 
 ## Audio
 

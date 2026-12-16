@@ -1,0 +1,52 @@
+package com.eventslooped.klyph.gradle
+
+import java.io.File
+
+/**
+ * A stop recognised in the output of `xcodebuild` or `devicectl`: [name] for the tests, the
+ * [texts] of which any one marks it, as a tool printed them in a recording, and the [stop]
+ * sentence for the app's bundle id, from [IosSetup].
+ */
+internal class IosFailure(val name: String, val texts: List<String>, val stop: (bundleId: String) -> String) {
+    /** Returns whether [output] holds one of [texts]. */
+    fun matches(output: String): Boolean = texts.any { output.contains(it) }
+
+    override fun toString(): String = "IosFailure($name)"
+}
+
+/**
+ * Turns the output of a failed Xcode tool into the stop it means, with its fix. Only texts taken
+ * from a recording get an entry, since Apple's wording changes between Xcode releases; output
+ * that matches none is shown as it is, with where it was saved.
+ */
+internal object IosFailures {
+    /** The phone has not trusted the developer yet: the first launch of a free team's app. Recorded on Xcode 27.1. */
+    val UNTRUSTED_DEVELOPER: IosFailure = IosFailure(
+        name = "untrusted developer",
+        texts = listOf("its profile has not been explicitly trusted by the user"),
+        stop = IosSetup::untrustedDeveloper,
+    )
+
+    /** Every recognised stop, the first match winning. */
+    val all: List<IosFailure> = listOf(UNTRUSTED_DEVELOPER)
+
+    /** Returns the stop [output] shows for [bundleId], or `null` when it matches no recorded text. */
+    fun explainOrNull(output: String, bundleId: String): String? = all.firstOrNull { it.matches(output) }?.stop?.invoke(bundleId)
+
+    /**
+     * Returns the message of a failed step, [what] (`devicectl could not install the app`):
+     * the stop [output] shows and where the output was saved, [savedOutput], or, when it shows
+     * none, [what], the output's last lines as they are and [savedOutput].
+     */
+    fun explain(what: String, output: String, savedOutput: File, bundleId: String): String {
+        explainOrNull(output, bundleId)?.let { return "$it The tool's output is in $savedOutput." }
+        val lines = output.lines().map { it.trimEnd() }.filter { it.isNotEmpty() }
+        val shown = lines.takeLast(RAW_LINES)
+        val cut = if (lines.size > shown.size) "(the last ${shown.size} of ${lines.size} lines)\n" else ""
+        val raw = if (shown.isEmpty()) "It printed nothing." else "It printed:\n$cut${shown.joinToString("\n")}"
+        return "$what. $raw\nThe whole output is in $savedOutput."
+    }
+
+    /** How many of the last lines of unknown output a message shows. */
+    const val RAW_LINES: Int = 20
+}

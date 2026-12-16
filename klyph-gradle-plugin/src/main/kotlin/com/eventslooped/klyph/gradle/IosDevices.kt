@@ -134,7 +134,7 @@ internal object IosDevices {
         val pick = wanted?.trim()?.takeIf { it.isNotEmpty() }
         val choice = if (pick != null) pick(phones, pick) else best(phones)
         return if (choice is DeviceChoice.Chosen && choice.device.developerMode == "disabled") {
-            DeviceChoice.Failed(developerModeOff(choice.device))
+            DeviceChoice.Failed(IosSetup.developerModeOff(choice.device.describe()))
         } else {
             choice
         }
@@ -154,7 +154,7 @@ internal object IosDevices {
             match.size > 1 -> DeviceChoice.Failed(
                 "Several devices match -P$DEVICE_PROPERTY=$pick: ${list(match)}. Pass the UDID of one instead.",
             )
-            match[0].pairingState != "paired" -> DeviceChoice.Failed(notPaired(match[0]))
+            match[0].pairingState != "paired" -> DeviceChoice.Failed(IosSetup.notPaired(match[0].describe()))
             else -> DeviceChoice.Chosen(match[0])
         }
     }
@@ -164,11 +164,8 @@ internal object IosDevices {
         val rank = paired.minOfOrNull { rank(it) }
         val candidates = paired.filter { rank(it) == rank }
         return when {
-            phones.isEmpty() -> DeviceChoice.Failed(
-                "No iPhone or iPad is connected. " +
-                    "Plug the phone into this Mac with a cable, unlock it and tap Trust, then run the task again.",
-            )
-            paired.isEmpty() -> DeviceChoice.Failed(notPaired(phones.first()))
+            phones.isEmpty() -> DeviceChoice.Failed(IosSetup.noPhone())
+            paired.isEmpty() -> DeviceChoice.Failed(IosSetup.notPaired(phones.first().describe()))
             candidates.size > 1 -> DeviceChoice.Failed(
                 "Several iPhones or iPads are equally close: ${list(candidates)}. Pick one with -P$DEVICE_PROPERTY=<name or UDID>.",
             )
@@ -181,11 +178,3 @@ internal object IosDevices {
 
     private fun list(devices: List<IosDevice>): String = devices.joinToString("; ") { "${it.describe()}, UDID ${it.udid ?: "unknown"}" }
 }
-
-private fun developerModeOff(device: IosDevice): String =
-    "${device.describe()} has Developer Mode off, so it runs no app built here. " +
-        "Turn it on in the phone's Settings, Privacy & Security, Developer Mode; the phone restarts, then run the task again."
-
-private fun notPaired(device: IosDevice): String =
-    "${device.describe()} is not paired with this Mac. " +
-        "Connect it with a cable, unlock it and tap Trust, or pair it in Xcode under Window > Devices and Simulators."

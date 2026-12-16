@@ -29,6 +29,9 @@ import java.io.File
  * `iosArm64` and `iosSimulatorArm64` and makes the iOS app from their executables: it writes an
  * Xcode project under `build/klyph/ios/` and builds the app with `xcodebuild`, unsigned for the
  * simulator (`assembleIosSimulator`) or signed for the phone on the cable (`assembleIosDevice`).
+ * `runIosDevice` installs that app with `devicectl`, runs it with the `-Pklyph.<name>` run
+ * properties, streams its output and fails unless it exits with code 0, and copies a relative
+ * `klyph.screenshot` back from the phone.
  *
  * Configure it through [KlyphExtension] (`klyph { entryPoint = "my.game.main" }`).
  */
