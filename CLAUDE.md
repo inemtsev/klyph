@@ -427,7 +427,7 @@ next poll; the watch sees every event SDL adds, reads the type through the C hel
 counts with the GC), and an exception from the listener is kept and thrown from the poll call that
 was running. `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
-INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game;
+INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
 `DID_ENTER_BACKGROUND` makes it BACKGROUND, runs the `onSuspend` actions and pauses the audio device
 inside the watch; `DID_ENTER_FOREGROUND` ends either and resumes the device. The frame that learns
 of the background stops right after its events: no system runs, `Time` and the scene clocks do not

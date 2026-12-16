@@ -239,7 +239,10 @@ public class GamepadButtonReleased(
  *
  * On an iPhone or iPad it is published when the app is active again after [WindowFocusLost],
  * whether or not it went to the background in between. A game that paused on [WindowFocusLost]
- * can keep its pause screen up until the player taps.
+ * can keep its pause screen up until the player taps, and should not resume from this event
+ * alone: when the player locks the screen, the system makes the app active again for a frame or
+ * two about a second after [WindowFocusLost], then sends it to the background, so the game gets
+ * [WindowFocusLost], this event and [WindowFocusLost] once more (seen on iOS 27.2).
  */
 public object WindowFocusGained {
     override fun toString(): String = "WindowFocusGained"

@@ -161,7 +161,9 @@ The action has about five seconds, enough to write a few files. It cannot draw: 
 throws there, as it does everywhere outside RENDER, so set a flag and draw the pause screen in a
 RENDER system after the return. While the app is in the background the engine draws nothing and pauses the sound. When the player
 comes back, the game goes on from the frame it stopped at, with no jump in `app.time`, and
-`WindowFocusGained` arrives. When the phone runs low on memory, the engine publishes
+`WindowFocusGained` arrives. Keep the game paused until the player taps instead of resuming on
+`WindowFocusGained`: when the screen is locked, the phone gives the game its focus back for a
+frame or two before sending it to the background. When the phone runs low on memory, the engine publishes
 `MemoryWarningReceived`, and a game can drop what it can make again.
 
 `onSuspend` never runs on a desktop, where an app is never suspended. A desktop game saves as it
