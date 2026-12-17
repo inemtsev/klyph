@@ -62,7 +62,7 @@ class IosSetupCheckTest {
     }
 
     private fun check(): IosSetupCheck =
-        IosSetupCheck(tools, now, ZoneOffset.UTC, directory) { it == "/Applications/Xcode.app/Contents/Developer" }
+        IosSetupCheck(tools, now, ZoneOffset.UTC, directory, retryDelayMillis = 10) { it == "/Applications/Xcode.app/Contents/Developer" }
 
     /** Returns the two apps of a project, with a built folder holding a profile for each of [built]. */
     private fun apps(vararg built: String): List<BuiltApp> = listOf("Release" to "runIosDevice", "Debug" to "runIosDeviceDebug").map {
@@ -90,12 +90,41 @@ class IosSetupCheckTest {
         )
         assertEquals("macOS 27.2 on Apple silicon.", lines[0].text)
         assertContains(lines[5].text, "klyph.ios.teamId=<your team id>")
-        assertEquals("locked now; unlock it when runIosDevice asks.", lines[8].text)
+        assertEquals(IosSetup.REPORTS_LOCKED, lines[8].text)
         // The device list may take long after an Xcode update; the other tools get the usual limit.
         assertEquals(IosTools.DEVICES_TIMEOUT_SECONDS, timeouts.getValue("xcrun devicectl list devices --json-output -"))
         assertEquals(IosTools.TIMEOUT_SECONDS, timeouts.getValue("xcodebuild -version"))
         // The JSON files are gone after the check.
         assertEquals(emptyList(), directory.listFiles().orEmpty().filter { it.isFile }.map { it.name })
+    }
+
+    private val lockKey = "xcrun devicectl device info lockState --device 11110001-0000-4000-8000-000000000001 --timeout 10 --json-output -"
+    private val unreachable =
+        ToolResult(1, fixture("devicectl/lockstate-unreachable.json"), "ERROR: A connection to this device could not be established.")
+
+    @Test
+    fun aPhoneThatCouldNotBeReachedIsAskedOnceMore() {
+        var calls = 0
+        val flaky = IosTools { command, timeout ->
+            if (command.joinToString(" ").startsWith(lockKey.removeSuffix(" -"))) {
+                calls++
+                if (calls == 1) return@IosTools unreachable
+            }
+            tools.run(command, timeout)
+        }
+        val check = IosSetupCheck(flaky, now, ZoneOffset.UTC, directory, retryDelayMillis = 10) { true }
+        val lines = check.lines(null, null, null, apps(), "27.2")
+        assertEquals(2, calls)
+        assertEquals(IosSetup.REPORTS_LOCKED, lines.first { it.requirement == "Phone lock" }.text)
+    }
+
+    @Test
+    fun aPhoneThatCouldNotBeReachedTwiceIsUnknown() {
+        answers[lockKey] = unreachable
+        val line = check().lines(null, null, null, apps(), "27.2").first { it.requirement == "Phone lock" }
+        assertEquals(CheckState.UNKNOWN, line.state)
+        assertEquals(IosSetup.phoneUnreachable("Test iPhone (iPhone 17 Pro, iOS 27.2.1, localNetwork)"), line.text)
+        assertEquals(2, asked.count { it == lockKey })
     }
 
     @Test

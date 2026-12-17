@@ -174,19 +174,36 @@ internal object IosSetup {
         "The phone stayed locked, so it did not start $bundleId. " +
             "The app is installed, so the next run is quick: unlock the phone and run the task again."
 
-    /** The `checkIosSetup` note on the lock of a phone that is locked now, which a run asks to unlock. */
-    const val LOCKED_NOW: String = "locked now; unlock it when runIosDevice asks."
+    /**
+     * The `checkIosSetup` note on a phone that reports itself locked. The report can lag behind
+     * the phone, so the note says only what the phone reported; a run asks for the unlock if the
+     * launch finds it locked.
+     */
+    const val REPORTS_LOCKED: String = "the phone reports itself locked; runIosDevice asks for the unlock if it still is."
+
+    /** Returns the line `runIosDevice` prints before it tries [phone], as [IosDevice.describe] gives it, a second time. */
+    fun tryingAgain(phone: String): String = "Could not reach $phone; trying once more."
+
+    /**
+     * Returns the stop, or the `checkIosSetup` line, when this Mac could not reach [phone] twice
+     * in a row, as `devicectl`'s CoreDeviceError 4000 says. A phone idle for a while is often
+     * reachable again seconds later.
+     */
+    fun phoneUnreachable(phone: String): String =
+        "This Mac could not reach $phone, twice in a row. Wake and unlock it, keep it on the same Wi-Fi as this Mac " +
+            "or connect it with a cable, and run the task again."
 
     /**
      * Returns the stop when the phone refused to launch [bundleId] for its signature, its
-     * entitlements or a profile the user has not trusted, which every first install of a free
-     * team's app meets; trusting the developer is the fix to try first.
+     * entitlements or a profile the user has not trusted. The phone says the same for an app
+     * whose profile ended, but `runIosDevice` signed the app moments before, so trusting the
+     * developer, which every first install of a free team's app needs, is the fix to try.
      */
     fun untrustedDeveloper(bundleId: String): String =
-        "The phone refused to start $bundleId for an invalid signature, missing entitlements or a profile it does not trust; " +
-            "on the first install of an app signed by a personal team, that is the developer certificate the phone does not trust yet. " +
-            "On the phone open Settings, General, VPN & Device Management, tap the Apple Development entry, then Trust, " +
-            "and run the task again; the app is already installed."
+        "The phone refused to start $bundleId for its signature, entitlements or profile. The app was signed moments ago, " +
+            "so the likely cause is that the phone does not trust the developer yet, as on the first install of an app " +
+            "signed by a personal team. On the phone open Settings, General, VPN & Device Management, tap the Apple Development " +
+            "entry, then Trust, and run the task again; the app is already installed."
 
     /**
      * Returns the fix when the provisioning profile of [app] ended at [ended], as [timeOf] gives

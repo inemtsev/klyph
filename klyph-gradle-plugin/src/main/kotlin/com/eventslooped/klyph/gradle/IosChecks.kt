@@ -127,19 +127,27 @@ internal object IosChecks {
     /**
      * Returns the note on the lock of [phone], as [IosDevice.describe] gives it, from [result],
      * the output of [Devicectl.lockStateCommand]; both are `null` when no phone was found. It counts as no
-     * requirement: a run waits for the phone to be unlocked when it refuses the launch.
+     * requirement: a run waits for the phone to be unlocked when it refuses the launch. A phone
+     * this Mac could not reach, which [result] then says, is an `UNKNOWN` line, since a run could
+     * not install the game either.
      */
     fun lock(phone: String?, result: ToolResult?): SetupLine {
         val requirement = "Phone lock"
+        if (phone != null && result != null && isUnreachable(result)) {
+            return SetupLine(requirement, CheckState.UNKNOWN, IosSetup.phoneUnreachable(phone))
+        }
         val locked = result?.takeIf { it.succeeded() }?.let { isLockedOrNull(it.output) }
         val text = when {
             phone == null || result == null -> NO_PHONE
             locked == null -> "devicectl could not ask the phone: ${result.firstErrorLine()}"
-            locked -> IosSetup.LOCKED_NOW
-            else -> "unlocked."
+            locked -> IosSetup.REPORTS_LOCKED
+            else -> "the phone reports itself unlocked."
         }
         return SetupLine(requirement, CheckState.NOTE, text)
     }
+
+    /** Returns whether [result] of a `devicectl` call says this Mac could not reach the phone. */
+    fun isUnreachable(result: ToolResult): Boolean = !result.succeeded() && IosFailures.UNREACHABLE.matches(result.output + result.errors)
 
     private const val NO_PHONE = "there is no phone to ask; see the iPhone line."
 }

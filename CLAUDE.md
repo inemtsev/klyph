@@ -420,7 +420,10 @@ both iOS targets or (for the device tasks) a team id, those tasks stay registere
 the reason (`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off
 stops too. The setup stops (no Xcode, no team id, no paired phone, Developer Mode, a phone that
 stayed locked, the untrusted developer, an ended profile) are the sentences of `IosSetup`, and
-`IosFailures` maps recorded tool output to them (the untrusted developer and the locked launch);
+`IosFailures` maps recorded tool output to them (the untrusted developer, which an ended profile
+reads exactly like, the locked launch and the unreachable phone, CoreDeviceError 4000, which
+`IosDeviceRun` meets at the install or the launch and `checkIosSetup` and the lock wait at
+`lockState`, and which each tries once more, the run after `PhoneWaits.reachRetryMillis`, 3 s);
 output it does not know is shown as it is with the log's path. `checkIosSetup` (`CheckIosSetup`,
 `IosSetupCheck`, registered on a Mac even when the other iOS tasks are stops, a stop with
 `IosSetup.notAMac` elsewhere) prints one `SetupLine` per requirement at the quiet log level,
@@ -438,7 +441,7 @@ none at all), the
 team id (without one, a `klyph.ios.teamId=<id>` line per team, `IosSetup.teamIdHint`), the phone
 (`IosDevices.findPhone`, with a 120 s limit, as `devicectl` may run `xcodebuild -runFirstLaunch`
 first after an Xcode update), Developer Mode, a `note` on the lock (`devicectl device info
-lockState`, `result.passcodeRequired`, which follows the lock), the `embedded.mobileprovision`
+lockState`, `result.passcodeRequired`, which follows the lock a second or two late), the `embedded.mobileprovision`
 end of each phone app built (`security cms -D -i`, `FAIL` once ended, named a day ahead), and a
 `FAIL` line `Build` with the build's own stop (`IosStops`) unless that is the missing SDK.
 `devicectl` writes its JSON into files in the task's temporary folder. Each check is a pure
@@ -452,7 +455,7 @@ to the phone stops and warns when the team has no certificate, which `xcodebuild
 when the launch is refused as locked (`IosFailures.LOCKED`), `IosDeviceRun` prints
 `IosSetup.waitingForUnlock`, asks `lockState` about every second and launches again once it
 reads unlocked, and every 10 s whatever it reads (only that when it cannot be asked), giving up
-after 60 s with `IosSetup.launchLocked` (`LockWait` holds the three durations, short in the
+after 60 s with `IosSetup.launchLocked` (`PhoneWaits` holds the durations, short in the
 tests); a refused launch's error block, held back because its first line is `ERROR:`, goes to
 the console file only, and Ctrl-C ends the wait at once. Without a team id the phone tasks are
 `IosTeamIdStop`s, which read the keychain when they run for the same hint; the plugin never uses

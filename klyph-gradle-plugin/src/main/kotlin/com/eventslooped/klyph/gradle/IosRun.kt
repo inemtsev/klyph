@@ -110,18 +110,25 @@ internal class RunConsole(val task: (String) -> Unit, val app: (String) -> Unit,
 }
 
 /**
- * How long a run waits for a locked phone to be unlocked: it gives up after [giveUpMillis],
- * asks the phone whether it is locked about every [pollMillis] and launches again every
- * [retryMillis] whatever the phone says, so a lock flag that is wrong costs seconds, not the run.
+ * How long a run waits for the phone. For a locked phone it gives up after [giveUpMillis], asks
+ * the phone whether it is locked about every [pollMillis] and launches again every [retryMillis]
+ * whatever the phone says, so a lock flag that is wrong costs seconds, not the run. A phone this
+ * Mac could not reach gets one more try after [reachRetryMillis].
  */
-internal class LockWait(val giveUpMillis: Long = 60_000, val pollMillis: Long = 1_000, val retryMillis: Long = 10_000) {
-    override fun toString(): String = "LockWait(giveUp=$giveUpMillis ms, poll=$pollMillis ms, retry=$retryMillis ms)"
+internal class PhoneWaits(
+    val giveUpMillis: Long = 60_000,
+    val pollMillis: Long = 1_000,
+    val retryMillis: Long = 10_000,
+    val reachRetryMillis: Long = 3_000,
+) {
+    override fun toString(): String =
+        "PhoneWaits(giveUp=$giveUpMillis ms, poll=$pollMillis ms, retry=$retryMillis ms, reachRetry=$reachRetryMillis ms)"
 }
 
 /**
  * Installs an app on a phone with `devicectl`, runs it with its output streamed to [console],
  * copies the screenshot back and judges how the app ended. A phone that refuses the launch as
- * locked gets the time [lockWait] gives to be unlocked. [tool] starts `devicectl`
+ * locked gets the time [waits] gives to be unlocked. [tool] starts `devicectl`
  * ([Devicectl.TOOL]; the tests pass a script that stands in for it), and [logs] gets every
  * command's output, named after [taskName].
  */
@@ -131,7 +138,7 @@ internal class IosDeviceRun(
     private val taskName: String,
     private val console: RunConsole,
     private val process: ToolProcess = ToolProcess(),
-    private val lockWait: LockWait = LockWait(),
+    private val waits: PhoneWaits = PhoneWaits(),
 ) {
     /**
      * Installs [app], whose bundle id is [bundleId], on [device], runs it with [environment] and
@@ -163,6 +170,11 @@ internal class IosDeviceRun(
         console.task("Launching $bundleId on ${device.name}; its output follows, and Ctrl-C stops it.")
         val launch = { launch(bundleId, device, environment, consoleFile) }
         var attempt = launch()
+        if (attempt.isUnreachable()) {
+            console.task(IosSetup.tryingAgain(device.name))
+            Thread.sleep(waits.reachRetryMillis)
+            attempt = launch()
+        }
         if (attempt.isLocked()) attempt = waitForUnlock(attempt, device, launch)
         attempt.show()
         if (screenshot != null && attempt.result != LaunchResult.NoResult) {
@@ -190,31 +202,32 @@ internal class IosDeviceRun(
 
     /**
      * Waits for [device], which refused [refused] as locked, to be unlocked, and returns the
-     * first launch it did not refuse, or the last refused one after [LockWait.giveUpMillis]. It
-     * launches again once the phone reads unlocked, and every [LockWait.retryMillis] whatever it
-     * reads; a phone that cannot be asked gets only the second.
+     * first launch it did not refuse, or the last refused one after [PhoneWaits.giveUpMillis]. It
+     * launches again once the phone reads unlocked, and every [PhoneWaits.retryMillis] whatever it
+     * reads; a phone that cannot be asked twice in a row gets only the second.
      */
     private fun waitForUnlock(refused: LaunchAttempt, device: RunDevice, launch: () -> LaunchAttempt): LaunchAttempt {
         console.task(IosSetup.waitingForUnlock(device.name))
         val start = System.nanoTime()
         var attempt = refused
         var launched = start
-        var canAsk = true
+        var misses = 0
         var askedUnlocked = false
-        while (attempt.isLocked() && millisSince(start) < lockWait.giveUpMillis) {
+        while (attempt.isLocked() && millisSince(start) < waits.giveUpMillis) {
             val asked = System.nanoTime()
-            val locked = if (canAsk) isLockedOrNull(device) else null
-            canAsk = locked != null
+            // A phone that could not be asked gets one more question, as it may have been asleep.
+            val locked = if (misses < 2) isLockedOrNull(device) else null
+            misses = if (locked == null) misses + 1 else 0
             // One launch for each time the phone reads unlocked, so a flag that says unlocked
             // while the launch still finds it locked does not launch every second.
             val unlockedNow = locked == false && !askedUnlocked
             askedUnlocked = askedUnlocked || locked == false
-            if (unlockedNow || millisSince(launched) >= lockWait.retryMillis) {
+            if (unlockedNow || millisSince(launched) >= waits.retryMillis) {
                 attempt = launch()
                 launched = System.nanoTime()
                 askedUnlocked = false
             } else {
-                Thread.sleep((lockWait.pollMillis - millisSince(asked)).coerceAtLeast(0))
+                Thread.sleep((waits.pollMillis - millisSince(asked)).coerceAtLeast(0))
             }
         }
         return attempt
@@ -242,7 +255,14 @@ internal class IosDeviceRun(
         val json = File(logs, "$taskName-install.json").apply { delete() }
         val log = File(logs, "$taskName-install.log")
         console.task("Installing $app on ${device.name}.")
-        val (code, output) = capture(Devicectl.installCommand(tool, device.identifier, app, json), log)
+        val command = Devicectl.installCommand(tool, device.identifier, app, json)
+        var result = capture(command, log)
+        if (result.first != 0 && IosFailures.UNREACHABLE.matches(result.second)) {
+            console.task(IosSetup.tryingAgain(device.name))
+            Thread.sleep(waits.reachRetryMillis)
+            result = capture(command, log)
+        }
+        val (code, output) = result
         if (code != 0) {
             val what = "devicectl could not install $app on ${device.name} (exit code $code)"
             throw GradleException(IosFailures.explain(what, output, log, bundleId))
@@ -340,6 +360,9 @@ private class LaunchAttempt(private val console: RunConsole) {
 
     /** Returns whether the phone refused this launch because it was locked. */
     fun isLocked(): Boolean = result == LaunchResult.NoResult && IosFailures.LOCKED.matches(output())
+
+    /** Returns whether this Mac could not reach the phone for this launch. */
+    fun isUnreachable(): Boolean = result == LaunchResult.NoResult && IosFailures.UNREACHABLE.matches(output())
 
     /** Passes the lines held back to the console and stops holding. */
     fun show() {

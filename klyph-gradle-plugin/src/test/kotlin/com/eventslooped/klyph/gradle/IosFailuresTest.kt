@@ -53,10 +53,35 @@ class IosFailuresTest {
     }
 
     @Test
+    fun anEndedProfileReadsExactlyLikeAnUntrustedDeveloper() {
+        // Recorded on Xcode 27.1: the launch of an app whose profile had ended two days before.
+        // The phone gives the same reason as for the first launch of a free team's app, so both
+        // get the same stop, which must hold for both.
+        for (name in listOf("launch-expired.console", "launch-expired.json", "launch-refused.console")) {
+            val stop = IosFailures.explainOrNull(fixture(name), "com.example.hello")
+            assertEquals(IosSetup.untrustedDeveloper("com.example.hello"), stop, name)
+        }
+        // runIosDevice signs the app moments before the launch, so trust is the likely cause.
+        assertContains(IosSetup.untrustedDeveloper("com.example.hello"), "The app was signed moments ago")
+    }
+
+    @Test
+    fun aPhoneThatCouldNotBeReachedSaysToWakeIt() {
+        // Recorded on Xcode 27.1: lockState to a phone idle for two days, CoreDeviceError 4000.
+        val stop = IosFailures.explainOrNull(fixture("lockstate-unreachable.json"), "com.example.hello")
+        assertEquals(IosSetup.phoneUnreachable("the phone"), stop)
+        val result = ToolResult(1, fixture("lockstate-unreachable.json"), "ERROR: A connection to this device could not be established.")
+        val line = IosChecks.lock("Test iPhone", result)
+        assertEquals(CheckState.UNKNOWN, line.state)
+        assertEquals(IosSetup.phoneUnreachable("Test iPhone"), line.text)
+    }
+
+    @Test
     fun everyMatcherKeepsToItsOwnRecording() {
         // A refusal for the signature is not read as a lock, nor a lock as a refusal.
         assertEquals(listOf(IosFailures.UNTRUSTED_DEVELOPER), IosFailures.all.filter { it.matches(fixture("launch-refused.console")) })
         assertEquals(listOf(IosFailures.LOCKED), IosFailures.all.filter { it.matches(fixture("launch-locked.console")) })
+        assertEquals(listOf(IosFailures.UNREACHABLE), IosFailures.all.filter { it.matches(fixture("lockstate-unreachable.json")) })
         for (clean in listOf("launch-exit0.console", "launch-exit3.console", "launch-signal9.console")) {
             assertEquals(emptyList(), IosFailures.all.filter { it.matches(fixture(clean)) }, clean)
         }

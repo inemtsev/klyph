@@ -64,6 +64,7 @@ internal class IosSetupCheck(
     private val now: Instant,
     private val zone: ZoneId,
     private val scratch: File,
+    private val retryDelayMillis: Long = RETRY_DELAY_MILLIS,
     private val isDirectory: (String) -> Boolean = { File(it).isDirectory },
 ) {
     /**
@@ -86,7 +87,15 @@ internal class IosSetupCheck(
         lines += phoneLine
         lines += IosChecks.developerMode(phone)
         val lock = phone?.let { found ->
-            runJson("lockstate.json", IosTools.TIMEOUT_SECONDS) { Devicectl.lockStateCommand(found.identifier, it) }
+            val ask = { runJson("lockstate.json", IosTools.TIMEOUT_SECONDS) { Devicectl.lockStateCommand(found.identifier, it) } }
+            val first = ask()
+            // A phone idle for a while often answers a few seconds after it could not be reached.
+            if (IosChecks.isUnreachable(first)) {
+                Thread.sleep(retryDelayMillis)
+                ask()
+            } else {
+                first
+            }
         }
         lines += IosChecks.lock(phone?.describe(), lock)
         val profiles = apps.map { File(it.directory, "embedded.mobileprovision") }
@@ -97,6 +106,11 @@ internal class IosSetupCheck(
             }
         }
         return lines
+    }
+
+    companion object {
+        /** How long to wait before asking a phone that could not be reached once more. */
+        const val RETRY_DELAY_MILLIS: Long = 3_000
     }
 
     /**

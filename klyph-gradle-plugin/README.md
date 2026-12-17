@@ -326,14 +326,16 @@ FAIL    Team id: not set. Add this line to ~/.gradle/gradle.properties for the t
             klyph.ios.teamId=ABCDE12345
 ok      iPhone: Jane's iPhone (iPhone 17 Pro, iOS 27.2.1, wired), paired with this Mac.
 ok      Developer Mode: on.
-note    Phone lock: locked now; unlock it when runIosDevice asks.
+note    Phone lock: the phone reports itself locked; runIosDevice asks for the unlock if it still is.
 ok      Provisioning profile: no phone app built yet; runIosDevice signs one with a new profile.
 ```
 
 Once an app is built, the last line is the end of its provisioning profile; the line says so a
 day ahead, and `FAIL` once it has ended. `UNKNOWN` marks a line whose tool could not answer, such
-as the phone lines when `devicectl` cannot list the devices; it counts as not met. A `note`, such
-as whether the phone is locked now, counts as nothing. With a team id set, the certificate line
+as the phone lines when `devicectl` cannot list the devices, or the lock line when this Mac could
+not reach the phone twice in a row; it counts as not met. A `note`, such as whether the phone
+reports itself locked, counts as nothing; that report can lag behind the phone by a second or
+two, so the launch decides. With a team id set, the certificate line
 fails when the keychain holds certificates of other teams only, as a mistyped id would, and
 names the `klyph.ios.teamId` line of each team it has. With no certificate at all it stays `ok`
 and says so, since `assembleIosDevice` makes one when Xcode is signed in to that team. A build that cannot make an
@@ -344,8 +346,8 @@ simulator yet.
 
 A free team, an Apple ID without the paid Apple Developer Program, has limits: at most 3 of its
 apps on a phone at a time, at most 10 new app ids in 7 days (every bundle id is one), and
-profiles that last 7 days, after which the phone no longer opens the game until `runIosDevice`
-again signs it with a new one. In the klyph repository, `games:squish` and `sandbox` have bundle
+profiles that last 7 days. When the profile ends, the installed game no longer opens from its
+icon; `runIosDevice` signs it again with a new profile. In the klyph repository, `games:squish` and `sandbox` have bundle
 ids under the project's own prefix, which only its team can sign. To run them, put a prefix of
 your own in `~/.gradle/gradle.properties`:
 
@@ -386,10 +388,17 @@ waiting up to a minute.` and launches again as soon as the phone is unlocked, an
 in case the phone does not say. After a minute it stops; the app is installed, so the next run is
 quick. Ctrl-C ends the wait at once.
 
+A phone left idle for a while sometimes cannot be reached at first (`devicectl`'s
+CoreDeviceError 4000, "A connection to this device could not be established."), and answers a
+few seconds later. When the install or the launch meets that, the task prints `Could not reach
+<phone>; trying once more.`, waits 3 seconds and tries again; a second failure stops it with
+what to do: wake and unlock the phone, keep it on the same Wi-Fi as the Mac or use the cable.
+
 The first launch of an app signed by a personal team is refused until the phone trusts the
 developer. The task then stops and says where: on the phone, Settings, General, VPN & Device
 Management, the Apple Development entry, Trust. Run the task again; the app is already
-installed.
+installed. The phone gives the same reason for an app whose profile has ended, but the task
+signs the app moments before it launches it, so there trust is the cause to look at.
 
 The `-Pklyph.<name>` run properties of the [Gradle properties](#gradle-properties) table, and
 every `KLYPH_*` variable of the shell, reach the game on the phone as they are, a property winning

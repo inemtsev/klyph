@@ -7,6 +7,18 @@
 #   unlock-later  the first launch is refused and the phone reads locked once, then unlocked.
 #   flag-stuck    the phone always reads locked; the second launch starts the app.
 #   no-lockstate  the lock state cannot be asked; the second launch starts the app.
+#   lock-unreachable-once  as unlock-later, but the first lock state question cannot reach the phone.
+#
+# The reach scenarios fail with CoreDeviceError 4000. Its description is recorded in
+# lockstate-unreachable.json; the console layout around it follows launch-locked.console.
+#   install-unreachable-once  the first install cannot reach the phone, the second works.
+#   launch-unreachable-once   the first launch cannot reach the phone, the second runs the app.
+#   unreachable               no install reaches the phone.
+
+unreachable() {
+    echo "ERROR: A connection to this device could not be established. (com.apple.dt.CoreDeviceError error 4000 (0xFA0))"
+    echo "       DeviceIdentifier = 11110001-0000-4000-8000-000000000001"
+}
 scenario="$1"
 shift
 dir="$(cd "$(dirname "$0")" && pwd)"
@@ -27,6 +39,12 @@ result() {
 
 case "$1 $2" in
     "device install")
+        echo x >> "$dir/installs.txt"
+        installs=$(wc -l < "$dir/installs.txt")
+        if [ "$scenario" = "unreachable" ] || { [ "$scenario" = "install-unreachable-once" ] && [ "$installs" -eq 1 ]; }; then
+            unreachable
+            exit 1
+        fi
         if [ "$scenario" = "install-fails" ]; then
             echo "ERROR: The application could not be installed: no space left." >&2
             exit 1
@@ -54,6 +72,14 @@ case "$1 $2" in
                 exit 1
                 ;;
             unlock-later) [ "$asks" -gt 1 ] && state=unlocked || state=locked ;;
+            lock-unreachable-once)
+                if [ "$asks" -eq 1 ]; then
+                    cp "$dir/lockstate-unreachable.json" "$json"
+                    unreachable >&2
+                    exit 1
+                fi
+                state=unlocked
+                ;;
             *) state=locked ;;
         esac
         cp "$dir/lockstate-$state.json" "$json"
@@ -63,11 +89,19 @@ case "$1 $2" in
         echo x >> "$dir/launches.txt"
         launches=$(wc -l < "$dir/launches.txt")
         case "$scenario" in
+            install-unreachable-once) scenario=exit0 ;;
             locked)
                 cat "$dir/launch-locked.console"
                 exit 1
                 ;;
-            unlock-later | flag-stuck | no-lockstate)
+            launch-unreachable-once)
+                if [ "$launches" -eq 1 ]; then
+                    unreachable
+                    exit 1
+                fi
+                scenario=exit0
+                ;;
+            unlock-later | flag-stuck | no-lockstate | lock-unreachable-once)
                 if [ "$launches" -eq 1 ]; then
                     cat "$dir/launch-locked.console"
                     exit 1

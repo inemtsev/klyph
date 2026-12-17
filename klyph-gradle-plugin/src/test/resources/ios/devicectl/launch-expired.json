@@ -1,0 +1,73 @@
+{
+  "error": {
+    "code": 10002,
+    "domain": "com.apple.dt.CoreDeviceError",
+    "userInfo": {
+      "BundleIdentifier": {
+        "string": "com.eventslooped.klyph.sandbox"
+      },
+      "NSLocalizedDescription": {
+        "string": "The application failed to launch."
+      },
+      "NSUnderlyingError": {
+        "error": {
+          "code": 1,
+          "domain": "FBSOpenApplicationServiceErrorDomain",
+          "userInfo": {
+            "BSErrorCodeDescription": {
+              "string": "RequestDenied"
+            },
+            "FBSOpenApplicationRequestID": {
+              "string": "0x2de9"
+            },
+            "NSLocalizedDescription": {
+              "string": "The request to open \"com.eventslooped.klyph.sandbox\" failed."
+            },
+            "NSLocalizedFailureReason": {
+              "string": "The request was denied by service delegate (SBMainWorkspace) for reason: Security (\"Unable to launch com.eventslooped.klyph.sandbox because it has an invalid code signature, inadequate entitlements or its profile has not been explicitly trusted by the user\")."
+            },
+            "NSUnderlyingError": {
+              "error": {
+                "code": 3,
+                "domain": "FBSOpenApplicationErrorDomain",
+                "userInfo": {
+                  "BSErrorCodeDescription": {
+                    "string": "Security"
+                  },
+                  "NSLocalizedFailureReason": {
+                    "string": "Unable to launch com.eventslooped.klyph.sandbox because it has an invalid code signature, inadequate entitlements or its profile has not been explicitly trusted by the user."
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  },
+  "errorSignature": "(com.apple.dt.CoreDeviceError 10002 (FBSOpenApplicationServiceErrorDomain 1 (FBSOpenApplicationErrorDomain 3)))",
+  "info": {
+    "arguments": [
+      "devicectl",
+      "device",
+      "process",
+      "launch",
+      "--device",
+      "11110001-0000-4000-8000-000000000001",
+      "--console",
+      "--terminate-existing",
+      "--environment-variables",
+      "{\"KLYPH_FRAMES\":\"1\"}",
+      "--json-output",
+      "launch.json",
+      "com.eventslooped.klyph.sandbox"
+    ],
+    "commandType": "devicectl.device.process.launch",
+    "environment": {
+      "TERM": "xterm-256color"
+    },
+    "jsonVersion": 5,
+    "outcome": "failed",
+    "version": "651.13.5"
+  }
+}

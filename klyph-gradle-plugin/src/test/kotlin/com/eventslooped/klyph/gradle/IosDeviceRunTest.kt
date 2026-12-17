@@ -35,7 +35,10 @@ class IosDeviceRunTest {
     init {
         File("src/test/resources/ios/devicectl/fake-devicectl.sh").copyTo(script)
         script.setExecutable(true)
-        val fixtures = listOf("launch-refused.console", "launch-locked.console", "lockstate-locked.json", "lockstate-unlocked.json")
+        val fixtures = listOf(
+            "launch-refused.console", "launch-locked.console",
+            "lockstate-locked.json", "lockstate-unlocked.json", "lockstate-unreachable.json",
+        )
         for (name in fixtures) {
             File("src/test/resources/ios/devicectl/$name").copyTo(File(directory, name))
         }
@@ -46,16 +49,16 @@ class IosDeviceRunTest {
         directory.deleteRecursively()
     }
 
-    /** A wait for the unlock that gives up after 1.5 s, asks every 100 ms and launches again every 500 ms. */
-    private val shortWait = LockWait(giveUpMillis = 1_500, pollMillis = 100, retryMillis = 500)
+    /** A wait for the unlock that gives up after 1.5 s, asks every 100 ms and launches again every 500 ms; a second reach after 200 ms. */
+    private val shortWait = PhoneWaits(giveUpMillis = 1_500, pollMillis = 100, retryMillis = 500, reachRetryMillis = 200)
 
     private fun run(
         scenario: String,
         environment: Map<String, String> = emptyMap(),
         screenshot: String? = null,
-        lockWait: LockWait = shortWait,
+        waits: PhoneWaits = shortWait,
     ) {
-        IosDeviceRun(listOf(script.path, scenario), logs, "runIosDevice", console, lockWait = lockWait)
+        IosDeviceRun(listOf(script.path, scenario), logs, "runIosDevice", console, waits = waits)
             .run(app, "com.example.hello", device, environment, screenshot, root)
     }
 
@@ -164,8 +167,43 @@ class IosDeviceRunTest {
     fun aPhoneThatCannotBeAskedGetsOnlyTheRetries() {
         run("no-lockstate")
         assertEquals(2, countOf("launches.txt"))
-        assertEquals(1, countOf("asks.txt"), "The run asked again after the phone could not be asked.")
+        assertEquals(2, countOf("asks.txt"), "The run asks once more, then only launches again.")
         assertEquals("com.example.hello exited with code 0.", taskLines.last())
+    }
+
+    @Test
+    fun aLockQuestionThatCannotReachThePhoneIsAskedOnceMore() {
+        run("lock-unreachable-once")
+        assertEquals(2, countOf("asks.txt"))
+        assertEquals(2, countOf("launches.txt"), "The run launched as soon as the second question read unlocked.")
+        assertEquals("com.example.hello exited with code 0.", taskLines.last())
+    }
+
+    @Test
+    fun anInstallThatCannotReachThePhoneIsTriedOnceMore() {
+        run("install-unreachable-once")
+        assertEquals(2, countOf("installs.txt"))
+        assertContains(taskLines, IosSetup.tryingAgain("Test iPhone"))
+        assertEquals("com.example.hello exited with code 0.", taskLines.last())
+    }
+
+    @Test
+    fun aLaunchThatCannotReachThePhoneIsTriedOnceMore() {
+        run("launch-unreachable-once")
+        assertEquals(2, countOf("launches.txt"))
+        assertContains(taskLines, IosSetup.tryingAgain("Test iPhone"))
+        // The first launch's error block went to the console file only.
+        assertEquals(listOf("first line", "second line"), appLines.map { it.second })
+        assertContains(File(logs, "runIosDevice.console").readText(), "A connection to this device could not be established.")
+    }
+
+    @Test
+    fun aPhoneThatCannotBeReachedTwiceStopsTheRun() {
+        val failure = assertFailsWith<GradleException> { run("unreachable") }
+        assertEquals(2, countOf("installs.txt"))
+        assertEquals(0, countOf("launches.txt"))
+        assertTrue(failure.message.orEmpty().startsWith(IosSetup.phoneUnreachable("the phone")), failure.message)
+        assertContains(failure.message.orEmpty(), "Wake and unlock it, keep it on the same Wi-Fi as this Mac or connect it with a cable")
     }
 
     @Test
@@ -173,7 +211,7 @@ class IosDeviceRunTest {
         var error: Throwable? = null
         val thread = Thread {
             try {
-                run("locked", lockWait = LockWait())
+                run("locked", waits = PhoneWaits())
             } catch (e: InterruptedException) {
                 error = e
             }
