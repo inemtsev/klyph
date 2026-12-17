@@ -13,22 +13,17 @@ internal object IosStops {
     /**
      * Returns why a build cannot make the game's iOS app, as the sentence its tasks stop with, or
      * `null` when it can: the machine must build iOS ([support]), the bundle id must be set and
-     * well formed, and [targetNames] must hold both iOS targets. [bundleIdSource] names where
-     * the bundle id came from and [targetsProperty] the targets property in use, if any.
+     * well formed, and [targetNames] must hold both iOS targets. [bundleId] says where the id
+     * came from, which the stop names, and [targetsProperty] is the targets property in use, if
+     * any.
      */
-    fun stop(
-        support: IosSupport,
-        bundleId: String?,
-        bundleIdSource: String,
-        targetNames: List<String>,
-        targetsProperty: String?,
-    ): String? =
+    fun stop(support: IosSupport, bundleId: IosSetting?, targetNames: List<String>, targetsProperty: String?): String? =
         when {
             support is IosSupport.Unavailable -> support.reason
             bundleId == null -> missingBundleId()
             KlyphTargets.IOS_ARM64 !in targetNames || KlyphTargets.IOS_SIMULATOR_ARM64 !in targetNames ->
                 targetsLeaveIosOut(targetsProperty ?: "klyph.targets")
-            else -> IosApp.bundleIdProblem(bundleId, bundleIdSource)
+            else -> IosApp.bundleIdProblem(bundleId.value, bundleId.source)
         }
 
     /** Returns the stop for an iOS task when no bundle id is set. */

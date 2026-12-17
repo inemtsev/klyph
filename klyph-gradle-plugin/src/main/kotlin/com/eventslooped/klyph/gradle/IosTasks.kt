@@ -66,12 +66,16 @@ internal abstract class GenerateIosProject @Inject constructor(private val objec
     @get:Optional
     abstract val teamId: Property<String>
 
+    /** Where [teamId] came from, as a stop names it. */
+    @get:Internal
+    abstract val teamIdSource: Property<String>
+
     @get:Internal
     abstract val icon: RegularFileProperty
 
     /**
      * The icon as an input that may be missing, so a wrong path gets the sentence of
-     * [IosApp.missingIcon] instead of Gradle's own error about an input file.
+     * [IosStops.missingIcon] instead of Gradle's own error about an input file.
      */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NONE)
@@ -172,7 +176,7 @@ internal abstract class GenerateIosProject @Inject constructor(private val objec
             ),
             gradleRoot = gradleRoot.get(),
         )
-        IosApp.projectProblem(spec)?.let { throw GradleException(it) }
+        IosApp.projectProblem(spec, teamIdSource.getOrElse("klyph { ios { teamId } }"))?.let { throw GradleException(it) }
         val out = outputDirectory.get().asFile
         pbxproj.parentFile.mkdirs()
         pbxproj.writeText(XcodeProject.pbxproj(spec))
@@ -248,7 +252,9 @@ internal abstract class SelectIosDevice @Inject constructor(private val exec: Ex
                 properties["name"] = device.name
                 properties["udid"] = udid
                 properties["identifier"] = device.identifier
-                deviceFile.get().asFile.outputStream().use { properties.store(it, null) }
+                // Gradle makes the folder of an output file, but the task does not count on it.
+                val file = deviceFile.get().asFile.apply { parentFile.mkdirs() }
+                file.outputStream().use { properties.store(it, null) }
             }
         }
     }
@@ -275,6 +281,10 @@ internal abstract class BuildIosApp @Inject constructor(private val exec: ExecOp
     @get:Optional
     abstract val teamId: Property<String>
 
+    /** Where [teamId] came from, as the signing line names it. */
+    @get:Internal
+    abstract val teamIdSource: Property<String>
+
     /** The service that lets one `xcodebuild` run at a time; the task declares it with `usesService`. */
     @get:Internal
     abstract val xcodebuildService: Property<BuildService<*>>
@@ -296,6 +306,8 @@ internal abstract class BuildIosApp @Inject constructor(private val exec: ExecOp
         val name = appName.get()
         val destination = if (deviceFile.isPresent) {
             val properties = Properties().apply { deviceFile.get().asFile.inputStream().use { load(it) } }
+            // A line in ~/.gradle/gradle.properties signs every game on the machine, so say which team signs this one.
+            logger.lifecycle(IosApp.signingWith(teamId.get(), teamIdSource.get()))
             IosDestination.Device(udid = properties.getProperty("udid"), teamId = teamId.get())
         } else {
             IosDestination.Simulator

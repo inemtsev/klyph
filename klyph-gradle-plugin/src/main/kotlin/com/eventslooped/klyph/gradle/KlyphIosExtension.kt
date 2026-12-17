@@ -33,8 +33,11 @@ public abstract class KlyphIosExtension {
 
     /**
      * Ten-character id of the Apple team that signs the phone build, such as `"ABCDE12345"`.
-     * Defaults to the Gradle property `klyph.ios.teamId`, best kept in
-     * `~/.gradle/gradle.properties` so it stays out of the repository. It is never guessed.
+     * The Gradle property `klyph.ios.teamId`, best kept in `~/.gradle/gradle.properties` so it
+     * stays out of the repository, wins over this, as `-P` properties win over the build file
+     * elsewhere, so a contributor can sign a project whose build file names its owner's team. A
+     * blank value counts as not set. It is never guessed. A phone build prints which team signs
+     * it and where the id came from.
      *
      * Only `assembleIosDevice` and `assembleIosDeviceDebug` need it, and they stop before
      * linking anything when it is missing. When it is set, the generated Xcode project carries

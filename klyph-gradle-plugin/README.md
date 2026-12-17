@@ -133,7 +133,7 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
 | `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
-| `klyph.ios.teamId=<id>` | The Apple team that signs the phone build, when `ios { teamId }` is not set. Put it in `~/.gradle/gradle.properties`. |
+| `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
 | `-Pklyph.ios.device=<name or UDID>` | The phone `assembleIosDevice` builds for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
 | `-Pklyph.sdl3.sha256=<hash>` | Expected SHA-256 when downloading an SDL version the plugin does not pin. |
 | `-Pklyph.sdl3.ignoreSystem=true` | For testing the download: skips the system locations below. |
@@ -244,7 +244,7 @@ klyph {
         bundleId = "com.example.mygame"              // required
         displayName = "My Game"                      // default: the project's name
         icon = layout.projectDirectory.file("icon.png") // optional, 1024 by 1024 PNG
-        teamId = "ABCDE12345"                        // default: the klyph.ios.teamId property
+        teamId = "ABCDE12345"                        // the klyph.ios.teamId property wins over it
     }
 }
 ```
@@ -254,7 +254,7 @@ klyph {
 | `bundleId` | The app's id: letters, digits, hyphens and periods, in at least two parts. An id belongs to the first Apple team that signs it, so pick one under a domain or name of your own. `-Pklyph.ios.bundleId` replaces it for one run, in every game of the build that sets one. |
 | `displayName` | The name under the icon on the home screen. It may not hold a `$`, which Xcode would replace. |
 | `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. |
-| `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. The plugin never guesses it. The command below prints the team of every Apple Development certificate after `OU=`; the list is empty until Xcode has signed in to your Apple account (Xcode, Settings, Accounts). |
+| `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` The plugin never guesses it. The command below prints the team of every Apple Development certificate after `OU=`; the list is empty until Xcode has signed in to your Apple account (Xcode, Settings, Accounts). |
 
 ```
 security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -noout | grep subject

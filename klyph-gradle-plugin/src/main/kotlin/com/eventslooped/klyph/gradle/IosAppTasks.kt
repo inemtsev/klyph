@@ -25,7 +25,6 @@ internal class IosAppTasks(private val project: Project, private val extension: 
      * [xcframework] the `SDL3.xcframework` they link.
      */
     fun register(stop: String?, bundleId: String?, executables: Map<Pair<String, NativeBuildType>, Executable>, xcframework: File?) {
-        val teamId = extension.ios.teamId.map { it.trim() }.filter { it.isNotEmpty() }.orNull
         if (stop != null || bundleId == null || xcframework == null) {
             val reason = stop ?: IosStops.missingBundleId()
             for (name in TASKS.keys) stopTask(name, reason)
@@ -37,6 +36,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         val simulatorDebug = executable(KlyphTargets.IOS_SIMULATOR_ARM64, NativeBuildType.DEBUG)
         val simulatorRelease = executable(KlyphTargets.IOS_SIMULATOR_ARM64, NativeBuildType.RELEASE)
         val name = IosApp.productName(project.name)
+        val team = teamId()
 
         val generate = tasks.register(GENERATE, GenerateIosProject::class.java) {
             describe(GENERATE)
@@ -44,7 +44,10 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             this.bundleId.set(bundleId)
             displayName.set(extension.ios.displayName.map { it.trim() }.filter { it.isNotEmpty() }.orElse(project.name))
             marketingVersion.set(IosApp.marketingVersion(project.version.toString()))
-            if (teamId != null) this.teamId.set(teamId)
+            if (team != null) {
+                this.teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
             icon.set(extension.ios.icon)
             this.xcframework.set(xcframework.path)
             debugDeviceExecutable.set(phoneDebug.outputFile.path)
@@ -60,13 +63,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             assetExcludes.set(extension.assetExcludes)
             outputDirectory.set(out)
         }
-        val select = tasks.register(SELECT, SelectIosDevice::class.java) {
-            description = "Picks the iPhone or iPad the phone build is for: the paired one, wired before Wi-Fi, " +
-                "or the one -P${IosDevices.DEVICE_PROPERTY}=<name or UDID> names."
-            wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
-            listFile.set(out.map { it.file("logs/devices.json") })
-            deviceFile.set(out.map { it.file("device.properties") })
-        }
+        val select = selectTask()
         // A wrong icon or a missing phone stops the build before the slow links, not after.
         for (binary in listOf(phoneDebug, phoneRelease, simulatorDebug, simulatorRelease)) {
             binary.linkTaskProvider.configure { mustRunAfter(generate, select) }
@@ -74,12 +71,12 @@ internal class IosAppTasks(private val project: Project, private val extension: 
 
         app(SIMULATOR, "Release", simulatorRelease, generate, device = null)
         app(SIMULATOR_DEBUG, "Debug", simulatorDebug, generate, device = null)
-        if (teamId == null) {
+        if (team == null) {
             stopTask(DEVICE, IosStops.missingTeamId(DEVICE))
             stopTask(DEVICE_DEBUG, IosStops.missingTeamId(DEVICE_DEBUG))
         } else {
-            app(DEVICE, "Release", phoneRelease, generate, select, teamId)
-            app(DEVICE_DEBUG, "Debug", phoneDebug, generate, select, teamId)
+            app(DEVICE, "Release", phoneRelease, generate, select, team)
+            app(DEVICE_DEBUG, "Debug", phoneDebug, generate, select, team)
         }
         tasks.register(OPEN, OpenIosProject::class.java) {
             describe(OPEN)
@@ -89,15 +86,24 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         }
     }
 
+    private fun selectTask(): TaskProvider<SelectIosDevice> =
+        tasks.register(SELECT, SelectIosDevice::class.java) {
+            description = "Picks the iPhone or iPad the phone build is for: the paired one, wired before Wi-Fi, " +
+                "or the one -P${IosDevices.DEVICE_PROPERTY}=<name or UDID> names."
+            wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
+            listFile.set(out.map { it.file("logs/devices.json") })
+            deviceFile.set(out.map { it.file("device.properties") })
+        }
+
     private fun app(
         taskName: String,
         configuration: String,
         binary: Executable,
         generate: TaskProvider<GenerateIosProject>,
         device: TaskProvider<SelectIosDevice>?,
-        teamId: String? = null,
+        team: IosSetting? = null,
     ) {
-        val service = xcodebuildService()
+        val service = xcodebuild
         tasks.register(taskName, BuildIosApp::class.java) {
             describe(taskName)
             usesService(service)
@@ -106,7 +112,10 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             outputDirectory.set(out)
             appName.set(IosApp.productName(project.name))
             this.configuration.set(configuration)
-            if (teamId != null) this.teamId.set(teamId)
+            if (team != null) {
+                teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
             if (device != null) {
                 dependsOn(device)
                 deviceFile.set(device.flatMap { it.deviceFile })
@@ -116,19 +125,34 @@ internal class IosAppTasks(private val project: Project, private val extension: 
     }
 
     /**
-     * Returns the build's one [XcodebuildService]. Should another copy of the plugin, loaded by
-     * another class loader, have registered the name first, this copy registers its own under a
-     * second name, which serializes only its own builds.
+     * The build's one [XcodebuildService], looked up once for the project's builds. The first copy
+     * of the plugin to register it records its class in the build's extra properties. Should
+     * another copy, loaded by another class loader, find a different class there, it registers
+     * its own service under a second name, which serializes only its own builds. Comparing the
+     * classes leaves the service itself unmade until a task runs.
      */
-    private fun xcodebuildService(): Provider<out BuildService<*>> {
-        val services = project.gradle.sharedServices
-        val existing = services.registrations.findByName(XcodebuildService.NAME)
-        val name = if (existing == null || existing.service.get() is XcodebuildService) {
+    private val xcodebuild: Provider<out BuildService<*>> by lazy {
+        val extra = project.gradle.extensions.extraProperties
+        val own = XcodebuildService::class.java
+        if (!extra.has(SERVICE_OWNER_KEY)) extra.set(SERVICE_OWNER_KEY, own)
+        val name = if (extra.get(SERVICE_OWNER_KEY) === own) {
             XcodebuildService.NAME
         } else {
-            "${XcodebuildService.NAME}-${System.identityHashCode(XcodebuildService::class.java)}"
+            "${XcodebuildService.NAME}-${System.identityHashCode(own)}"
         }
-        return services.registerIfAbsent(name, XcodebuildService::class.java) { maxParallelUsages.set(1) }
+        project.gradle.sharedServices.registerIfAbsent(name, own) { maxParallelUsages.set(1) }
+    }
+
+    /**
+     * Returns the team id that signs the phone build and where it came from, or `null` when
+     * neither sets one: the Gradle property `klyph.ios.teamId` wins over `ios { teamId }`, as
+     * `-P` properties win over the build file elsewhere, so a contributor signs a project whose
+     * build file names its owner's team. A blank value counts as not set.
+     */
+    private fun teamId(): IosSetting? {
+        val property = project.providers.gradleProperty(TEAM_ID_PROPERTY).orNull?.trim()?.takeIf { it.isNotEmpty() }
+        if (property != null) return IosSetting(property, "the Gradle property $TEAM_ID_PROPERTY")
+        return extension.ios.teamId.orNull?.trim()?.takeIf { it.isNotEmpty() }?.let { IosSetting(it, "klyph { ios { teamId } }") }
     }
 
     private fun stopTask(taskName: String, reason: String) {
@@ -147,6 +171,8 @@ internal class IosAppTasks(private val project: Project, private val extension: 
 
     companion object {
         const val GROUP: String = "application"
+        private const val TEAM_ID_PROPERTY = "klyph.ios.teamId"
+        private const val SERVICE_OWNER_KEY = "com.eventslooped.klyph.xcodebuildServiceClass"
         const val GENERATE: String = "generateIosProject"
         const val SIMULATOR: String = "assembleIosSimulator"
         const val SIMULATOR_DEBUG: String = "assembleIosSimulatorDebug"

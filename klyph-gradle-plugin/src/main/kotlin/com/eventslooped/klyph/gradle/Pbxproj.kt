@@ -65,12 +65,13 @@ internal class Pbxproj {
     companion object {
         /**
          * Returns [value] as it may stand in a `.pbxproj`: bare when it holds only letters,
-         * digits and `_$/:.-`, which the format leaves unquoted, otherwise quoted with
-         * backslashes, quotes, tabs and line ends escaped.
+         * digits and `_$/:.-` and no `//`, which would open a comment, otherwise quoted with
+         * backslashes, quotes, tabs and line ends escaped. A star is never bare, so a block comment cannot open either.
          */
         fun quote(value: String): String {
-            if (value.isNotEmpty() && value.all { isBare(it) }) return value
-            val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"").replace("\n", "\\n").replace("\t", "\\t")
+            if (value.isNotEmpty() && value.all { isBare(it) } && "//" !in value) return value
+            val escaped = value.replace("\\", "\\\\").replace("\"", "\\\"")
+                .replace("\n", "\\n").replace("\r", "\\r").replace("\t", "\\t")
             return "\"$escaped\""
         }
 

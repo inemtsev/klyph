@@ -19,7 +19,7 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as an iPhone app, with `displayName`, `icon` and `teamId` optional.
 - Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
 - Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
-- Gradle plugin: `klyph.ios.teamId` and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
+- Gradle plugin: `klyph.ios.teamId`, which wins over `ios { teamId }`, and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
 
 ### Changed
 

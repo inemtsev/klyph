@@ -38,7 +38,9 @@ abstract class PluginFunctionalTest {
             rootProject.name = "hello"
             """.trimIndent(),
         )
-        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\n")
+        // A test rewrites its build file between runs faster than file watching reports it, and a
+        // missed change makes Gradle reuse a stale configuration cache entry.
+        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\norg.gradle.vfs.watch=false\n")
         File(projectDir, "build.gradle.kts").writeText(
             """
             plugins { id("com.eventslooped.klyph") }

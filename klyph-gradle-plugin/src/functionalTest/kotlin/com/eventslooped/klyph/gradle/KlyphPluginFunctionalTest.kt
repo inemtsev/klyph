@@ -317,7 +317,9 @@ class KlyphPluginFunctionalTest : PluginFunctionalTest() {
             include("first", "second")
             """.trimIndent(),
         )
-        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\n")
+        // A test rewrites its build file between runs faster than file watching reports it, and a
+        // missed change makes Gradle reuse a stale configuration cache entry.
+        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\norg.gradle.vfs.watch=false\n")
         for (game in listOf("first", "second")) {
             File(projectDir, "$game/src/nativeMain/kotlin").mkdirs()
             File(projectDir, "$game/src/nativeMain/kotlin/Main.kt").writeText("package $game\n\nfun main() = println(\"$game\")\n")

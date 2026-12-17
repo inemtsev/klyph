@@ -150,6 +150,52 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
     }
 
     @Test
+    fun aBlankBundleIdPropertyLeavesTheBuildFilesIdAndItsName() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"my game\""))
+        val output = runner("assembleIosSimulator", "-Pklyph.ios.bundleId=", *xcframeworkArguments()).buildAndFail().output
+        assertContains(output, "The bundle id \"my game\" from klyph { ios { bundleId } } may hold only")
+    }
+
+    @Test
+    fun iosExecutablesLinkOnlyWhenTheBuildCanMakeAnApp() {
+        if (!isMac) return
+        val names = "linkReleaseExecutableIosArm64,linkDebugExecutableIosSimulatorArm64"
+        fun enabled(ios: String, vararg arguments: String): String {
+            writeProject(iosBlock(ios) + enabledTasks)
+            val output = runner("enabledTasks", "-Pnames=$names", "--no-configuration-cache", *arguments, *xcframeworkArguments())
+                .build().output
+            return output.lines().first { it.startsWith("enabled: ") }
+        }
+        // No team id stops only the phone builds; the simulator builds and openIosProject still link.
+        val on = "enabled: [(linkReleaseExecutableIosArm64, true), (linkDebugExecutableIosSimulatorArm64, true)]"
+        assertEquals(on, enabled("bundleId = \"com.example.hello\""))
+        // A stop replaces every iOS app task, so nothing would use the executables.
+        val off = "enabled: [(linkReleaseExecutableIosArm64, false), (linkDebugExecutableIosSimulatorArm64, false)]"
+        assertEquals(off, enabled("bundleId = \"my game\""))
+        assertEquals(off, enabled("bundleId = \"com.example.hello\"", "-Pklyph.ios.bundleId=my game"))
+        assertFalse("true" in enabled("displayName = \"Hello\""), "A block without a bundle id links the iOS executables.")
+    }
+
+    @Test
+    fun theTeamIdPropertyWinsOverTheBuildFile() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\"\nteamId = \"OWNERTEAM1\""))
+        val pbxproj = File(projectDir, "build/klyph/ios/hello.xcodeproj/project.pbxproj")
+        runner("generateIosProject", *xcframeworkArguments()).build()
+        assertContains(pbxproj.readText(), "DEVELOPMENT_TEAM = OWNERTEAM1;")
+        // A contributor signs the owner's project with their own team.
+        runner("generateIosProject", "-Pklyph.ios.teamId=ABCDE12345", *xcframeworkArguments()).build()
+        assertContains(pbxproj.readText(), "DEVELOPMENT_TEAM = ABCDE12345;")
+        // A blank property counts as not set.
+        runner("generateIosProject", "-Pklyph.ios.teamId=", *xcframeworkArguments()).build()
+        assertContains(pbxproj.readText(), "DEVELOPMENT_TEAM = OWNERTEAM1;")
+        // A wrong id names the place it came from.
+        val output = runner("generateIosProject", "-Pklyph.ios.teamId=My Team", *xcframeworkArguments()).buildAndFail().output
+        assertContains(output, "The team id \"My Team\" from the Gradle property klyph.ios.teamId is not ten")
+    }
+
+    @Test
     fun aMissingIconNamesTheSettingAndThePath() {
         if (!isMac) return
         writeProject(iosBlock("bundleId = \"com.example.hello\"\nicon = layout.projectDirectory.file(\"art/icon.png\")"))

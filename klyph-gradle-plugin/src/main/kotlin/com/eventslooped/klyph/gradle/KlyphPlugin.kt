@@ -128,19 +128,21 @@ private class KlyphBuild(
         runCinteropsAfterFetch(sdl3)
         val isLibrary = copyAssets == null
         val bundleId = if (isLibrary) null else iosBundleIdOf(project, extension)
-        val links = LinkRules(host, targetNames, isLibrary, isIosApp = bundleId != null, runsSimulatorTests = extension.namesSimulator())
         val iosSupport = if (targetNames.any { KlyphTargets.isIos(it) }) iosSupportOf(project, host) else null
+        val isIosApp = !isLibrary && (extension.iosBlockUsed || extension.ios.bundleId.isPresent)
+        val stop = if (isIosApp) {
+            val targetsProperty = listOf("klyph.targets", "klyph.target").firstOrNull { providers.gradleProperty(it).isPresent }
+            IosStops.stop(iosSupport ?: iosSupportOf(project, host), bundleId, targetNames, targetsProperty)
+        } else {
+            null
+        }
+        // A stop replaces every iOS app task, so no task would use the iOS executables.
+        val links = LinkRules(host, targetNames, isLibrary, isIosApp && stop == null, runsSimulatorTests = extension.namesSimulator())
         val iosExecutables = mutableMapOf<Pair<String, NativeBuildType>, Executable>()
         for (name in targetNames) {
             configureTarget(name, entryPoint, sdl3, links, (iosSupport as? IosSupport.Available)?.sdkVersion, iosExecutables)
         }
-        if (!isLibrary && (extension.iosBlockUsed || extension.ios.bundleId.isPresent)) {
-            val fromProperty = providers.gradleProperty(BUNDLE_ID_PROPERTY).isPresent
-            val bundleIdSource = if (fromProperty) "-P$BUNDLE_ID_PROPERTY" else "klyph { ios { bundleId } }"
-            val targetsProperty = listOf("klyph.targets", "klyph.target").firstOrNull { providers.gradleProperty(it).isPresent }
-            val stop = IosStops.stop(iosSupport ?: iosSupportOf(project, host), bundleId, bundleIdSource, targetNames, targetsProperty)
-            IosAppTasks(project, extension).register(stop, bundleId, iosExecutables, sdl3.xcframework)
-        }
+        if (isIosApp) IosAppTasks(project, extension).register(stop, bundleId?.value, iosExecutables, sdl3.xcframework)
     }
 
     /**
@@ -487,14 +489,18 @@ private class KlyphBuild(
         private const val BUNDLE_ID_PROPERTY = "klyph.ios.bundleId"
 
         /**
-         * Returns the app's bundle id, or `null` when the `ios { }` block sets none. When it sets
-         * one, the Gradle property `klyph.ios.bundleId` replaces it, so the property changes the
-         * id of every game of the build that has one and switches iOS on for no other.
+         * Returns the app's bundle id and where it came from, or `null` when the `ios { }` block
+         * sets none. When it sets one, the Gradle property `klyph.ios.bundleId` replaces it unless
+         * blank, so the property changes the id of every game of the build that has one and
+         * switches iOS on for no other.
          */
-        fun iosBundleIdOf(project: Project, extension: KlyphExtension): String? {
-            val own = extension.ios.bundleId.orNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
-            return project.providers.gradleProperty(BUNDLE_ID_PROPERTY).orNull?.trim()?.takeIf { it.isNotEmpty() } ?: own
+        fun iosBundleIdOf(project: Project, extension: KlyphExtension): IosSetting? {
+            val own = nonBlank(extension.ios.bundleId.orNull) ?: return null
+            val property = nonBlank(project.providers.gradleProperty(BUNDLE_ID_PROPERTY).orNull)
+            return if (property != null) IosSetting(property, "-P$BUNDLE_ID_PROPERTY") else IosSetting(own, "klyph { ios { bundleId } }")
         }
+
+        private fun nonBlank(value: String?): String? = value?.trim()?.takeIf { it.isNotEmpty() }
 
         /**
          * Returns whether this machine builds iOS apps. Off a Mac it asks no tool. On a Mac it
@@ -525,7 +531,6 @@ private class KlyphBuild(
             extension.sdl3Version.convention(Sdl3Release.DEFAULT_VERSION)
             extension.targets.convention(listOf("host"))
             extension.ios.displayName.convention(project.name)
-            extension.ios.teamId.convention(project.providers.gradleProperty("klyph.ios.teamId"))
             extension.buildsIos = { iosSupportOf(project, extension.hostTarget.get()) is IosSupport.Available }
             // A game adds the iOS targets for its app. A library adds them only when its
             // targets name them, as with listOf("host", "ios").

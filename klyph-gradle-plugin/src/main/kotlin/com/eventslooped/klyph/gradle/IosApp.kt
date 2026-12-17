@@ -1,6 +1,14 @@
 package com.eventslooped.klyph.gradle
 
 /**
+ * A setting of the iOS app, its [value] and its [source], where the build took it from as the
+ * messages name it, such as `-Pklyph.ios.bundleId` or `klyph { ios { teamId } }`.
+ */
+internal class IosSetting(val value: String, val source: String) {
+    override fun toString(): String = "IosSetting($value, from $source)"
+}
+
+/**
  * The rules an iOS app's settings follow, and the sentences the iOS tasks stop with when one is
  * broken. Pure functions, so the unit tests cover them without Xcode.
  */
@@ -18,6 +26,9 @@ internal object IosApp {
     const val TEAM_ID_COMMAND: String =
         "security find-certificate -a -c \"Apple Development\" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | " +
             "openssl pkcs7 -print_certs -noout | grep subject"
+
+    /** Returns the line a phone build prints before it signs: the team [teamId] and [source], where it came from. */
+    fun signingWith(teamId: String, source: String): String = "Signing with team $teamId, from $source."
 
     private val bundleIdPattern = Regex("[A-Za-z0-9-]+(\\.[A-Za-z0-9-]+)+")
     private val teamIdPattern = Regex("[A-Z0-9]{10}")
@@ -59,12 +70,12 @@ internal object IosApp {
         char in 'a'..'z' || char in 'A'..'Z' || char in '0'..'9' || char == '-' || char == '_'
 
     /**
-     * Returns why [teamId] cannot be an Apple team id, or `null` when it can: a team id is ten
-     * capital letters and digits.
+     * Returns why [teamId], which comes from [source], cannot be an Apple team id, or `null` when
+     * it can: a team id is ten capital letters and digits.
      */
-    fun teamIdProblem(teamId: String): String? {
+    fun teamIdProblem(teamId: String, source: String): String? {
         if (teamIdPattern.matches(teamId)) return null
-        return "The team id \"$teamId\" from klyph.ios.teamId or klyph { ios { teamId } } is not ten capital letters and digits, " +
+        return "The team id \"$teamId\" from $source is not ten capital letters and digits, " +
             "such as $EXAMPLE_TEAM_ID; a team's name is not its id. $TEAM_ID_COMMAND prints the ids after OU=."
     }
 
@@ -79,15 +90,16 @@ internal object IosApp {
     }
 
     /**
-     * Returns why the project for [spec] cannot be written, or `null` when it can: the team id
-     * must have a team id's shape, and no value that becomes a build setting may hold a `$`.
+     * Returns why the project for [spec] cannot be written, or `null` when it can: the team id,
+     * which comes from [teamIdSource], must have a team id's shape, and no value that becomes a
+     * build setting may hold a `$`.
      */
-    fun projectProblem(spec: XcodeProjectSpec): String? {
+    fun projectProblem(spec: XcodeProjectSpec, teamIdSource: String = "klyph { ios { teamId } }"): String? {
         val pathFix = "Move the project, or the Gradle user home that holds SDL3, to a folder whose path has no $."
         val paths = with(spec.executables) { listOf(debugDevice, debugSimulator, releaseDevice, releaseSimulator) } +
             spec.xcframework + spec.gradleRoot
         val tasks = with(spec.linkTasks) { listOf(debugDevice, debugSimulator, releaseDevice, releaseSimulator) }
-        return spec.teamId?.let { teamIdProblem(it) }
+        return spec.teamId?.let { teamIdProblem(it, teamIdSource) }
             ?: buildSettingProblem(spec.displayName, "The display name from klyph { ios { displayName } }", DISPLAY_NAME_FIX)
             ?: paths.firstNotNullOfOrNull { buildSettingProblem(it, "The path", pathFix) }
             ?: tasks.firstNotNullOfOrNull { buildSettingProblem(it, "The task path", TASK_PATH_FIX) }

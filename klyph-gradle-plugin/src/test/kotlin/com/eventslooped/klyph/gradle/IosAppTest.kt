@@ -111,11 +111,19 @@ class IosAppTest {
     }
 
     @Test
+    fun signingNamesTheTeamAndWhereItCameFrom() {
+        assertEquals(
+            "Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.",
+            IosApp.signingWith("ABCDE12345", "the Gradle property klyph.ios.teamId"),
+        )
+    }
+
+    @Test
     fun teamIdIsTenCapitalLettersAndDigits() {
-        assertNull(IosApp.teamIdProblem("ABCDE12345"))
+        assertNull(IosApp.teamIdProblem("ABCDE12345", "klyph { ios { teamId } }"))
         for (bad in listOf("abcde12345", "ABCDE1234", "ABCDE123456", "My Team", "ABCDE 1234")) {
-            val message = assertNotNull(IosApp.teamIdProblem(bad), bad)
-            assertContains(message, "klyph.ios.teamId")
+            val message = assertNotNull(IosApp.teamIdProblem(bad, "the Gradle property klyph.ios.teamId"), bad)
+            assertContains(message, "from the Gradle property klyph.ios.teamId is not ten")
             assertContains(message, "a team's name is not its id")
         }
     }

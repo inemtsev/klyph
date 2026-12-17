@@ -373,9 +373,14 @@ with no `run`, `runRelease`, `distribute` or `prepareDistribution`. Every iOS ex
 with `-Xoverride-konan-properties=sdkVersion.ios=<installed iPhone SDK>`, since Kotlin's own stamp
 is older and makes new phones letterbox the app (check with `vtool -show-build`).
 The iOS app (`klyph { ios { bundleId, displayName, icon, teamId } }`, `KlyphIosExtension`; team
-from the `klyph.ios.teamId` property by default and checked for its ten-character shape, bundle id
-replaced by `-Pklyph.ios.bundleId` only where the block sets one; no value that becomes a build
-setting may hold a `$`, `IosApp.projectProblem`) is
+from the `klyph.ios.teamId` property, which wins over `ios { teamId }` as `-P` properties win over
+the build file, blank counting as not set, and checked for its ten-character shape, a phone build
+printing `Signing with team <id>, from <source>.`; bundle id replaced by a non-blank
+`-Pklyph.ios.bundleId` only where the block sets one, the id and its source decided once,
+`iosBundleIdOf` returning an `IosSetting`; the iOS executables link only when the build has no
+stop, so a malformed bundle id links nothing, while a missing team id, which stops only the
+phone builds, does not; values holding `//` are quoted in the `.pbxproj`; no value that becomes
+a build setting may hold a `$`, `IosApp.projectProblem`) is
 an Xcode project the plugin writes into `<project>/build/klyph/ios/` (`generateIosProject`,
 `XcodeProject.pbxproj` through the `Pbxproj` writer: one target whose script phase copies the
 linked `.kexe` picked by `KLYPH_KEXE[sdk=…]` and, when it is missing, names the link task in

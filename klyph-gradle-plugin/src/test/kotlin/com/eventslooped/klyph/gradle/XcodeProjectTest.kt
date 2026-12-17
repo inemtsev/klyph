@@ -140,6 +140,17 @@ class XcodeProjectTest {
         assertEquals("\"two words\"", Pbxproj.quote("two words"))
         assertEquals("\"$(KLYPH_KEXE)\"", Pbxproj.quote("$(KLYPH_KEXE)"))
         assertEquals("\"a\\\"b\\\\c\\nd\"", Pbxproj.quote("a\"b\\c\nd"))
+        assertEquals("\"a\\rb\\tc\"", Pbxproj.quote("a\rb\tc"))
+    }
+
+    @Test
+    fun quoteQuotesWhatWouldOpenAComment() {
+        // plutil reads a bare value that starts with // as a line comment. A * is never bare, so
+        // /* is always quoted; any // is quoted too, so no parser has to guess.
+        assertEquals("\"//Game\"", Pbxproj.quote("//Game"))
+        assertEquals("\"a/*b\"", Pbxproj.quote("a/*b"))
+        assertEquals("\"/a//b\"", Pbxproj.quote("/a//b"))
+        assertEquals("/a/b/", Pbxproj.quote("/a/b/"))
     }
 
     private val isMac = System.getProperty("os.name") == "Mac OS X"
@@ -160,8 +171,14 @@ class XcodeProjectTest {
             project.writeText(XcodeProject.pbxproj(spec(hasIcon = true, teamId = "ABCDE12345")))
             val unusual = File(folder, "unusual.pbxproj").apply { writeText(XcodeProject.pbxproj(unusualSpec())) }
             val plist = File(folder, "Info.plist").apply { writeText(XcodeProject.INFO_PLIST) }
-            val (code, output) = run("plutil", "-lint", project.path, unusual.path, plist.path)
+            // Values that would open a comment if they were left bare.
+            val comments = spec(hasIcon = true, teamId = null, displayName = "//Game", xcframework = "//Volumes/Games/SDL3.xcframework")
+            val commented = File(folder, "comments.pbxproj").apply { writeText(XcodeProject.pbxproj(comments)) }
+            val (code, output) = run("plutil", "-lint", project.path, unusual.path, commented.path, plist.path)
             assertEquals(0, code, output)
+            val (_, json) = run("plutil", "-convert", "json", "-o", "-", commented.path)
+            assertContains(json, "\"\\/\\/Game\"")
+            assertContains(json, "\"\\/\\/Volumes\\/Games\\/SDL3.xcframework\"")
         } finally {
             folder.deleteRecursively()
         }
