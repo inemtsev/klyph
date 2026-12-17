@@ -13,8 +13,11 @@ import kotlin.time.TimeSource
  * since the previous frame began. While the app is in the background the driver
  * calls [pollInBackground] and then [sleep] with [BACKGROUND_SLEEP], until [lifecycle] is no
  * longer in the background or a quit is requested; nothing else runs, so nothing touches the GPU.
- * The first frame after a return gets the delta the last frame before it got, so the time spent
- * away never reaches the game's clocks or its fixed steps.
+ * The first frame after a trip to the background gets the delta the last frame before it got, so
+ * the time spent away never reaches the game's clocks or its fixed steps. That holds wherever the
+ * trip happened: the driver compares [AppLifecycle.backgroundEntryCount] with the count it saw at
+ * the last frame, so a trip that began and ended inside one frame, in its event intake or its
+ * systems, counts as one that the driver waited out.
  */
 internal class FrameDriver(
     private val clock: TimeSource.WithComparableMarks,
@@ -30,16 +33,16 @@ internal class FrameDriver(
     fun run(isQuitRequested: () -> Boolean, frame: (delta: Duration) -> Unit) {
         var frameStart: ComparableTimeMark = clock.markNow()
         var lastDelta = Duration.ZERO
-        var isReturning = false
+        var tripsSeen = lifecycle.backgroundEntryCount
         while (!isQuitRequested()) {
             if (lifecycle.isInBackground) {
                 waitInBackground(isQuitRequested)
-                isReturning = true
                 continue
             }
             val now = clock.markNow()
-            val measured = if (isReturning) lastDelta else now - frameStart
-            isReturning = false
+            val trips = lifecycle.backgroundEntryCount
+            val measured = if (trips != tripsSeen) lastDelta else now - frameStart
+            tripsSeen = trips
             frameStart = now
             lastDelta = measured
             frame(config.frameDeltaOf(measured))

@@ -76,8 +76,9 @@ public class App internal constructor(
     /**
      * Keeps the files the game saves between runs, such as a best score, in a folder of its own
      * that [AppConfig.storageName] names. Reading and writing work in any system, [Phase.SHUTDOWN]
-     * included; a phone may stop a game without running that phase, so a game saves when the
-     * thing worth keeping changes.
+     * included, and in an [onSuspend] action. A phone may stop a game without running that phase,
+     * so a game saves when the thing worth keeping changes, and on an iPhone or iPad also in
+     * [onSuspend], which runs as the app goes to the background.
      */
     public val storage: Storage,
 ) {
@@ -252,7 +253,10 @@ public class App internal constructor(
      * waiting. It cannot draw either: [canvas] is closed there, as everywhere outside
      * [Phase.RENDER], so a draw call throws. To greet the player with a pause screen, set a flag
      * in the action, or pause on `WindowFocusLost`, and draw the screen in a RENDER system after
-     * the return.
+     * the return. The engine publishes no event of its own for the return: `WindowFocusGained`
+     * arrives both after the background and after Control Center closes, so a game that must
+     * tell them apart sets a flag in the action, and reads and clears it when `WindowFocusGained`
+     * arrives.
      *
      * It never runs on a desktop, where an app is never suspended. A desktop game saves when the
      * thing worth keeping changes, as [storage] describes, or in a [Phase.SHUTDOWN] system, which

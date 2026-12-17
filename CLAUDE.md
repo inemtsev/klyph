@@ -425,7 +425,8 @@ because SDL never queues the six lifecycle events and the system may stop the pr
 next poll; the watch sees every event SDL adds, reads the type through the C helper
 `klyph_event_type` in `sdl3.def` and compares `Int`s, so it allocates nothing (`LifecycleWatchTest`
 counts with the GC), and an exception from the listener is kept and thrown from the poll call that
-was running. `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
+was running, and the relay queues an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
+`waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
 INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
 `DID_ENTER_BACKGROUND` makes it BACKGROUND, runs the `onSuspend` actions and pauses the audio device
@@ -434,7 +435,9 @@ of the background stops right after its events: no system runs, `Time` and the s
 advance and it counts as no frame, and its events and input edges carry over to the first frame
 back, which drops nothing first. While in the background `FrameDriver` polls (translating events
 into the carried frame) and sleeps 16 ms, with no GPU call, and the first frame back gets the delta
-of the last frame before, so nothing jumps and no catch-up step runs; `AppConfig.frameDelta` runs
+of the last frame before, so nothing jumps and no catch-up step runs (`FrameDriver` compares
+`AppLifecycle.backgroundEntryCount` with the count it saw at the last frame, so a trip that begins
+and ends inside one frame's intake or systems gives the next frame that delta too); `AppConfig.frameDelta` runs
 are untouched. A quit in the cut frame or in the background ends the loop with no further frame
 (no system sees `QuitRequested`; scene exits and SHUTDOWN still run). At most one
 `MemoryWarningReceived` reaches a frame, carried or not. Leaving ACTIVE and becoming ACTIVE both

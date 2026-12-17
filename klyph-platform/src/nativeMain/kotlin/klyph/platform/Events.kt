@@ -10,6 +10,7 @@ import kotlinx.cinterop.StableRef
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.asStableRef
 import kotlinx.cinterop.free
+import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.staticCFunction
@@ -32,6 +33,7 @@ import sdl3.SDL_EVENT_MOUSE_MOTION
 import sdl3.SDL_EVENT_MOUSE_WHEEL
 import sdl3.SDL_EVENT_QUIT
 import sdl3.SDL_EVENT_TERMINATING
+import sdl3.SDL_EVENT_USER
 import sdl3.SDL_EVENT_WILL_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_WILL_ENTER_FOREGROUND
 import sdl3.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
@@ -39,11 +41,13 @@ import sdl3.SDL_EVENT_WINDOW_FOCUS_GAINED
 import sdl3.SDL_EVENT_WINDOW_FOCUS_LOST
 import sdl3.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
 import sdl3.SDL_Event
+import sdl3.SDL_EventAction
 import sdl3.SDL_GetGamepadName
 import sdl3.SDL_GetWindowFromID
 import sdl3.SDL_GetWindowPixelDensity
 import sdl3.SDL_MouseWheelDirection
 import sdl3.SDL_OpenGamepad
+import sdl3.SDL_PeepEvents
 import sdl3.SDL_PollEvent
 import sdl3.SDL_RemoveEventWatch
 import sdl3.SDL_WaitEventTimeout
@@ -377,7 +381,9 @@ public enum class LifecycleSignal {
  * pushed from another thread meanwhile waits until the listener returns. If the listener throws,
  * the pump keeps the exception and throws it from that poll call once SDL has returned, so it
  * never passes through SDL's own code; a signal that arrives outside a poll throws from the next
- * one. Create the pump after [Sdl.init], so the watch is added to a running event queue. The watch
+ * one. The pump also queues an event of its own, which no poll returns, so a [waitOrNull] that is
+ * running returns at once to throw it instead of waiting for an unrelated event. Create the pump
+ * after [Sdl.init], so the watch is added to a running event queue. The watch
  * sees every event SDL adds, so it does nothing for the others and allocates nothing. On a desktop,
  * which sends no lifecycle signal, no watch is added and the listener is never called.
  *
@@ -391,6 +397,9 @@ public class EventPump internal constructor(
     /**
      * Creates a pump that hands the [LifecycleSignal]s of an iPhone or iPad to [lifecycleListener],
      * as the class describes, or watches for none when it is `null` or on a desktop.
+     *
+     * Throws [SdlException] when SDL cannot add the event watch the listener needs, which can only
+     * happen on an iPhone or iPad with a [lifecycleListener].
      *
      * @throws SdlException if SDL cannot add the watch the [lifecycleListener] needs.
      */
@@ -491,7 +500,8 @@ public class EventPump internal constructor(
      * populating the cursor properties and returning `true`, or returns `false` when the queue is
      * empty.
      *
-     * Throws what the lifecycle listener threw while the call ran, as the class describes.
+     * Throws the exception the lifecycle listener threw during the call, or outside a poll since
+     * the last one, as the class describes.
      *
      * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
      *   poll since the last one.
@@ -643,7 +653,8 @@ public class EventPump internal constructor(
      *
      * Events that [PlatformEvent] does not model are discarded, so `null` means no event of
      * interest is waiting. Call it in a loop until it returns `null`, once per frame. It throws
-     * what the lifecycle listener threw while it ran, as the class describes.
+     * the exception the lifecycle listener threw during the call, or outside a poll since the last
+     * one, as the class describes.
      *
      * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
      *   poll since the last one.
@@ -661,7 +672,9 @@ public class EventPump internal constructor(
      *
      * Use it instead of [pollOrNull] in a loop that has nothing to do between events. The wait can
      * run past [timeout] by the system's scheduling delay. [timeout] must not be negative. It
-     * throws what the lifecycle listener threw while it ran, as the class describes.
+     * throws the exception the lifecycle listener threw outside a poll since the last one before it
+     * waits, and one the listener throws during the wait as soon as it is thrown, as the class
+     * describes.
      *
      * @throws IllegalArgumentException if [timeout] is negative.
      * @throws Throwable the exception the lifecycle listener threw during this call, or outside a
@@ -758,13 +771,30 @@ public class EventPump internal constructor(
         /** The first exception the listener threw since the last [throwFailure]. */
         private var failure: Throwable? = null
 
-        /** Hands [signal] to the listener, keeping what it throws. */
+        /** Hands [signal] to the listener, keeping what it throws and waking a wait that is running. */
         fun deliver(signal: LifecycleSignal) {
             try {
                 listener(signal)
             } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
                 // A Kotlin exception must not unwind through SDL's C frames; the poll throws it instead.
-                if (failure == null) failure = e
+                if (failure == null) {
+                    failure = e
+                    queueWakeUp()
+                }
+            }
+        }
+
+        /**
+         * Adds an event no poll models to SDL's queue, so a wait running in SDL returns and throws
+         * the failure instead of sleeping until an unrelated event. SDL never queues the lifecycle
+         * event itself. `SDL_PeepEvents` adds it without calling the watches again.
+         */
+        private fun queueWakeUp() {
+            memScoped {
+                val wakeUp = alloc<SDL_Event>()
+                wakeUp.type = SDL_EVENT_USER
+                wakeUp.common.timestamp = 0u
+                SDL_PeepEvents(wakeUp.ptr, 1, SDL_EventAction.SDL_ADDEVENT, SDL_EVENT_USER, SDL_EVENT_USER)
             }
         }
 

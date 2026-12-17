@@ -118,8 +118,10 @@ import kotlin.time.TimeSource
  * and the GPU is not used; the loop polls for events and sleeps. The events of the cut frame and
  * those that came meanwhile reach the systems in the first frame back, whose duration is that of
  * the last frame before, so [Time.elapsed], the scene clocks and the fixed steps do not jump, and
- * the audio device resumes. A low memory warning publishes `MemoryWarningReceived` in the next
- * frame. A desktop sends none of these signals.
+ * the audio device resumes. A trip to the background that begins and ends inside one frame, while
+ * its events come in, lets that frame go on, and the frame after it also takes the duration of
+ * the frame before. A low memory warning publishes `MemoryWarningReceived` in the next frame. A
+ * desktop sends none of these signals.
  *
  * The camera starts with the window's size in points as its viewport, zoom 1 so that one world
  * unit is one point, and centered on the middle of the window, so world (0, 0) is the top-left
@@ -142,7 +144,7 @@ import kotlin.time.TimeSource
  *
  * The SDL video, gamepad and audio subsystems, the window, the GPU device, the audio device,
  * [App.assets], [App.audio] and the renderer exist only while this call runs, and only one app may
- * run at a time. Exceptions thrown by [setup] or a system end
+ * run at a time. Exceptions thrown by [setup], a system or an [App.onSuspend] action end
  * the loop without running SHUTDOWN; everything is still released, and the exception propagates,
  * or on iOS ends the process as described above.
  * Initialization fails with an exception if SDL, the window or the GPU device cannot be created.

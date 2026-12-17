@@ -29,9 +29,10 @@ internal interface AudioSwitch {
  * poll that is running, because the system may stop the process before the next one.
  *
  * [LifecycleSignal.WILL_ENTER_BACKGROUND] makes an active app [LifecycleState.INACTIVE].
- * [LifecycleSignal.DID_ENTER_BACKGROUND] makes it [LifecycleState.BACKGROUND], runs [suspend] and
- * pauses [audio], and [LifecycleSignal.DID_ENTER_FOREGROUND] makes it active again from either,
- * resuming [audio] if it was paused. [LifecycleSignal.TERMINATING] runs [suspend] when it has not
+ * [LifecycleSignal.DID_ENTER_BACKGROUND] makes it [LifecycleState.BACKGROUND], counts the trip in
+ * [backgroundEntryCount], runs [suspend] and pauses [audio], and
+ * [LifecycleSignal.DID_ENTER_FOREGROUND] makes it active again from either, resuming [audio] if it
+ * was paused. [LifecycleSignal.TERMINATING] runs [suspend] when it has not
  * run since the app was last active, and [LifecycleSignal.LOW_MEMORY] marks a warning that
  * [takeMemoryWarning] hands out once. [LifecycleSignal.WILL_ENTER_FOREGROUND] changes nothing:
  * the app is back only when it is active again.
@@ -66,6 +67,14 @@ internal class AppLifecycle(
     /** Whether the app is in the background, where no frame runs. */
     val isInBackground: Boolean
         get() = state == LifecycleState.BACKGROUND
+
+    /**
+     * How many times the app has gone to the background, counting each trip once however often
+     * the system repeats the signal. A change tells a reader that a trip happened since it last
+     * looked, even one that began and ended between two of its looks.
+     */
+    var backgroundEntryCount: Int = 0
+        private set
 
     /** Acts on [signal] as the class describes. */
     fun handle(signal: LifecycleSignal) {
@@ -103,6 +112,7 @@ internal class AppLifecycle(
 
     private fun enterBackground() {
         if (state == LifecycleState.ACTIVE) leaveActive(LifecycleState.BACKGROUND) else state = LifecycleState.BACKGROUND
+        backgroundEntryCount++
         try {
             suspendOnce()
         } finally {

@@ -243,6 +243,11 @@ public class GamepadButtonReleased(
  * alone: when the player locks the screen, the system makes the app active again for a frame or
  * two about a second after [WindowFocusLost], then sends it to the background, so the game gets
  * [WindowFocusLost], this event and [WindowFocusLost] once more (seen on iOS 27.2).
+ *
+ * The event is the same whether the app comes back from the background or only from Control
+ * Center, the app switcher or a notification. To tell them apart, set a flag in an
+ * `App.onSuspend` action, which runs as the app goes to the background, and read and clear it
+ * when this event arrives.
  */
 public object WindowFocusGained {
     override fun toString(): String = "WindowFocusGained"

@@ -10,6 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.minutes
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TestTimeSource
 
@@ -36,6 +37,12 @@ class FrameDriverTest {
 
     /** Signals sent during poll number `key` in the background, counted from 1 across the run. */
     private val duringPoll = mutableMapOf<Int, List<LifecycleSignal>>()
+
+    /** What happens in the event intake of call number `key` of the frame, after the signals of [duringFrame]. */
+    private val duringIntake = mutableMapOf<Int, () -> Unit>()
+
+    /** What happens during the systems of call number `key` of the frame, after its intake. */
+    private val duringSystems = mutableMapOf<Int, () -> Unit>()
 
     private var frameCalls = 0
     private var polls = 0
@@ -72,11 +79,13 @@ class FrameDriverTest {
             frameCalls++
             val goesOn = intake.begin(delta, camera) {
                 send(duringFrame[frameCalls])
+                duringIntake[frameCalls]?.invoke()
                 if (quitDuring == -frameCalls) isQuitRequested = true
             }
             if (goesOn) {
                 deltas += delta
                 log += "frame"
+                duringSystems[frameCalls]?.invoke()
                 time.endFrame()
             }
             clock += FRAME
@@ -116,6 +125,55 @@ class FrameDriverTest {
         // The game's clock saw six ordinary frames, so at 60 steps a second no frame ran two steps.
         assertEquals(6L, time.frameCount)
         assertEquals(FRAME * 5, time.elapsed)
+        val stepper = FixedStepper(time.fixedDelta, maxStepsPerFrame = 4)
+        val steps = deltas.map { stepper.accumulate(it) }
+        assertTrue(steps.all { it <= 1 }, "Steps per frame were $steps.")
+    }
+
+    @Test
+    fun aWholeTripInsideOneIntakeGivesTheNextFrameAnOrdinaryDelta() {
+        // The phone suspends the process inside a poll of the intake and wakes it there.
+        duringIntake[3] = ::tripToTheBackground
+        run(frames = 6)
+        assertOrdinaryFrames(6)
+        assertEquals(listOf("frame", "frame", "suspend", "pause", "resume", "frame", "frame", "frame", "frame", "after"), log)
+    }
+
+    @Test
+    fun aWholeTripDuringTheSystemsGivesTheNextFrameAnOrdinaryDelta() {
+        duringSystems[3] = ::tripToTheBackground
+        run(frames = 6)
+        assertOrdinaryFrames(6)
+    }
+
+    @Test
+    fun aWholeTripInsideTheIntakeOfTheFirstFrameBackGivesTheFrameAfterAnOrdinaryDelta() {
+        duringFrame[3] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND)
+        duringPoll[5] = listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
+        // The frame back is call 4; a second trip begins and ends in its intake.
+        duringIntake[4] = ::tripToTheBackground
+        run(frames = 6)
+        assertOrdinaryFrames(6)
+    }
+
+    /**
+     * Sends the app to the background and back, as the phone does when the player goes home and
+     * returns, with a minute away in between.
+     */
+    private fun tripToTheBackground() {
+        send(listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND))
+        clock += 1.minutes
+        send(listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND))
+    }
+
+    /**
+     * Asserts that [count] frames ran, each with an ordinary delta, so the game's clock and the
+     * scene clocks, which take the same delta, saw no time away, and no frame ran a catch-up step.
+     */
+    private fun assertOrdinaryFrames(count: Int) {
+        assertEquals(ordinaryDeltas(count), deltas)
+        assertEquals(count.toLong(), time.frameCount)
+        assertEquals(FRAME * (count - 1), time.elapsed)
         val stepper = FixedStepper(time.fixedDelta, maxStepsPerFrame = 4)
         val steps = deltas.map { stepper.accumulate(it) }
         assertTrue(steps.all { it <= 1 }, "Steps per frame were $steps.")

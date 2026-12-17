@@ -55,6 +55,23 @@ class AppLifecycleTest {
             )
         }
         assertEquals(List(3) { listOf("suspend", "pause", "resume") }.flatten(), log)
+        assertEquals(3, lifecycle.backgroundEntryCount)
+    }
+
+    @Test
+    fun onlyATripToTheBackgroundIsCounted() {
+        // Control Center and back: inactive only.
+        sendTwice(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
+        sendTwice(LifecycleSignal.LOW_MEMORY)
+        assertEquals(0, lifecycle.backgroundEntryCount)
+        // A lock: active again for a moment, then the background.
+        sendTwice(
+            LifecycleSignal.WILL_ENTER_BACKGROUND,
+            LifecycleSignal.DID_ENTER_FOREGROUND,
+            LifecycleSignal.WILL_ENTER_BACKGROUND,
+            LifecycleSignal.DID_ENTER_BACKGROUND,
+        )
+        assertEquals(1, lifecycle.backgroundEntryCount)
     }
 
     @Test

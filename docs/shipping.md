@@ -163,7 +163,9 @@ RENDER system after the return. While the app is in the background the engine dr
 comes back, the game goes on from the frame it stopped at, with no jump in `app.time`, and
 `WindowFocusGained` arrives. Keep the game paused until the player taps instead of resuming on
 `WindowFocusGained`: when the screen is locked, the phone gives the game its focus back for a
-frame or two before sending it to the background. When the phone runs low on memory, the engine publishes
+frame or two before sending it to the background. `WindowFocusGained` is the same after the
+background and after Control Center: to tell them apart, set a flag in `onSuspend`, and read and
+clear it when `WindowFocusGained` arrives. When the phone runs low on memory, the engine publishes
 `MemoryWarningReceived`, and a game can drop what it can make again.
 
 `onSuspend` never runs on a desktop, where an app is never suspended. A desktop game saves as it

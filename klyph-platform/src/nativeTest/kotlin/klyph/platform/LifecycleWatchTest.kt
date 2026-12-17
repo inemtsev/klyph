@@ -1,9 +1,13 @@
 package klyph.platform
 
+import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.free
+import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.staticCFunction
+import sdl3.SDL_Delay
 import sdl3.SDL_EVENT_DID_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_DID_ENTER_FOREGROUND
 import sdl3.SDL_EVENT_FIRST
@@ -15,8 +19,13 @@ import sdl3.SDL_EVENT_USER
 import sdl3.SDL_EVENT_WILL_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_WILL_ENTER_FOREGROUND
 import sdl3.SDL_Event
+import sdl3.SDL_FlushEvent
 import sdl3.SDL_FlushEvents
 import sdl3.SDL_PushEvent
+import sdl3.SDL_RunOnMainThread
+import kotlin.native.concurrent.ObsoleteWorkersApi
+import kotlin.native.concurrent.TransferMode
+import kotlin.native.concurrent.Worker
 import kotlin.native.runtime.GC
 import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.AfterTest
@@ -28,8 +37,11 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
+import kotlin.time.Duration
 import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
+import kotlin.time.Duration.Companion.seconds
+import kotlin.time.TimeSource
 
 /**
  * Drives the pump's lifecycle watch with events pushed through SDL, with the watch forced on so the
@@ -113,6 +125,46 @@ class LifecycleWatchTest {
     }
 
     @Test
+    fun aWaitThrowsAFailureKeptBeforeItWithNothingQueued() {
+        val failure = IllegalStateException("The save folder is full.")
+        watchingPump { throw failure }.use { pump ->
+            push(SDL_EVENT_DID_ENTER_BACKGROUND)
+            // As UIKit's signal leaves it: the failure kept and nothing in the queue to wake a wait.
+            SDL_FlushEvents(SDL_EVENT_FIRST, SDL_EVENT_LAST)
+            val start = TimeSource.Monotonic.markNow()
+            assertSame(failure, assertFailsWith<IllegalStateException> { pump.waitOrNull(LONG_WAIT) })
+            assertTrue(start.elapsedNow() < LONG_WAIT / 2, "The wait took ${start.elapsedNow()} to throw.")
+        }
+    }
+
+    /**
+     * On iOS the watch runs inside the pump of a wait, on the main thread, and SDL queues nothing.
+     * Here another thread asks SDL to run [pushUnqueuedLowMemory] on the main thread, which SDL does
+     * from inside the pump of the wait that is running, as UIKit runs the watch.
+     */
+    @OptIn(ObsoleteWorkersApi::class)
+    @Test
+    fun aFailureInTheMiddleOfAWaitEndsTheWait() {
+        val failure = IllegalStateException("The save folder is full.")
+        watchingPump { throw failure }.use { pump ->
+            val worker = Worker.start(name = "lifecycle sender")
+            try {
+                val sent = worker.execute(TransferMode.SAFE, {}) {
+                    // Long enough for the main thread to be waiting in SDL's loop.
+                    SDL_Delay(100u)
+                    SDL_RunOnMainThread(pushUnqueuedLowMemory, null, false)
+                }
+                val start = TimeSource.Monotonic.markNow()
+                assertSame(failure, assertFailsWith<IllegalStateException> { pump.waitOrNull(LONG_WAIT) })
+                assertTrue(start.elapsedNow() < LONG_WAIT / 2, "The wait took ${start.elapsedNow()} to throw.")
+                assertTrue(sent.result)
+            } finally {
+                worker.requestTermination().result
+            }
+        }
+    }
+
+    @Test
     fun theWatchIsAddedOnlyWhereTheSystemSendsSignals() {
         val signals = mutableListOf<LifecycleSignal>()
         EventPump { signals += it }.use {
@@ -186,6 +238,25 @@ class LifecycleWatchTest {
             GC.regularGCInterval = interval
             GC.targetHeapBytes = target
             GC.autotune = autotune
+        }
+    }
+
+    private companion object {
+        /** A wait long enough that one cut short by the pump is told apart from one that ran out. */
+        val LONG_WAIT: Duration = 6.seconds
+
+        /**
+         * Sends a low memory event to the watches and takes it off the queue again, so the watch
+         * runs as it does for UIKit's signal and nothing queued is left to wake a wait.
+         */
+        val pushUnqueuedLowMemory = staticCFunction { _: COpaquePointer? ->
+            memScoped {
+                val lowMemory = alloc<SDL_Event>()
+                lowMemory.type = SDL_EVENT_LOW_MEMORY
+                lowMemory.common.timestamp = 0u
+                SDL_PushEvent(lowMemory.ptr)
+            }
+            SDL_FlushEvent(SDL_EVENT_LOW_MEMORY)
         }
     }
 }
