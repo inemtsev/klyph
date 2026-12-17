@@ -289,6 +289,8 @@ again whenever a setting changes, so change the build file, not the project. The
 is the leading numbers of the project's `version` (`1.6.0-alpha01` gives `1.6.0`, no version gives `1.0`), with build number 1.
 The app runs in portrait and both landscapes on an iPhone and in all four orientations on an
 iPad, fills the screen with a generated launch screen, and asks for 120 Hz where the phone has it.
+Low Power Mode holds the display at 60 Hz, so a game that runs at half its usual frame rate on a
+phone is most often a phone in that mode.
 
 Off a Mac, or on a Mac with only the Command Line Tools, the block is accepted, the desktop
 tasks work as before, and the iOS tasks stop with a sentence that says what to install.
