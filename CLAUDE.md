@@ -40,7 +40,7 @@ offline.
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
 to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its engine-only
 plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, the
-`Window` factory, `CompiledShader`, `FrameCapture` and `printError`, is marked
+`Window` factory, `CompiledShader`, `FrameCapture`, `printError` and `LifecycleSignal`, is marked
 `@KlyphPlatformApi`, an opt-in that is an error without it, outside the 1.0 promise; `klyph`,
 `sandbox` and `benchmarks` opt in in their build files, the games never do), `klyph` (the engine, no interop;
 its `klyph.app` package owns the frame loop, which games and executables enter through `runApp`;
@@ -57,7 +57,11 @@ path only, a `require` refusing an absolute path, a `\`, a `.` or `..` part and 
 `Files.userDirectoryOf(name)`, SDL's `SDL_GetPrefPath` with no organization, asked for at the first
 read, write or delete (a `FileException` when the system has none, `null` from the two `OrNull` reads), its name `AppConfig.storageName` or the title with the characters a folder name
 cannot hold replaced, and `AppConfig.storageRoot` or the public `Storage(root)` puts it elsewhere
-for tests, samples and games that carry their saves),
+for tests, samples and games that carry their saves), `app.onSuspend { app -> }`, actions run in the
+order added, commands applied after each, when an iPhone or iPad sends the app to the background
+(and at `SDL_EVENT_TERMINATING` unless they ran since the app was last active), never on a desktop,
+the place a phone game saves, and the event `MemoryWarningReceived`, published in the next frame
+after a low memory warning (the engine frees nothing),
 `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
 (a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each, with `onPrepare`
 actions run before every `onEnter`) and whose scenes own
@@ -428,11 +432,13 @@ to `mavenLocal`.
 
 ## Frame order
 
-`runApp` runs STARTUP once and applies the scene transitions queued so far. Each frame then runs:
-drop last frame's events, advance the top scene's `Scene.elapsed` by the frame's clamped delta, the
-time it took or `AppConfig.frameDelta` when set (`SceneStack.advanceClock`, never by a fixed
-step), refresh audio, translate platform events into `app.input` and
-`app.events`, toggle the overlay, INPUT, FIXED_UPDATE zero or more times (interpolated transforms
+`runApp` runs STARTUP once and applies the scene transitions queued so far. The internal
+`FrameDriver` then paces the frames, each with the time since the previous one began or
+`AppConfig.frameDelta` when set. Each frame (the internal `FrameIntake` opens it) runs: drop last
+frame's events and input edges, translate platform events into `app.input` and `app.events`
+(publishing `MemoryWarningReceived` after a warning), start `Time` with the frame's clamped delta
+and advance the top scene's `Scene.elapsed` by it (`SceneStack.advanceClock`, never by a fixed
+step), refresh audio, toggle the overlay, INPUT, FIXED_UPDATE zero or more times (interpolated transforms
 recorded before each step, then every `Velocity` applied to its `Transform` after the step's
 systems and their commands, by the fixed step length, then through `app.collisions.moveBodies` every
 `KinematicBody` carried by its floor if that solid moved since the last step (both axes, before
@@ -460,6 +466,36 @@ keeps its last value until it enters again. The engine steps ask the internal
 `SceneStack.isFrozen(owner)` for an entity's owner id, and entities of no scene are never frozen;
 games cannot ask, so a game keeps its game logic in scene systems, which leaves frozen entities
 untouched. After the last frame every scene leaves the stack, top first, and SHUTDOWN runs.
+
+Lifecycle (iOS only; a desktop sends no signal). `EventPump(lifecycleListener)` adds an SDL event
+watch (`SDL_AddEventWatch`, a `staticCFunction` with a `StableRef` to the pump's private relay, removed in `close`; SDL holds its watch lock while the listener runs),
+because SDL never queues the six lifecycle events and the system may stop the process before the
+next poll; the watch sees every event SDL adds, reads the type through the C helper
+`klyph_event_type` in `sdl3.def` and compares `Int`s, so it allocates nothing (`LifecycleWatchTest`
+counts with the GC), and an exception from the listener is kept and thrown from the poll call that
+was running, and the relay queues an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
+`waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
+BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
+INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
+`DID_ENTER_BACKGROUND` makes it BACKGROUND, runs the `onSuspend` actions and pauses the audio device
+inside the watch; `DID_ENTER_FOREGROUND` ends either and resumes the device. The frame that learns
+of the background stops right after its events: no system runs, `Time` and the scene clocks do not
+advance and it counts as no frame, and its events and input edges carry over to the first frame
+back, which drops nothing first. While in the background `FrameDriver` polls (translating events
+into the carried frame) and sleeps 16 ms, with no GPU call, and the first frame back gets the delta
+of the last frame before, so nothing jumps and no catch-up step runs (`FrameDriver` compares
+`AppLifecycle.backgroundEntryCount` with the count it saw at the last frame, so a trip that begins
+and ends inside one frame's intake or systems gives the next frame that delta too); `AppConfig.frameDelta` runs
+are untouched. A quit in the cut frame or in the background ends the loop with no further frame
+(no system sees `QuitRequested`; scene exits and SHUTDOWN still run). At most one
+`MemoryWarningReceived` reaches a frame, carried or not. Leaving ACTIVE and becoming ACTIVE both
+forget that the actions ran, so a `TERMINATING` the system calls off does not block the next save,
+and an action that throws at `TERMINATING` is printed with its stack trace at once (the process may
+end before the poll rethrows it). The watch is added only on iOS (`platformSendsLifecycleSignals`;
+the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
+a desktop event never enters Kotlin. The `onSuspend` actions live in the internal `ActionList`.
+`FrameDriverTest` (over the real `FrameIntake`), `FrameIntakeTest`, `AppLifecycleTest` and
+`ActionListTest` script the signals over a `TestTimeSource` with no window.
 
 `runApp` runs all of this inside `Sdl.runMain` (`@KlyphPlatformApi`, the internal `MainRunner` in
 `klyph-platform`). On a desktop that calls the body, so `runApp` returns after SHUTDOWN and an
