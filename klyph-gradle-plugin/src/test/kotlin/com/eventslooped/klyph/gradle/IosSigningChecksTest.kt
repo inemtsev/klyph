@@ -19,7 +19,7 @@ class IosSigningChecksTest {
 
     @Test
     fun aValidCertificateOfTheTeamMeetsIt() {
-        val line = IosSigningChecks.certificate(listOf(certificate("ABCDE12345")), read, "ABCDE12345", now)
+        val line = IosSigningChecks.certificate(listOf(certificate("ABCDE12345")), read, fromFile("ABCDE12345"), now)
         assertEquals(CheckState.OK, line.state)
         assertEquals("team ABCDE12345 (Test Person), valid until 2027-10-12.", line.text)
     }
@@ -52,22 +52,24 @@ class IosSigningChecksTest {
     @Test
     fun withATeamIdAndNoCertificateAtAllItIsANoteTheBuildActsOn() {
         // The newcomer who typed the id from the developer site and has not built yet.
-        val line = IosSigningChecks.certificate(emptyList(), read, "ABCDE12345", now)
+        val line = IosSigningChecks.certificate(emptyList(), read, fromFile("ABCDE12345"), now)
         assertEquals(CheckState.OK, line.state)
         assertEquals(IosSetup.noCertificateOfTeam("ABCDE12345"), line.text)
         assertContains(line.text, "assembleIosDevice makes one when Xcode is signed in to that team's Apple ID")
-        val keyless = IosSigningChecks.certificate(listOf(certificate("ZYXWV98765", canSign = false)), read, "ABCDE12345", now)
+        val keyless = IosSigningChecks.certificate(listOf(certificate("ZYXWV98765", canSign = false)), read, fromFile("ABCDE12345"), now)
         assertEquals(CheckState.OK, keyless.state)
         // A malformed team id is the team id line's failure; the certificate line looks at every certificate.
-        assertEquals(CheckState.OK, IosSigningChecks.certificate(listOf(certificate("ZYXWV98765")), read, "Test Person", now).state)
+        val malformed = IosSigningChecks.certificate(listOf(certificate("ZYXWV98765")), read, fromFile("Test Person"), now)
+        assertEquals(CheckState.OK, malformed.state)
     }
 
     @Test
     fun aTeamIdNoCertificateHasFailsAsALikelyTypo() {
-        val line = IosSigningChecks.certificate(listOf(certificate("ZYXWV98765")), read, "ABCDE12345", now)
+        val line = IosSigningChecks.certificate(listOf(certificate("ZYXWV98765")), read, fromFile("ABCDE12345"), now)
         assertEquals(CheckState.FAILED, line.state)
         assertEquals(
-            "The team id is ABCDE12345, and the keychain holds no certificate of that team, only of team ZYXWV98765 (Test Person), " +
+            "The team id is ABCDE12345, from klyph { ios { teamId } }, and the keychain holds no certificate of that team, " +
+                "only of team ZYXWV98765 (Test Person), " +
                 "valid until 2027-10-12. If the id is mistyped, use that team:\n" +
                 "    klyph.ios.teamId=ZYXWV98765\n" +
                 "If ABCDE12345 is right, it is a second team: in Xcode, Settings, Accounts, select that team, " +
@@ -79,7 +81,7 @@ class IosSigningChecksTest {
     @Test
     fun aTeamIdNoCertificateHasNamesEveryTeamTheKeychainHas() {
         val certificates = listOf(certificate("ZYXWV98765"), certificate("QRSTU54321", "Work"), certificate("QRSTU54321", "Work", 30))
-        val line = IosSigningChecks.certificate(certificates, read, "ABCDE12345", now)
+        val line = IosSigningChecks.certificate(certificates, read, fromFile("ABCDE12345"), now)
         assertEquals(CheckState.FAILED, line.state)
         assertContains(line.text, "only of these teams. If the id is mistyped, use one of them:\n")
         assertContains(line.text, "\n    klyph.ios.teamId=ZYXWV98765   for team ZYXWV98765 (Test Person), valid until 2027-10-12\n")
@@ -114,12 +116,18 @@ class IosSigningChecksTest {
     }
 
     @Test
-    fun aSetTeamIdIsCheckedForItsShape() {
-        assertEquals(CheckState.OK, IosSigningChecks.teamId("ABCDE12345", emptyList(), now).state)
-        val name = IosSigningChecks.teamId("Test Person", emptyList(), now)
+    fun aSetTeamIdIsCheckedForItsShapeAndNamesWhereItCameFrom() {
+        val set = IosSigningChecks.teamId(IosSetting("ABCDE12345", "the Gradle property klyph.ios.teamId"), emptyList(), now)
+        assertEquals(CheckState.OK, set.state)
+        // A line in ~/.gradle/gradle.properties wins over every build file, so the line says which one signs.
+        assertEquals("ABCDE12345, from the Gradle property klyph.ios.teamId.", set.text)
+        val name = IosSigningChecks.teamId(fromFile("Test Person"), emptyList(), now)
         assertEquals(CheckState.FAILED, name.state)
+        assertContains(name.text, "The team id \"Test Person\" from klyph { ios { teamId } } is not ten")
         assertContains(name.text, "a team's name is not its id")
     }
+
+    private fun fromFile(teamId: String) = IosSetting(teamId, "klyph { ios { teamId } }")
 
     @Test
     fun theProfileEndIsNamedWithTheTaskThatMakesANewOne() {

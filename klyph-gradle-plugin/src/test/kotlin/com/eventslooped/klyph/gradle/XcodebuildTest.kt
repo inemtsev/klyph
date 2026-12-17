@@ -62,11 +62,23 @@ class XcodebuildTest {
                 "Add a new account in Accounts settings or verify that your " +
                 "accounts have valid credentials. (in target 'game' from project 'game')\n" +
                 "The whole log is in $file.",
-            Xcodebuild.failure(65, log, file),
+            Xcodebuild.failure(65, log, file, "com.example.game"),
         )
         assertEquals(
             "xcodebuild failed with exit code 70 and printed no error line. The whole log is in $file.",
-            Xcodebuild.failure(70, "** BUILD FAILED **", file),
+            Xcodebuild.failure(70, "** BUILD FAILED **", file, "com.example.game"),
+        )
+    }
+
+    @Test
+    fun failureTurnsAKnownStopIntoItsSentence() {
+        // Any text IosFailures knows gets its sentence, so a matcher added there applies to xcodebuild too.
+        val known = IosFailures.all.first()
+        val log = "Signing...\nerror: ${known.texts.first()}\n** BUILD FAILED **"
+        val file = File("/work/game/build/klyph/ios/logs/assembleIosDevice.log")
+        assertEquals(
+            "${known.stop("com.example.game")} The whole log is in $file.",
+            Xcodebuild.failure(65, log, file, "com.example.game"),
         )
     }
 

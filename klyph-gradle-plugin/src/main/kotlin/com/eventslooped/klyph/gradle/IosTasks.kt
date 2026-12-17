@@ -247,6 +247,10 @@ internal abstract class SelectIosDevice @Inject constructor(private val exec: Ex
     @get:Optional
     abstract val teamId: Property<String>
 
+    /** Where [teamId] came from, which a warning about its certificate names. */
+    @get:Internal
+    abstract val teamIdSource: Property<String>
+
     /** The shell's `DEVELOPER_DIR`, which wins over `xcode-select`. */
     @get:Input
     @get:Optional
@@ -267,7 +271,8 @@ internal abstract class SelectIosDevice @Inject constructor(private val exec: Ex
     fun select() {
         val started = System.nanoTime()
         val build = teamId.orNull?.let {
-            IosSetupCheck(ProcessTools(developerDirectory.orNull), Instant.now(), ZoneId.systemDefault(), temporaryDir).phoneBuild(it)
+            val team = IosSetting(it, teamIdSource.get())
+            IosSetupCheck(ProcessTools(developerDirectory.orNull), Instant.now(), ZoneId.systemDefault(), temporaryDir).phoneBuild(team)
         }
         for (warning in build?.warnings.orEmpty()) logger.warn(warning)
         val list = listFile.get().asFile
@@ -322,6 +327,10 @@ internal abstract class BuildIosApp @Inject constructor(private val exec: ExecOp
     @get:Internal
     abstract val teamIdSource: Property<String>
 
+    /** The app's bundle id, which the stops for a failed build name. */
+    @get:Internal
+    abstract val bundleId: Property<String>
+
     /** The service that lets one `xcodebuild` run at a time; the task declares it with `usesService`. */
     @get:Internal
     abstract val xcodebuildService: Property<BuildService<*>>
@@ -365,7 +374,7 @@ internal abstract class BuildIosApp @Inject constructor(private val exec: ExecOp
                 isIgnoreExitValue = true
             }
         }
-        if (result.exitValue != 0) throw GradleException(Xcodebuild.failure(result.exitValue, log.readText(), log))
+        if (result.exitValue != 0) throw GradleException(Xcodebuild.failure(result.exitValue, log.readText(), log, bundleId.get()))
         logger.lifecycle("iOS app: $app")
         logger.lifecycle("xcodebuild log: $log")
     }

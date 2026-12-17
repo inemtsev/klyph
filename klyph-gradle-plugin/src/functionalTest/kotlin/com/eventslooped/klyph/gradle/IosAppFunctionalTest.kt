@@ -430,14 +430,15 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
     @Test
     fun checkIosSetupPrintsEveryLineAndKeepsTheConfigurationCache() {
         if (!isMac) return
-        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        // The property wins over the build file's team, and the line says where the id came from.
+        writeProject(iosBlock("bundleId = \"com.example.hello\"\nteamId = \"ZYXWV98765\""))
         val arguments = arrayOf("checkIosSetup", "--configuration-cache", "-Pklyph.ios.teamId=ABCDE12345", *xcframeworkArguments())
         // This Mac's keychain and phone decide whether it passes, so either outcome is right
         // as long as every line is there and a failure comes at the end.
         val first = runner(*arguments).run()
         assertEveryLine(first.output)
         assertContains(first.output, "Configuration cache entry stored.")
-        assertContains(first.output, "Team id: ABCDE12345.")
+        assertContains(first.output, "Team id: ABCDE12345, from the Gradle property klyph.ios.teamId.")
         if (first.task(":checkIosSetup")?.outcome == TaskOutcome.FAILED) {
             assertTrue(Regex("could not be checked|requirements? (is|are) not met").containsMatchIn(first.output), first.output)
         }

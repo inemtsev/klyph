@@ -337,7 +337,9 @@ day ahead, and `FAIL` once it has ended. `UNKNOWN` marks a line whose tool could
 as the phone lines when `devicectl` cannot list the devices, or the lock line when this Mac could
 not reach the phone twice in a row; it counts as not met. A `note`, such as whether the phone
 reports itself locked, counts as nothing; that report can lag behind the phone by a second or
-two, so the launch decides. With a team id set, the certificate line
+two, so the launch decides. With a team id set, the team id line names where it came from, as in
+`ok      Team id: ABCDE12345, from the Gradle property klyph.ios.teamId.`, since that property
+wins over `ios { teamId }`, and the certificate line
 fails when the keychain holds certificates of other teams only, as a mistyped id would, and
 names the `klyph.ios.teamId` line of each team it has. With no certificate at all it stays `ok`
 and says so, since `assembleIosDevice` makes one when Xcode is signed in to that team. A build that cannot make an

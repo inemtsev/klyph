@@ -15,40 +15,42 @@ internal object IosSigningChecks {
 
     /**
      * Returns the certificate check over [certificates] that can sign at [now], one per team.
-     * Without a well-formed [teamId] it fails when there is none, since a newcomer learns the
+     * Without a well-formed [team] it fails when there is none, since a newcomer learns the
      * team id from one. With one, it fails when other teams have certificates and that team has
      * none, which most likely means a typo, and it is only a note when there is no certificate at
      * all, as the phone build makes it when Xcode is signed in to that team. [certificates] is `null` when
      * `security` could not read the keychain, which [result] then says.
      */
-    fun certificate(certificates: List<SigningCertificate>?, result: ToolResult, teamId: String?, now: Instant): SetupLine {
+    fun certificate(certificates: List<SigningCertificate>?, result: ToolResult, team: IosSetting?, now: Instant): SetupLine {
         val requirement = "Signing certificate"
         if (certificates == null) {
             return SetupLine(requirement, CheckState.UNKNOWN, "security could not read the keychain: ${result.firstErrorLine()}")
         }
         val teams = IosSetup.teamsOf(certificates, now)
-        val team = teamId?.takeIf { IosApp.teamIdProblem(it, "klyph.ios.teamId or klyph { ios { teamId } }") == null }
-        val own = teams.firstOrNull { it.teamId == team }
+        val set = team?.takeIf { IosApp.teamIdProblem(it.value, it.source) == null }
+        val own = teams.firstOrNull { it.teamId == set?.value }
         return when {
-            team == null && teams.isEmpty() -> SetupLine(requirement, CheckState.FAILED, IosSetup.noCertificate(certificates, now))
-            team == null -> SetupLine(requirement, CheckState.OK, teams.joinToString("; ") { IosSetup.describe(it, now) } + ".")
+            set == null && teams.isEmpty() -> SetupLine(requirement, CheckState.FAILED, IosSetup.noCertificate(certificates, now))
+            set == null -> SetupLine(requirement, CheckState.OK, teams.joinToString("; ") { IosSetup.describe(it, now) } + ".")
             own != null -> SetupLine(requirement, CheckState.OK, IosSetup.describe(own, now) + ".")
-            teams.isEmpty() -> SetupLine(requirement, CheckState.OK, IosSetup.noCertificateOfTeam(team))
-            else -> SetupLine(requirement, CheckState.FAILED, IosSetup.certificateOfOtherTeam(team, teams, now))
+            teams.isEmpty() -> SetupLine(requirement, CheckState.OK, IosSetup.noCertificateOfTeam(set.value))
+            else -> SetupLine(requirement, CheckState.FAILED, IosSetup.certificateOfOtherTeam(set, teams, now))
         }
     }
 
     /**
-     * Returns the team id check: met when [teamId] is set and has a team id's shape. Without one
-     * it names the ids of [certificates] as lines to add, through [IosSetup.teamIdHint].
+     * Returns the team id check: met when [team] is set and has a team id's shape, and naming
+     * where the id came from either way, since a line in `~/.gradle/gradle.properties` wins over
+     * every build file. Without one it names the ids of [certificates] as lines to add, through
+     * [IosSetup.teamIdHint].
      */
-    fun teamId(teamId: String?, certificates: List<SigningCertificate>?, now: Instant): SetupLine {
+    fun teamId(team: IosSetting?, certificates: List<SigningCertificate>?, now: Instant): SetupLine {
         val requirement = "Team id"
-        val problem = teamId?.let { IosApp.teamIdProblem(it, "klyph.ios.teamId or klyph { ios { teamId } }") }
+        val problem = team?.let { IosApp.teamIdProblem(it.value, it.source) }
         return when {
-            teamId == null -> SetupLine(requirement, CheckState.FAILED, "not set. " + IosSetup.teamIdHint(certificates, now))
+            team == null -> SetupLine(requirement, CheckState.FAILED, "not set. " + IosSetup.teamIdHint(certificates, now))
             problem != null -> SetupLine(requirement, CheckState.FAILED, problem)
-            else -> SetupLine(requirement, CheckState.OK, "$teamId.")
+            else -> SetupLine(requirement, CheckState.OK, "${team.value}, from ${team.source}.")
         }
     }
 

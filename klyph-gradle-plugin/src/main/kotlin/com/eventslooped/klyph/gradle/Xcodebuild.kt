@@ -55,12 +55,17 @@ internal object Xcodebuild {
         log.lineSequence().map { it.trim() }.filter { it.contains("error:") }.distinct().take(limit).toList()
 
     /**
-     * Returns the failure message of an `xcodebuild` run that ended with [exitCode]: the error
-     * lines of its [log] and the path of the log file, [logFile].
+     * Returns the failure message of an `xcodebuild` run for the app [bundleId] that ended with
+     * [exitCode]: the stop [IosFailures] knows for its [log], or else the log's error lines, and
+     * the path of the log file, [logFile].
      */
-    fun failure(exitCode: Int, log: String, logFile: File): String {
+    fun failure(exitCode: Int, log: String, logFile: File, bundleId: String): String {
+        val known = IosFailures.explainOrNull(log, bundleId)
         val errors = errorLines(log)
-        if (errors.isEmpty()) return "xcodebuild failed with exit code $exitCode and printed no error line. The whole log is in $logFile."
-        return "xcodebuild failed with exit code $exitCode:\n${errors.joinToString("\n")}\nThe whole log is in $logFile."
+        return when {
+            known != null -> "$known The whole log is in $logFile."
+            errors.isEmpty() -> "xcodebuild failed with exit code $exitCode and printed no error line. The whole log is in $logFile."
+            else -> "xcodebuild failed with exit code $exitCode:\n${errors.joinToString("\n")}\nThe whole log is in $logFile."
+        }
     }
 }

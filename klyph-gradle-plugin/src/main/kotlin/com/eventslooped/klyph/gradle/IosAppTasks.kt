@@ -35,10 +35,10 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             val reason = stop ?: IosStops.missingBundleId()
             // A Mac without the iPhone SDK fails the Xcode lines, which say more than the stop.
             val buildStop = reason.takeUnless { it == IosSupport.NO_SDK_STOP }
-            for (name in TASKS.keys) if (name == CHECK_SETUP && isMac) setupCheck(team?.value, buildStop) else stopTask(name, reason)
+            for (name in TASKS.keys) if (name == CHECK_SETUP && isMac) setupCheck(team, buildStop) else stopTask(name, reason)
             return
         }
-        setupCheck(team?.value, null)
+        setupCheck(team, null)
         fun executable(target: String, type: NativeBuildType): Executable = executables.getValue(target to type)
         val phoneDebug = executable(KlyphTargets.IOS_ARM64, NativeBuildType.DEBUG)
         val phoneRelease = executable(KlyphTargets.IOS_ARM64, NativeBuildType.RELEASE)
@@ -93,7 +93,10 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             description = "Picks the iPhone or iPad the phone build is for: the paired one, wired before Wi-Fi, " +
                 "or the one -P${IosDevices.DEVICE_PROPERTY}=<name or UDID> names."
             wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
-            if (team != null) teamId.set(team.value)
+            if (team != null) {
+                teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
             developerDirectory.set(project.providers.environmentVariable(ProcessTools.DEVELOPER_DIR))
             listFile.set(out.map { it.file("logs/devices.json") })
             deviceFile.set(out.map { it.file("device.properties") })
@@ -153,6 +156,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             outputDirectory.set(out)
             appName.set(IosApp.productName(project.name))
             this.configuration.set(configuration)
+            bundleId.set(generate.flatMap { it.bundleId })
             if (team != null) {
                 teamId.set(team.value)
                 teamIdSource.set(team.source)
@@ -225,13 +229,16 @@ internal class IosAppTasks(private val project: Project, private val extension: 
     }
 
     /**
-     * Registers `checkIosSetup`, which reads the team id it may have been given and asks the tools
-     * only when it runs, and fails a line with [buildStop], the build's own stop, if any.
+     * Registers `checkIosSetup`, which reads the [team] id it may have been given and asks the
+     * tools only when it runs, and fails a line with [buildStop], the build's own stop, if any.
      */
-    private fun setupCheck(teamId: String?, buildStop: String?) {
+    private fun setupCheck(team: IosSetting?, buildStop: String?) {
         tasks.register(CHECK_SETUP, CheckIosSetup::class.java) {
             describe(CHECK_SETUP)
-            if (teamId != null) this.teamId.set(teamId)
+            if (team != null) {
+                teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
             if (buildStop != null) this.buildStop.set(buildStop)
             wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
             developerDirectory.set(project.providers.environmentVariable(ProcessTools.DEVELOPER_DIR))

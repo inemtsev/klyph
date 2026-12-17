@@ -70,18 +70,18 @@ internal class IosSetupCheck(
     /**
      * Returns one line per requirement, in the order a newcomer meets them: the Mac, Xcode, the
      * iPhone SDK, a certificate, the team id, the phone [wanted] names or the paired one, its
-     * Developer Mode and lock, and the profile of each of [apps] built so far. [teamId] is the
-     * one set, if any, [developerDirectory] the shell's `DEVELOPER_DIR` and [macOS] the
+     * Developer Mode and lock, and the profile of each of [apps] built so far. [team] is the
+     * id set and where it came from, if any, [developerDirectory] the shell's `DEVELOPER_DIR` and [macOS] the
      * system's version.
      */
-    fun lines(teamId: String?, wanted: String?, developerDirectory: String?, apps: List<BuiltApp>, macOS: String): List<SetupLine> {
+    fun lines(team: IosSetting?, wanted: String?, developerDirectory: String?, apps: List<BuiltApp>, macOS: String): List<SetupLine> {
         val lines = mutableListOf(SetupLine("Mac", CheckState.OK, "macOS $macOS on Apple silicon."))
         lines += IosChecks.xcodeSelected(tools.run(IosChecks.XCODE_SELECT_COMMAND), developerDirectory, isDirectory)
         lines += IosChecks.xcodeVersion(tools.run(IosChecks.XCODE_VERSION_COMMAND))
         lines += IosChecks.iphoneSdk(tools.run(IosSupport.SDK_VERSION_COMMAND))
         val (certificates, result) = certificates()
-        lines += IosSigningChecks.certificate(certificates, result, teamId, now)
-        lines += IosSigningChecks.teamId(teamId, certificates, now)
+        lines += IosSigningChecks.certificate(certificates, result, team, now)
+        lines += IosSigningChecks.teamId(team, certificates, now)
         val devices = runJson("devices.json", IosTools.DEVICES_TIMEOUT_SECONDS) { Devicectl.listCommand(it) }
         val (phoneLine, phone) = IosChecks.phone(devices, wanted)
         lines += phoneLine
@@ -127,18 +127,19 @@ internal class IosSetupCheck(
     }
 
     /**
-     * Returns the checks a phone build for [teamId] makes before anything links: an Xcode too
+     * Returns the checks a phone build for [team] makes before anything links: an Xcode too
      * old stops it, and no certificate of the team is a warning, as `xcodebuild` makes one when
      * Xcode is signed in to that team; with certificates of other teams it says so, as
      * `checkIosSetup` does. The phone itself is judged by [IosDevices.choose].
      */
-    fun phoneBuild(teamId: String): PhoneBuildCheck {
+    fun phoneBuild(team: IosSetting): PhoneBuildCheck {
+        val teamId = team.value
         val version = IosChecks.xcodeVersion(tools.run(IosChecks.XCODE_VERSION_COMMAND))
         val teams = certificates().first?.let { IosSetup.teamsOf(it, now) }
         val warning = when {
             teams == null || teams.any { it.teamId == teamId } -> null
             teams.isEmpty() -> IosSetup.noCertificateOfTeam(teamId)
-            else -> IosSetup.certificateOfOtherTeam(teamId, teams, now)
+            else -> IosSetup.certificateOfOtherTeam(team, teams, now)
         }
         return PhoneBuildCheck(
             stops = listOfNotNull(version.text.takeIf { version.state == CheckState.FAILED }),

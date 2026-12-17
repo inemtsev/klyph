@@ -25,6 +25,7 @@ class IosSetupCheckTest {
     private fun fixture(name: String): String = File("src/test/resources/ios/$name").readText()
 
     private val now: Instant = Instant.parse("2026-12-16T12:00:00Z")
+    private val team = IosSetting("ABCDE12345", "the Gradle property klyph.ios.teamId")
 
     /**
      * The answers of a Mac with Xcode 27.1, no certificate, and the phone locked. A `devicectl`
@@ -76,7 +77,7 @@ class IosSetupCheckTest {
 
     @Test
     fun everyRequirementGetsOneLineInTheOrderToSetItUp() {
-        val lines = check().lines(teamId = null, wanted = null, developerDirectory = null, apps = apps(), macOS = "27.2")
+        val lines = check().lines(team = null, wanted = null, developerDirectory = null, apps = apps(), macOS = "27.2")
         assertEquals(
             listOf(
                 "Mac", "Xcode selected", "Xcode version", "iPhone SDK", "Signing certificate", "Team id", "iPhone", "Developer Mode",
@@ -139,7 +140,7 @@ class IosSetupCheckTest {
 
     @Test
     fun eachBuiltAppGetsItsProfileLine() {
-        val lines = check().lines("ABCDE12345", null, null, apps("Release", "Debug"), "27.2")
+        val lines = check().lines(team, null, null, apps("Release", "Debug"), "27.2")
         val profiles = lines.filter { it.requirement.startsWith("Provisioning profile") }
         assertEquals(
             listOf("Provisioning profile of hello.app (Release)", "Provisioning profile of hello.app (Debug)"),
@@ -165,12 +166,12 @@ class IosSetupCheckTest {
 
     @Test
     fun thePhoneBuildStopsOnlyForWhatItCannotFixItself() {
-        val fine = check().phoneBuild("ABCDE12345")
+        val fine = check().phoneBuild(team)
         assertEquals(emptyList(), fine.stops)
         // xcodebuild -allowProvisioningUpdates makes a missing certificate, so it is a warning.
         assertEquals(listOf(IosSetup.noCertificateOfTeam("ABCDE12345")), fine.warnings)
         answers["xcodebuild -version"] = ToolResult(0, "Xcode 16.4\nBuild version 16F6\n")
-        assertEquals(listOf(IosSetup.xcodeTooOld("16.4")), check().phoneBuild("ABCDE12345").stops)
+        assertEquals(listOf(IosSetup.xcodeTooOld("16.4")), check().phoneBuild(team).stops)
         // It reads no phone: selectIosDevice does that, and the launch finds a locked phone.
         assertTrue(asked.none { it.contains("devicectl") }, "$asked")
     }
@@ -199,8 +200,8 @@ class IosSetupCheckTest {
         answers["security find-certificate -a -c Apple Development -p"] = ToolResult(0, pem)
         val identities = "  1) $sha1 \"Apple Development\"\n     1 valid identities found\n"
         answers["security find-identity -v -p codesigning"] = ToolResult(0, identities)
-        val build = check().phoneBuild("ABCDE12345")
-        val line = check().lines("ABCDE12345", null, null, apps(), "27.2").first { it.requirement == "Signing certificate" }
+        val build = check().phoneBuild(team)
+        val line = check().lines(team, null, null, apps(), "27.2").first { it.requirement == "Signing certificate" }
         assertEquals(CheckState.FAILED, line.state)
         assertEquals(listOf(line.text), build.warnings)
         assertContains(line.text, "    klyph.ios.teamId=ZYXWV98765")

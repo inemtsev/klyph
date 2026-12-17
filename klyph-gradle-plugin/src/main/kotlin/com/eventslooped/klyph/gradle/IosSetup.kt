@@ -89,19 +89,21 @@ internal object IosSetup {
             "team's Apple ID under Settings, Accounts; Manage Certificates there makes one at once."
 
     /**
-     * Returns the failure when the team id set, [teamId], has no certificate in the keychain but
+     * Returns the failure when the team id set, [team], has no certificate in the keychain but
      * [teams], one certificate per team as [teamsOf] gives them, have: most likely a typo. It
-     * names the line to paste for each of [teams], then how to add a certificate when [teamId]
-     * is a second team after all. [now] dates the certificates.
+     * names where the id came from and the line to paste for each of [teams], which wins over
+     * `ios { teamId }`, then how to add a certificate when [team] is a second team after all.
+     * [now] dates the certificates.
      */
-    fun certificateOfOtherTeam(teamId: String, teams: List<SigningCertificate>, now: Instant): String {
+    fun certificateOfOtherTeam(team: IosSetting, teams: List<SigningCertificate>, now: Instant): String {
+        val teamId = team.value
         val which = if (teams.size == 1) {
             "only of ${describe(teams.single(), now)}. If the id is mistyped, use that team:\n    klyph.ios.teamId=${teams.single().teamId}"
         } else {
             "only of these teams. If the id is mistyped, use one of them:\n" +
                 teams.joinToString("\n") { "    klyph.ios.teamId=${it.teamId}   for ${describe(it, now)}" }
         }
-        return "The team id is $teamId, and the keychain holds no certificate of that team, $which\n" +
+        return "The team id is $teamId, from ${team.source}, and the keychain holds no certificate of that team, $which\n" +
             "If $teamId is right, it is a second team: in Xcode, Settings, Accounts, select that team, press Manage Certificates " +
             "and add an Apple Development certificate."
     }

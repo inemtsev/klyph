@@ -424,7 +424,9 @@ stayed locked, the untrusted developer, an ended profile) are the sentences of `
 reads exactly like, the locked launch and the unreachable phone, CoreDeviceError 4000, which
 `IosDeviceRun` meets at the install or the launch and `checkIosSetup` and the lock wait at
 `lockState`, and which each tries once more, the run after `PhoneWaits.reachRetryMillis`, 3 s);
-output it does not know is shown as it is with the log's path. `checkIosSetup` (`CheckIosSetup`,
+output it does not know is shown as it is with the log's path. A failed `xcodebuild` in
+`BuildIosApp` goes through `Xcodebuild.failure`, which asks `IosFailures.explainOrNull` first, so
+a matcher added there applies to the build, the install and the launch alike. `checkIosSetup` (`CheckIosSetup`,
 `IosSetupCheck`, registered on a Mac even when the other iOS tasks are stops, a stop with
 `IosSetup.notAMac` elsewhere) prints one `SetupLine` per requirement at the quiet log level,
 `ok`, `FAIL` or `UNKNOWN` (a tool that could not answer, which does not pass), and `note` lines
@@ -438,7 +440,9 @@ team name and end, never by its common name, which holds the developer's Apple I
 per team; `FAIL` without a team id and a certificate, `FAIL` naming the keychain's teams when the
 set team has none but others have, which the phone tasks only warn of, and a note when there is
 none at all), the
-team id (without one, a `klyph.ios.teamId=<id>` line per team, `IosSetup.teamIdHint`), the phone
+team id, the `IosSetting` that `IosAppTasks.teamId` decides, named with where it came from (`ok
+Team id: <id>, from the Gradle property klyph.ios.teamId.`, as the certificate failure names it;
+without one, a `klyph.ios.teamId=<id>` line per team, `IosSetup.teamIdHint`), the phone
 (`IosDevices.findPhone`, with a 120 s limit, as `devicectl` may run `xcodebuild -runFirstLaunch`
 first after an Xcode update), Developer Mode, a `note` on the lock (`devicectl device info
 lockState`, `result.passcodeRequired`, which follows the lock a second or two late), the `embedded.mobileprovision`

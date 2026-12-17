@@ -26,6 +26,10 @@ internal abstract class CheckIosSetup : DefaultTask() {
     @get:Optional
     abstract val teamId: Property<String>
 
+    /** Where [teamId] came from, which the Team id line names. */
+    @get:Internal
+    abstract val teamIdSource: Property<String>
+
     /** The `-Pklyph.ios.device` value, which picks the phone as the phone tasks do. */
     @get:Input
     @get:Optional
@@ -60,7 +64,8 @@ internal abstract class CheckIosSetup : DefaultTask() {
             BuiltApp("${appName.get()}.app ($configuration)", task, products.resolve("$configuration-iphoneos/${appName.get()}.app"))
         }
         val setup = IosSetupCheck(ProcessTools(developerDirectory.orNull), Instant.now(), ZoneId.systemDefault(), temporaryDir)
-        val lines = setup.lines(teamId.orNull, wanted.orNull, developerDirectory.orNull, apps, System.getProperty("os.version")) +
+        val team = teamId.orNull?.let { IosSetting(it, teamIdSource.get()) }
+        val lines = setup.lines(team, wanted.orNull, developerDirectory.orNull, apps, System.getProperty("os.version")) +
             listOfNotNull(buildStop.orNull?.let { SetupLine("Build", CheckState.FAILED, it) })
         logger.quiet("What running the game on an iPhone needs, in the order to set it up:")
         for (line in lines) logger.quiet(line.render())
