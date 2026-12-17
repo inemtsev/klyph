@@ -9,6 +9,10 @@ import klyph.platform.Scancode
 /**
  * Published when the user asks the application to quit: the window close button, the system quit
  * shortcut (Cmd+Q on macOS), or an interrupt signal.
+ *
+ * On an iPhone or iPad, a quit that arrives as the app goes to the background, or while it is
+ * there, ends the loop with no further frame, so no system sees this event; the scenes still
+ * leave and `Phase.SHUTDOWN` still runs.
  */
 public object QuitRequested {
     override fun toString(): String = "QuitRequested"
@@ -229,7 +233,22 @@ public class GamepadButtonReleased(
     override fun toString(): String = "GamepadButtonReleased(id=$id, button=$button)"
 }
 
-/** Published when the window gains keyboard focus. */
+/**
+ * Published when the window gains keyboard focus, for example because the user switched back to
+ * the game.
+ *
+ * On an iPhone or iPad it is published when the app is active again after [WindowFocusLost],
+ * whether or not it went to the background in between. A game that paused on [WindowFocusLost]
+ * can keep its pause screen up until the player taps, and should not resume from this event
+ * alone: when the player locks the screen, the system makes the app active again for a frame or
+ * two about a second after [WindowFocusLost], then sends it to the background, so the game gets
+ * [WindowFocusLost], this event and [WindowFocusLost] once more (seen on iOS 27.2).
+ *
+ * The event is the same whether the app comes back from the background or only from Control
+ * Center, the app switcher or a notification. To tell them apart, set a flag in an
+ * `App.onSuspend` action, which runs as the app goes to the background, and read and clear it
+ * when this event arrives.
+ */
 public object WindowFocusGained {
     override fun toString(): String = "WindowFocusGained"
 }
@@ -238,7 +257,30 @@ public object WindowFocusGained {
  * Published when the window loses keyboard focus, for example because the user switched to another
  * application. By then `App.input` has released every held key and button; a game typically
  * pauses here.
+ *
+ * On an iPhone or iPad it is published when the app stops being active: the player opens Control
+ * Center or the app switcher, pulls down a notification, gets a call, locks the screen or goes to
+ * the home screen. The game keeps running and drawing until the app goes to the background, which
+ * may not happen at all, so this is the place to pause and show a pause screen; [WindowFocusGained]
+ * follows when the app is active again. When the app goes to the background at once, the event
+ * reaches the systems in the first frame after the return, which is when the player sees the
+ * pause screen anyway. To save what must survive, use `App.onSuspend`, which runs before the app
+ * is suspended.
  */
 public object WindowFocusLost {
     override fun toString(): String = "WindowFocusLost"
+}
+
+/**
+ * Published when the system warns that the device is running out of memory, in the next frame
+ * that runs after the warning. Only an iPhone or iPad sends it; a desktop never does.
+ *
+ * The engine frees nothing by itself. A game that keeps something it can make again, such as a
+ * cache of generated levels, can drop it here. If memory stays short the system may end the app
+ * without another word, so a game saves through `App.onSuspend` and as it goes, not here. A
+ * warning that arrives while the app is in the background is published in the first frame after
+ * the return. Several warnings before a frame make one event.
+ */
+public object MemoryWarningReceived {
+    override fun toString(): String = "MemoryWarningReceived"
 }

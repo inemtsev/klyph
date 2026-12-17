@@ -7,6 +7,7 @@ import klyph.app.AppConfig
 import klyph.app.Phase
 import klyph.app.Screenshot
 import klyph.app.runApp
+import klyph.event.WindowFocusLost
 import klyph.platform.Color
 import klyph.platform.CursorMode
 import klyph.platform.Image
@@ -55,6 +56,16 @@ class Shipping {
                 best = score
                 app.storage.writeText("best.txt", score.toString())
             }
+        }
+        // end snippet
+    }
+
+    fun App.phoneLifecycle(best: Int) {
+        // snippet: suspend
+        var paused = false
+        onSuspend { app -> app.storage.writeText("best.txt", best.toString()) }
+        addSystem(Phase.INPUT) { app ->
+            if (app.events.any<WindowFocusLost>()) paused = true
         }
         // end snippet
     }

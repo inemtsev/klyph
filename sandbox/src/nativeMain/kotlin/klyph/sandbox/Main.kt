@@ -11,6 +11,7 @@ import klyph.entity.Transform
 import klyph.event.GamepadConnected
 import klyph.event.GamepadDisconnected
 import klyph.event.KeyPressed
+import klyph.event.MemoryWarningReceived
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
 import klyph.event.WindowResized
@@ -66,6 +67,10 @@ import kotlin.time.Duration.Companion.seconds
  * fullscreen, `KLYPH_FRAME_DELTA=<seconds>` to advance every frame by the same game time, so two
  * runs save identical PNGs. `KLYPH_EVENTS=1` runs the event printer, which reads the two limits itself.
  *
+ * On an iPhone or iPad, going to the background writes the frame count to `suspended.txt` in the
+ * save folder and prints a line, and a low memory warning prints one, the phone check of the
+ * lifecycle.
+ *
  * Keys: escape quits, F3 toggles the debug overlay, F11 switches between a window and fullscreen,
  * and C cycles the cursor through the system arrow, an image cursor and hidden, the manual check
  * of the window features.
@@ -111,6 +116,14 @@ fun main() {
         addSystem(Phase.INPUT) { app -> printInput(app) }
         addSystem(Phase.UPDATE) { app ->
             app.events.forEach<KeyPressed> { if (it.key == KeyCode.ESCAPE) app.quit() }
+        }
+        // The phone check of the lifecycle: the file holds the frame count when the app left.
+        onSuspend { app ->
+            app.storage.writeText("suspended.txt", "${app.time.frameCount}\n")
+            println("Suspended after ${app.time.frameCount} frames, wrote suspended.txt to ${app.storage}.")
+        }
+        addSystem(Phase.INPUT) { app ->
+            if (app.events.any<MemoryWarningReceived>()) println("Memory warning at frame ${app.time.frameCount + 1}.")
         }
         addSystem(Phase.SHUTDOWN) { app ->
             println(
@@ -281,8 +294,8 @@ private fun printInput(app: App) {
     }
     app.events.forEach<GamepadConnected> { println("Connected: $it, $input.") }
     app.events.forEach<GamepadDisconnected> { println("Disconnected: $it, $input.") }
-    app.events.forEach<WindowFocusGained> { println("Focus gained.") }
-    app.events.forEach<WindowFocusLost> { println("Focus lost, $input.") }
+    app.events.forEach<WindowFocusGained> { println("Focus gained, ${app.time}.") }
+    app.events.forEach<WindowFocusLost> { println("Focus lost, $input, ${app.time}.") }
 }
 
 /**

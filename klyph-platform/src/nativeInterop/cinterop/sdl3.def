@@ -12,3 +12,11 @@ linkerOpts.osx = -lSDL3
 linkerOpts.linux = -lSDL3
 linkerOpts.mingw = -lSDL3
 linkerOpts.ios = -framework SDL3
+
+---
+
+// Returns the type of the event. EventPump's lifecycle watch, which SDL calls for every event it
+// adds, reads the type through it: reading the union's field from Kotlin makes an object a call.
+static inline Uint32 klyph_event_type(const SDL_Event *event) {
+    return event->type;
+}

@@ -139,9 +139,37 @@ fun record(score: Int) {
 }
 ```
 
-Save at the moment the thing worth keeping changes. On a phone the system may stop a game
-without a warning, so code that runs at shutdown may never run. A write replaces the whole file
-in one step, so a game stopped in the middle of one finds the old file on its next run.
+Save at the moment the thing worth keeping changes. A write replaces the whole file in one step,
+so a game stopped in the middle of one finds the old file on its next run.
+
+On an iPhone or iPad the system suspends a game whenever the player goes to the home screen,
+switches to another app, locks the screen or takes a call, and may end it later without another
+word, so SHUTDOWN systems may never run there. `onSuspend` runs as the app goes to the
+background: write what must survive there. `WindowFocusLost` comes earlier, as soon as Control
+Center, a notification or the app switcher covers the game, and is the place to pause:
+
+<!-- snippet: suspend -->
+```kotlin
+var paused = false
+onSuspend { app -> app.storage.writeText("best.txt", best.toString()) }
+addSystem(Phase.INPUT) { app ->
+    if (app.events.any<WindowFocusLost>()) paused = true
+}
+```
+
+The action has about five seconds, enough to write a few files. It cannot draw: a draw call
+throws there, as it does everywhere outside RENDER, so set a flag and draw the pause screen in a
+RENDER system after the return. While the app is in the background the engine draws nothing and pauses the sound. When the player
+comes back, the game goes on from the frame it stopped at, with no jump in `app.time`, and
+`WindowFocusGained` arrives. Keep the game paused until the player taps instead of resuming on
+`WindowFocusGained`: when the screen is locked, the phone gives the game its focus back for a
+frame or two before sending it to the background. `WindowFocusGained` is the same after the
+background and after Control Center: to tell them apart, set a flag in `onSuspend`, and read and
+clear it when `WindowFocusGained` arrives. When the phone runs low on memory, the engine publishes
+`MemoryWarningReceived`, and a game can drop what it can make again.
+
+`onSuspend` never runs on a desktop, where an app is never suspended. A desktop game saves as it
+goes or in a SHUTDOWN system, and gets `WindowFocusLost` when another window takes the keyboard.
 
 The folder lies in a different place on each system:
 
