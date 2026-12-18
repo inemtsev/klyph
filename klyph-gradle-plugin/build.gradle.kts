@@ -75,6 +75,8 @@ dependencies {
 
 tasks.withType<Test>().configureEach {
     useJUnitPlatform()
+    // -Pklyph.updateGolden=true rewrites the golden files in src/test/resources/ios/.
+    systemProperty("klyph.updateGolden", providers.gradleProperty("klyph.updateGolden").getOrElse("false"))
 }
 
 val functionalTestTask = tasks.register<Test>("functionalTest") {

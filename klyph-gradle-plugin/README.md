@@ -4,7 +4,8 @@
 `com.eventslooped.klyph.library` into a library for one (see [Libraries](#libraries)). It applies Kotlin
 Multiplatform 2.4.20, so the game does not declare Kotlin itself, configures the Kotlin/Native
 target for your machine with one executable, finds or downloads SDL3, copies your assets next to
-every binary, and adds tasks to run the game and zip it for players.
+every binary, and adds tasks to run the game and zip it for players. On a Mac with Xcode it also
+builds the game as an iPhone app (see [iOS apps](#ios-apps)).
 
 ## Build file
 
@@ -35,7 +36,10 @@ klyph {
     assetExcludes = listOf("README.md")                 // default
     sdl3Prefix = "/opt/sdl3"                            // default: unset, see below
     sdl3Version = "3.4.22"                              // only used for a download
-    targets = listOf("host")                            // or listOf("all"), or target names
+    targets = listOf("host")                            // or listOf("host", "ios"), listOf("all"), target names
+    ios {                                               // optional, see iOS apps below
+        bundleId = "com.example.mygame"
+    }
 }
 ```
 
@@ -46,7 +50,8 @@ klyph {
 | `assetExcludes` | Ant-style patterns, relative to `assetsDir`, of files left out of both copies, such as `"*.psd"` or `"drafts/**"`. Defaults to `listOf("README.md")`; an empty list copies everything. |
 | `sdl3Prefix` | Folder holding `include/SDL3/SDL.h` and the SDL3 library (plus `bin/SDL3.dll` on Windows), for the desktop targets. See [Where SDL3 comes from](#where-sdl3-comes-from) for the library folders it tries. |
 | `sdl3Version` | SDL release to download when none is installed. The plugin pins the SHA-256 of 3.4.22; any other version needs `-Pklyph.sdl3.sha256=<hash>`. |
-| `targets` | `host` (default), `all`, or any of `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`. See [Targets](#targets). |
+| `targets` | `host` (default), `all`, or any of `host`, `ios`, `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`. See [Targets](#targets). |
+| `ios { }` | The iPhone app: `bundleId`, `displayName`, `icon` and `teamId`. See [iOS apps](#ios-apps). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
 tasks of your own. Six read-only members serve build logic of your own:
@@ -56,7 +61,7 @@ tasks of your own. Six read-only members serve build logic of your own:
 | `hostTarget` | `Provider<String>`, the target of the machine running the build. |
 | `supportedTargets` | `List<String>`, all six targets in the order a build configures them. |
 | `allTargets` | `Provider<List<String>>`, the targets `all` selects on this machine: `supportedTargets` on macOS, the same without the two iOS targets elsewhere. |
-| `configuredTargets` | `Provider<List<String>>`, the targets this project configures after `-Pklyph.targets` and `-Pklyph.target`. It follows `targets`, so read it in a task or a provider, not while the script runs. |
+| `configuredTargets` | `Provider<List<String>>`, the targets this project configures after `-Pklyph.targets` and `-Pklyph.target`, with `host` and `ios` replaced by the targets they name here and the iOS targets an `ios { }` bundle id adds. It follows `targets`, so read it in a task or a provider, not while the script runs. |
 | `sdl3IncludeDir` | `Provider<Directory>`, the `include` folder of the SDL3 the desktop targets build against, for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. It has a value once the script has run, and every cinterop task runs after `fetchSdl3` when there is one. A build that configures only iOS targets gives it no value. |
 | `sdl3FrameworkDirOf(target)` | `Provider<Directory>`, the folder that holds `SDL3.framework` for `iosArm64` or `iosSimulatorArm64`, for a cinterop of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`. It throws `IllegalArgumentException` for any other target. |
 
@@ -72,11 +77,32 @@ kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.k
 
 It configures the same targets, finds or downloads SDL3 the same way and links the module's test
 binaries against it, but builds no executable: it needs no `entryPoint` and registers none of
-`run`, `runRelease`, `copyAssets` or `distribute`. With `iosSimulatorArm64` configured on a Mac,
-the module's test binary links and `iosSimulatorArm64Test` runs in the iOS Simulator next to the
-host's tests, so `check` runs it (it needs Xcode with a Simulator runtime). `iosArm64` only
-compiles, since a phone's test binary cannot run on the Mac. The game module applies
+`run`, `runRelease`, `copyAssets`, `distribute` or the iOS app tasks. The game module applies
 `com.eventslooped.klyph` and depends on the library with `implementation(project(":core"))`.
+
+A library builds for the host alone unless its `targets` say otherwise. When the game module has
+an `ios { }` block, give the library the iOS targets too:
+
+```kotlin
+klyph { targets = listOf("host", "ios") }
+```
+
+`ios` selects `iosArm64` and `iosSimulatorArm64` on a Mac with Xcode and nothing on Linux,
+Windows or a Mac without Xcode, so the same build file works on every machine. Without it the
+game's iOS compile stops with Gradle's error about the library, such as:
+
+```
+Could not determine the dependencies of task ':game:compileKotlinIosSimulatorArm64'.
+> Could not resolve all dependencies for configuration ':game:iosSimulatorArm64CompileKlibraries'.
+   > Could not resolve project ':core'.
+      > No matching variant of project ':core' was found. The consumer was configured to find a library for use during 'kotlin-api', [...] attribute 'org.jetbrains.kotlin.native.target' with value 'ios_simulator_arm64' [...]
+```
+
+The line above in the library's build file is the fix. When a targets setting names
+`iosSimulatorArm64` itself or is `all`, such as `-Pklyph.targets=all`, the module's test binary
+links and `iosSimulatorArm64Test` runs in the iOS Simulator next to the host's tests, so `check`
+runs it (it needs Xcode with a Simulator runtime). With `ios` alone the simulator's tests only
+compile, and `iosArm64` only ever compiles, since a phone's test binary cannot run on the Mac.
 
 ## Tasks
 
@@ -89,12 +115,14 @@ compiles, since a phone's test binary cannot run on the Mac. The game module app
 | `distribute<Target>` | The same for one target whose executables link (see [Targets](#targets)), such as `distributeMingwX64` in a cross build. |
 | `fetchSdl3` | Downloads SDL3. Registered only when no installed SDL3 is found, once per build on the root project however many projects apply the plugin; every link and distribution depends on it. |
 | `fetchSdl3Xcframework` | Copies `SDL3.xcframework` out of SDL's release disk image for the iOS targets. Registered on the root project when an iOS target is configured and `-Psdl3.xcframework` is not set; every iOS cinterop and link task runs after it. |
+| `generateIosProject`, `assembleIosSimulator`, `assembleIosDevice`, `openIosProject` | Build the iPhone app; see [iOS apps](#ios-apps). |
 
 The zip holds one folder named after the zip, with the executable, `assets/` and
 `libSDL3.0.dylib` or `SDL3.framework` on macOS, `libSDL3.so.0` on Linux, `SDL3.dll` on Windows.
 Release executables look for SDL3 in their own folder first (`@executable_path` on macOS,
 `$ORIGIN` on Linux). On macOS the copied executable is rewritten to load SDL3 through `@rpath`
-and signed again ad hoc. The plugin does no signing for distribution and builds no `.app` bundle.
+and signed again ad hoc. The zip is for desktop players and is not signed for distribution; the
+iPhone app comes from the [iOS tasks](#ios-apps).
 
 ## Gradle properties
 
@@ -102,8 +130,11 @@ and signed again ad hoc. The plugin does no signing for distribution and builds 
 |---|---|
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
-| `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list. `-Pklyph.target=<name>` picks one; setting both fails. |
+| `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
 | `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. |
+| `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
+| `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
+| `-Pklyph.ios.device=<name or UDID>` | The phone `assembleIosDevice` builds for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
 | `-Pklyph.sdl3.sha256=<hash>` | Expected SHA-256 when downloading an SDL version the plugin does not pin. |
 | `-Pklyph.sdl3.ignoreSystem=true` | For testing the download: skips the system locations below. |
 | `-Pklyph.sdl3.download=false` | Never downloads the desktop SDL3: without an installed one the build stops and names the folders it searched. Put it in `gradle.properties` for a build that must use the system's SDL3. It does not stop the iOS fetch, because no system has an SDL3 for iOS; pass `-Psdl3.xcframework` to build iOS offline. |
@@ -111,15 +142,19 @@ and signed again ad hoc. The plugin does no signing for distribution and builds 
 ## Targets
 
 `targets`, `-Pklyph.targets` and `-Pklyph.target` take `host`, which names the machine's own
-target, `all`, or a list of target names. `all` counts only as the whole value; inside a list it
-is an unknown name. An unknown name, or both properties at once, stops the build. Whatever the
+target, `all`, or a list of names among `host`, `ios` and the target names. `ios` names
+`iosArm64` and `iosSimulatorArm64` on a Mac with Xcode's iPhone SDK and nothing anywhere else,
+with no error and no Apple tool run off a Mac; `-Pklyph.target=ios` is a list of those two. A
+selection that ends up empty, such as `ios` alone on Linux, stops the build and says why. `all`
+counts only as the whole value; inside a list it is an unknown name. An unknown name, or both properties at once, stops the build. Whatever the
 order given, targets are configured in the order `macosArm64`, `linuxX64`, `linuxArm64`,
 `mingwX64`, `iosArm64`, `iosSimulatorArm64`, each once.
 
 Kotlin/Native builds the two iOS targets, `iosArm64` for a phone and `iosSimulatorArm64` for the
 iOS Simulator on an Apple silicon Mac, only on macOS. There `all` selects all six; on Linux and
-Windows it selects the four desktop targets, and naming an iOS target stops the build with
-`Cannot build iosArm64 on this machine: an iOS target needs macOS, and this host builds linuxX64.`
+Windows it selects the four desktop targets, and naming an iOS target by its own name stops the
+build with `Cannot build iosArm64 on this machine: an iOS target needs macOS, and this host builds
+linuxX64.` Use `ios` for a build file shared with those machines.
 
 Every configured target compiles, but binaries link against the one SDL3 found for the host. So
 when the host's own target is among the configured ones, only its executables and test binaries
@@ -133,13 +168,18 @@ build and links every target, for example a Windows game from macOS or Linux:
 
 `run` and `runRelease` exist only for the host.
 
-An iOS target follows the same rule. Next to the host's target in a game it compiles and does not
-link, and its test task is off. A build of iOS targets alone, such as `-Pklyph.target=iosArm64`,
-is a cross build and links the executable to a `.kexe`, against the frameworks of
-`SDL3.xcframework` with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`. An iOS
-target gets no `run`, `runRelease`, `distribute` or `prepareDistribution`, and asset sync next to
-the linked executable still happens. Making an app for a phone, with a bundle and signing, is not
-in the plugin yet. For the iOS targets in a library, see [Libraries](#libraries).
+An iOS target follows the same rule, with one exception: a game with an `ios { }` bundle id links
+its iOS executables next to the host's, because its app is made of them. Without one, an iOS
+target next to the host's compiles and does not link. A build of iOS targets alone, such as
+`-Pklyph.target=iosArm64`, is a cross build and links the executable to a `.kexe`, against the
+frameworks of `SDL3.xcframework` with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`.
+In a game the iOS test tasks stay off. An iOS target gets no `run`, `runRelease`, `distribute` or
+`prepareDistribution`, and asset sync next to the linked executable still happens.
+
+A bundle id in `ios { }` adds `iosArm64` and `iosSimulatorArm64` to the targets on a Mac with
+Xcode, unless `-Pklyph.targets` or `-Pklyph.target` is given; then that property decides, and the
+iOS tasks stop when it leaves either iOS target out. A library gets them only from its own
+`targets`; see [Libraries](#libraries).
 
 ## Where SDL3 comes from
 
@@ -192,6 +232,70 @@ task runs after it. `-Pklyph.sdl3.download=false` does not stop this fetch; `-Ps
 does. A build that configures only iOS targets does not look for a desktop SDL3 at all, and
 `sdl3.prefix` plays no part in it. The iOS cinterop reads SDL's headers through `-F<framework
 folder>`, and the engine's `sdl3.def` links `-framework SDL3` there and `-lSDL3` everywhere else.
+
+## iOS apps
+
+On a Mac with Xcode, one line makes the game an iPhone app:
+
+```kotlin
+klyph {
+    entryPoint = "my.game.main"
+    ios {
+        bundleId = "com.example.mygame"              // required
+        displayName = "My Game"                      // default: the project's name
+        icon = layout.projectDirectory.file("icon.png") // optional, 1024 by 1024 PNG
+        teamId = "ABCDE12345"                        // the klyph.ios.teamId property wins over it
+    }
+}
+```
+
+| Property | Meaning |
+|---|---|
+| `bundleId` | The app's id: letters, digits, hyphens and periods, in at least two parts. An id belongs to the first Apple team that signs it, so pick one under a domain or name of your own. `-Pklyph.ios.bundleId` replaces it for one run, in every game of the build that sets one. |
+| `displayName` | The name under the icon on the home screen. It may not hold a `$`, which Xcode would replace. |
+| `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. |
+| `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` The plugin never guesses it. The command below prints the team of every Apple Development certificate after `OU=`; the list is empty until Xcode has signed in to your Apple account (Xcode, Settings, Accounts). |
+
+```
+security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -noout | grep subject
+```
+
+Nothing else needs installing: Xcode builds and signs the app, and `xcrun` and `devicectl` come
+with it. The bundle id adds the iOS targets to every build on such a Mac, so the IDE sees them
+and their executables link with `assemble`. A library module the game depends on needs
+`klyph { targets = listOf("host", "ios") }`; see [Libraries](#libraries). Every iOS executable is stamped with the installed
+iPhone SDK's version, which keeps new phones from showing the app letterboxed.
+
+| Task | What it does |
+|---|---|
+| `assembleIosDevice` | Links the release executable and builds and signs the app for the paired iPhone or iPad, cable before Wi-Fi. Release is the default because a debug build runs too slowly on a phone to judge a game by. Needs the team id. |
+| `assembleIosDeviceDebug` | The same with the debug executable. |
+| `assembleIosSimulator` | Builds the iOS Simulator app from the release executable, unsigned, so it needs no team id and no phone. Use it to check that the app builds, such as in CI. |
+| `assembleIosSimulatorDebug` | The same with the debug executable. |
+| `openIosProject` | Links the phone executables, writes the Xcode project and opens it in Xcode, for its debugger and Instruments. Xcode builds from the executables linked then; run the task again after changing the game. When one is missing, Xcode's issue list names the Gradle command that links it. |
+| `generateIosProject` | Writes the Xcode project alone. The other tasks run it. |
+
+The phone builds pick the paired iPhone or iPad, one on a cable before one on Wi-Fi, print which
+they chose and which unpaired phone they left out, and stop when two are equally close;
+`-Pklyph.ios.device=<name or UDID>` picks one. A phone with Developer Mode off stops the build
+with where to turn it on (Settings, Privacy & Security, Developer Mode; the phone restarts).
+Install the result with `xcrun devicectl device install app --device <UDID> <path to the .app>`.
+The first launch of an app signed by a free team is refused until you trust the
+developer on the phone, under Settings, General, VPN & Device Management.
+
+Everything goes to `build/klyph/ios/`: `<project>.xcodeproj`, `Info.plist`, `Assets.xcassets`
+with the icon, a copy of `assets/` (less `assetExcludes`), Xcode's build folder `derived/` and
+the `xcodebuild` output in `logs/<task>.log`. Each task prints where the `.app` and the log are,
+and a failed build prints Xcode's `error:` lines. Every build starts from a new `.app`, so files
+of an earlier build, such as a removed icon's images, do not linger, and the builds of one Gradle
+run take turns, since two `xcodebuild`s in one `derived/` folder fail. The project is written
+again whenever a setting changes, so change the build file, not the project. The app's version
+is the leading numbers of the project's `version` (`1.6.0-alpha01` gives `1.6.0`, no version gives `1.0`), with build number 1.
+The app runs in portrait and both landscapes on an iPhone and in all four orientations on an
+iPad, fills the screen with a generated launch screen, and asks for 120 Hz where the phone has it.
+
+Off a Mac, or on a Mac with only the Command Line Tools, the block is accepted, the desktop
+tasks work as before, and the iOS tasks stop with a sentence that says what to install.
 
 ## Building the plugin
 

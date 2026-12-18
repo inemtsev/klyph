@@ -1,8 +1,10 @@
 package com.eventslooped.klyph.gradle
 
+import org.gradle.api.Action
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
 import org.gradle.api.file.ProjectLayout
+import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.provider.Provider
@@ -14,14 +16,15 @@ import javax.inject.Inject
  * Configures a klyph game build, registered as `klyph { }` by [KlyphPlugin] and by
  * [KlyphLibraryPlugin].
  *
- * Only [entryPoint] is required, and only for a game. The plugin reads every property after the
- * build script has run, so assignments may appear anywhere in the script. [hostTarget],
- * [supportedTargets], [allTargets], [configuredTargets], [sdl3IncludeDir] and
- * [sdl3FrameworkDirOf] are read-only results for build logic of your own.
+ * Only [entryPoint] is required, and only for a game; [ios] configures the game's iOS app. The
+ * plugin reads every property after the build script has run, so assignments may appear
+ * anywhere in the script. [hostTarget], [supportedTargets], [allTargets], [configuredTargets],
+ * [sdl3IncludeDir] and [sdl3FrameworkDirOf] are read-only results for build logic of your own.
  */
 public abstract class KlyphExtension @Inject constructor(
     private val providers: ProviderFactory,
     private val layout: ProjectLayout,
+    objects: ObjectFactory,
 ) {
     /**
      * Fully qualified name of the game's `main` function, such as `"my.game.main"`.
@@ -29,6 +32,39 @@ public abstract class KlyphExtension @Inject constructor(
      * The build fails at configuration time when it is not set.
      */
     public abstract val entryPoint: Property<String>
+
+    /**
+     * The game's iOS app: its bundle id, name, icon and signing team. Setting
+     * [KlyphIosExtension.bundleId] on a Mac with Xcode adds the iOS targets and tasks; see
+     * [KlyphIosExtension]. A library ignores it.
+     */
+    public val ios: KlyphIosExtension = objects.newInstance(KlyphIosExtension::class.java)
+
+    /**
+     * Configures [ios], as in `klyph { ios { bundleId = "com.example.mygame" } }`. Using the
+     * block registers the iOS tasks even before a bundle id is set, so they can say it is
+     * missing.
+     */
+    public fun ios(action: Action<in KlyphIosExtension>) {
+        iosBlockUsed = true
+        action.execute(ios)
+    }
+
+    /** Whether the build script used the [ios] block. */
+    internal var iosBlockUsed: Boolean = false
+
+    /**
+     * Returns whether [configuredTargets] adds the iOS targets when no targets property is
+     * given. The plugin sets it once it is applied: a game with a bundle id on a Mac with the
+     * iPhone SDK.
+     */
+    internal var addsIosTargets: () -> Boolean = { false }
+
+    /**
+     * Returns whether this machine builds the iOS targets, which is what the target name `ios`
+     * selects. The plugin sets it once it is applied: a Mac with the iPhone SDK.
+     */
+    internal var buildsIos: () -> Boolean = { false }
 
     /**
      * Folder copied to `assets/` next to every executable after each link and into every
@@ -63,9 +99,13 @@ public abstract class KlyphExtension @Inject constructor(
     public abstract val sdl3Version: Property<String>
 
     /**
-     * Kotlin/Native targets to configure: `"host"` (the default), `"all"`, or target names
-     * (`macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`).
-     * `"all"` is [allTargets], and an iOS target named on Linux or Windows fails the build.
+     * Kotlin/Native targets to configure: `"host"` (the default), `"all"`, or names among
+     * `host`, `ios`, `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64` and
+     * `iosSimulatorArm64`. `"all"` is [allTargets]. `"ios"` is `iosArm64` and
+     * `iosSimulatorArm64` on a Mac with Xcode's iPhone SDK and nothing anywhere else, so
+     * `listOf("host", "ios")` builds a library for a game's iOS app on a Mac and for the desktop
+     * alone on Linux and Windows. An iOS target named by its own name on Linux or Windows fails
+     * the build.
      *
      * The Gradle property `klyph.targets` (a comma-separated list) or `klyph.target` (one name)
      * overrides it.
@@ -92,11 +132,14 @@ public abstract class KlyphExtension @Inject constructor(
 
     /**
      * Targets this project configures: [targets], or the Gradle property `klyph.targets` or
-     * `klyph.target` that overrides it, in the order of [supportedTargets].
+     * `klyph.target` that overrides it, in the order of [supportedTargets]. Without either
+     * property, on a Mac with the iPhone SDK, it also holds `iosArm64` and `iosSimulatorArm64`
+     * for a game with an [ios] bundle id.
      *
      * It follows [targets], so read it after the build script has run, such as in a task action.
-     * Reading it fails the build when both properties are set, a name is unknown, none is given
-     * or an iOS target is named on a host that is not macOS.
+     * Reading it fails the build when both properties are set, a name is unknown, nothing is
+     * selected (`ios` alone off a Mac selects nothing) or an iOS target is named on a host that
+     * is not macOS.
      */
     public val configuredTargets: Provider<List<String>> = providers.provider {
         KlyphTargets.resolve(
@@ -104,8 +147,17 @@ public abstract class KlyphExtension @Inject constructor(
             targetProperty = providers.gradleProperty("klyph.target").orNull,
             extension = targets.get(),
             host = hostTarget.get(),
+            addIos = addsIosTargets(),
+            iosBuildable = { buildsIos() },
         )
     }
+
+    /** Returns whether [targets] or a targets property names `iosSimulatorArm64` itself or is `all`. */
+    internal fun namesSimulator(): Boolean = KlyphTargets.namesSimulator(
+        targetsProperty = providers.gradleProperty("klyph.targets").orNull,
+        targetProperty = providers.gradleProperty("klyph.target").orNull,
+        extension = targets.get(),
+    )
 
     /**
      * The `include` folder of the SDL3 this project's desktop targets compile and link against,

@@ -8,7 +8,7 @@ import kotlin.test.assertFailsWith
 class KlyphTargetsTest {
     private val host = KlyphTargets.MACOS_ARM64
     private val choices =
-        "Use host, all, or a comma-separated list of macosArm64, linuxX64, linuxArm64, mingwX64, iosArm64, iosSimulatorArm64."
+        "Use host, all, or a comma-separated list of host, ios, macosArm64, linuxX64, linuxArm64, mingwX64, iosArm64, iosSimulatorArm64."
 
     @Test
     fun hostDetection() {
@@ -122,5 +122,81 @@ class KlyphTargetsTest {
     fun familyOfEachTarget() {
         assertEquals(listOf("OSX", "LINUX", "LINUX", "MINGW", "IOS", "IOS"), KlyphTargets.all.map { KlyphTargets.family(it) })
         assertEquals(listOf("iosArm64", "iosSimulatorArm64"), KlyphTargets.all.filter { KlyphTargets.isIos(it) })
+    }
+
+    @Test
+    fun anIosAppAddsTheIosTargetsUnlessAPropertyNamesTargets() {
+        val withIos = listOf("macosArm64", "iosArm64", "iosSimulatorArm64")
+        assertEquals(withIos, KlyphTargets.resolve(null, null, listOf("host"), host, addIos = true))
+        assertEquals(withIos, KlyphTargets.resolve(null, null, listOf("host", "iosArm64"), host, addIos = true))
+        assertEquals(listOf(host), KlyphTargets.resolve("host", null, listOf("host"), host, addIos = true))
+        assertEquals(listOf("iosArm64"), KlyphTargets.resolve(null, "iosArm64", listOf("host"), host, addIos = true))
+        assertEquals(KlyphTargets.all, KlyphTargets.resolve("all", null, listOf("host"), host, addIos = true))
+        assertEquals(listOf(host), KlyphTargets.resolve(null, null, listOf("host"), host, addIos = false))
+    }
+
+    private val bothIos = listOf("iosArm64", "iosSimulatorArm64")
+
+    /** Resolves the extension's [names] with no property set, on [host], with or without the iPhone SDK. */
+    private fun resolveIos(names: List<String>, host: String, sdk: Boolean): List<String> =
+        KlyphTargets.resolve(null, null, names, host, iosBuildable = { sdk })
+
+    @Test
+    fun iosSelectsBothIosTargetsOnAMacWithTheSdk() {
+        assertEquals(listOf("macosArm64") + bothIos, resolveIos(listOf("host", "ios"), host, sdk = true))
+        assertEquals(bothIos, resolveIos(listOf("ios"), host, sdk = true))
+        assertEquals(listOf("macosArm64") + bothIos, KlyphTargets.resolve("host,ios", null, listOf("host"), host, iosBuildable = { true }))
+        assertEquals(bothIos, KlyphTargets.resolve(null, "ios", listOf("host"), host, iosBuildable = { true }))
+        // Mixed with explicit names, repeats drop out.
+        val mixed = resolveIos(listOf("iosArm64", "ios", "linuxX64", "host"), host, sdk = true)
+        assertEquals(listOf("macosArm64", "linuxX64") + bothIos, mixed)
+    }
+
+    @Test
+    fun iosSelectsNothingWithoutTheSdkOrOffAMac() {
+        assertEquals(listOf("macosArm64"), resolveIos(listOf("host", "ios"), host, sdk = false))
+        for (other in listOf("linuxX64", "linuxArm64", "mingwX64")) {
+            // Off a Mac the SDK is never asked about.
+            val names = KlyphTargets.resolve(null, null, listOf("host", "ios"), other, iosBuildable = { error("asked") })
+            assertEquals(listOf(other), names)
+        }
+        assertEquals(listOf("linuxX64"), KlyphTargets.resolve("host,ios", null, listOf("host"), "linuxX64"))
+    }
+
+    @Test
+    fun iosIsAskedAboutOnlyWhenNamed() {
+        assertEquals(listOf(host), KlyphTargets.resolve(null, null, listOf("host"), host, iosBuildable = { error("asked") }))
+    }
+
+    @Test
+    fun iosAloneThatSelectsNothingSaysWhy() {
+        for ((machine, sdk) in listOf("linuxX64" to false, host to false)) {
+            val failure = assertFailsWith<GradleException> { resolveIos(listOf("ios"), machine, sdk) }
+            assertEquals(
+                "No klyph target is selected: ios selects iosArm64 and iosSimulatorArm64 only on a Mac with Xcode's iPhone SDK, " +
+                    "and this machine builds $machine. Add host, as in host,ios, to build for this machine too.",
+                failure.message,
+            )
+        }
+        assertFailsWith<GradleException> { KlyphTargets.resolve(null, "ios", listOf("host"), "mingwX64") }
+    }
+
+    @Test
+    fun allKeepsItsMeaningAndIosIsANameInAList() {
+        assertEquals(KlyphTargets.all, KlyphTargets.resolve("all", null, listOf("host"), host, iosBuildable = { false }))
+        assertEquals(KlyphTargets.allOn("linuxX64"), KlyphTargets.resolve("all", null, listOf("host"), "linuxX64"))
+        val failure = assertFailsWith<GradleException> { KlyphTargets.resolve("all,ios", null, listOf("host"), host) }
+        assertEquals("Unknown klyph target all. $choices", failure.message)
+    }
+
+    @Test
+    fun onlyAnExplicitSimulatorOrAllRunsTheSimulatorTests() {
+        assertEquals(false, KlyphTargets.namesSimulator(null, null, listOf("host", "ios")))
+        assertEquals(false, KlyphTargets.namesSimulator(null, null, listOf("host")))
+        assertEquals(true, KlyphTargets.namesSimulator("host,iosSimulatorArm64", null, listOf("host")))
+        assertEquals(true, KlyphTargets.namesSimulator(null, "iosSimulatorArm64", listOf("host")))
+        assertEquals(true, KlyphTargets.namesSimulator("all", null, listOf("host", "ios")))
+        assertEquals(true, KlyphTargets.namesSimulator(null, null, listOf("all")))
+        assertEquals(false, KlyphTargets.namesSimulator("host,ios", null, listOf("all")))
     }
 }

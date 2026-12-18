@@ -1,6 +1,7 @@
 package com.eventslooped.klyph.gradle
 
 import org.gradle.testkit.runner.GradleRunner
+import org.gradle.testkit.runner.TaskOutcome
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -10,63 +11,8 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
-/**
- * Applies the plugin to a one-file project with a fake SDL3 prefix. Nothing is compiled: these
- * tests check the tasks the plugin registers and that configuration is cache-safe.
- */
-class KlyphPluginFunctionalTest {
-    private val projectDir: File = createTempDirectory("klyph-plugin-test").toFile()
-    private val sdl3Prefix = File(projectDir, "fake-sdl3")
-
-    private val hostOs = System.getProperty("os.name")
-    private val hostTarget = when {
-        hostOs == "Mac OS X" -> "macosArm64"
-        hostOs.startsWith("Windows") -> "mingwX64"
-        System.getProperty("os.arch") == "aarch64" -> "linuxArm64"
-        else -> "linuxX64"
-    }
-    private val hostTargetTitle = hostTarget.replaceFirstChar { it.uppercase() }
-
-    @AfterTest
-    fun cleanUp() {
-        projectDir.deleteRecursively()
-    }
-
-    private fun writeProject(klyphBlock: String) {
-        File(sdl3Prefix, "include/SDL3").mkdirs()
-        File(sdl3Prefix, "include/SDL3/SDL.h").writeText("// fake\n")
-        File(sdl3Prefix, "lib").mkdirs()
-        File(projectDir, "settings.gradle.kts").writeText(
-            """
-            dependencyResolutionManagement { repositories { mavenCentral() } }
-            rootProject.name = "hello"
-            """.trimIndent(),
-        )
-        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\n")
-        File(projectDir, "build.gradle.kts").writeText(
-            """
-            plugins { id("com.eventslooped.klyph") }
-            $klyphBlock
-            """.trimIndent(),
-        )
-        File(projectDir, "src/nativeMain/kotlin").mkdirs()
-        File(projectDir, "src/nativeMain/kotlin/Main.kt").writeText("package hello\n\nfun main() = println(\"hello\")\n")
-    }
-
-    private fun prefixBlock(): String =
-        """
-        klyph {
-            entryPoint = "hello.main"
-            sdl3Prefix = "${sdl3Prefix.invariantSeparatorsPath}"
-        }
-        """.trimIndent()
-
-    private fun runner(vararg arguments: String): GradleRunner = GradleRunner.create()
-        .withProjectDir(projectDir)
-        .withPluginClasspath()
-        .withArguments(*arguments, "--stacktrace")
-        .forwardOutput()
-
+/** Checks the targets, SDL3 lookup, assets and distribution tasks the plugin registers. */
+class KlyphPluginFunctionalTest : PluginFunctionalTest() {
     @Test
     fun registersRunCopyAssetsAndDistribute() {
         writeProject(prefixBlock())
@@ -123,6 +69,10 @@ class KlyphPluginFunctionalTest {
         for (task in listOf("run", "runRelease", "copyAssets", "distribute", "linkDebugExecutable$hostTargetTitle")) {
             assertFalse(hasTask(output, task), "A library registers $task:\n$output")
         }
+        // A library that names no target builds for the host alone, on a Mac with Xcode too.
+        for (task in listOf("fetchSdl3Xcframework", "compileKotlinIosArm64", "compileKotlinIosSimulatorArm64")) {
+            assertFalse(hasTask(output, task), "A library without ios registers $task:\n$output")
+        }
         val described = runner("describe").build().output
         assertContains(described, "host: $hostTarget, targets: [$hostTarget], include: ${sdl3Prefix.invariantSeparatorsPath}/include")
         assertContains(runner("describe").build().output, "Configuration cache entry reused.")
@@ -134,12 +84,6 @@ class KlyphPluginFunctionalTest {
         val output = runner("help", "-Pklyph.sdl3.ignoreSystem=true", "-Pklyph.sdl3.download=false").buildAndFail().output
         assertContains(output, "Cannot find SDL3: no include/SDL3/SDL.h under")
     }
-
-    /** A target other than the host's, whose executables cannot link against the host's SDL3. */
-    private val foreignTarget = if (hostTarget == "mingwX64") "linuxX64" else "mingwX64"
-    private val foreignTargetTitle = foreignTarget.replaceFirstChar { it.uppercase() }
-
-    private fun hasTask(output: String, task: String): Boolean = Regex("^$task - ", RegexOption.MULTILINE).containsMatchIn(output)
 
     @Test
     fun foreignExecutablesNextToTheHostCompileButDoNotLink() {
@@ -170,33 +114,6 @@ class KlyphPluginFunctionalTest {
         assertTrue(hasTask(output, "distribute$foreignTargetTitle"), "distribute$foreignTargetTitle is missing:\n$output")
         assertFalse(hasTask(output, "run"), "run is registered for a target that cannot run here:\n$output")
     }
-
-    private val isMac = hostTarget == "macosArm64"
-
-    /** Returns a folder laid out as `SDL3.xcframework` is, with the header of each iOS framework and nothing else. */
-    private fun fakeXcframework(): File {
-        val xcframework = File(projectDir, "fake-sdl3/SDL3.xcframework")
-        for (slice in listOf("ios-arm64", "ios-arm64_x86_64-simulator")) {
-            File(xcframework, "$slice/SDL3.framework/Headers").mkdirs()
-            File(xcframework, "$slice/SDL3.framework/Headers/SDL.h").writeText("// fake\n")
-        }
-        return xcframework
-    }
-
-    private fun useLibraryPlugin() {
-        val buildFile = File(projectDir, "build.gradle.kts")
-        buildFile.writeText(buildFile.readText().replace("com.eventslooped.klyph\")", "com.eventslooped.klyph.library\")"))
-    }
-
-    private val enabledTasks =
-        """
-
-        tasks.register("enabledTasks") {
-            val names = providers.gradleProperty("names").map { it.split(',') }
-            val enabled = provider { names.get().map { it to (tasks.findByName(it)?.enabled) } }
-            doLast { println("enabled: " + enabled.get()) }
-        }
-        """.trimIndent()
 
     @Test
     fun libraryRunsSimulatorTestsNextToTheHost() {
@@ -233,6 +150,59 @@ class KlyphPluginFunctionalTest {
         val path = xcframework.invariantSeparatorsPath
         assertContains(described, "all: $six, targets: $six, frameworks: $path/ios-arm64 $path/ios-arm64_x86_64-simulator")
         assertContains(runner("describe", *arguments).build().output, "Configuration cache entry reused.")
+    }
+
+    /** Writes a library whose klyph block sets [targets] and prints the targets it configures. */
+    private fun writeLibrary(targets: String) {
+        writeProject(
+            "klyph {\n    sdl3Prefix = \"${sdl3Prefix.invariantSeparatorsPath}\"\n    targets = $targets\n}" + enabledTasks + """
+
+            tasks.register("describe") {
+                val configured = klyph.configuredTargets
+                doLast { println("targets: " + configured.get()) }
+            }
+            """.trimIndent(),
+        )
+        useLibraryPlugin()
+    }
+
+    @Test
+    fun libraryOptsInToIosWhereItCanBeBuilt() {
+        writeLibrary("listOf(\"host\", \"ios\")")
+        val tasks = runner("tasks", "--all").build().output
+        val described = runner("describe").build().output
+        if (isMac) {
+            // This Mac has Xcode, as every Mac that runs these tests must.
+            assertContains(described, "targets: [$hostTarget, iosArm64, iosSimulatorArm64]")
+            assertTrue(hasTask(tasks, "fetchSdl3Xcframework"), "fetchSdl3Xcframework is missing:\n$tasks")
+            assertTrue(hasTask(tasks, "compileKotlinIosArm64"), "The iosArm64 compile is missing:\n$tasks")
+            // ios alone compiles the simulator's tests; naming the target runs them.
+            val names = "linkDebugTestIosSimulatorArm64,iosSimulatorArm64Test"
+            val off = runner("enabledTasks", "-Pnames=$names", "--no-configuration-cache").build().output
+            assertContains(off, "enabled: [(linkDebugTestIosSimulatorArm64, false), (iosSimulatorArm64Test, false)]")
+            val on = runner("enabledTasks", "-Pnames=$names", "-Pklyph.targets=host,iosSimulatorArm64", "--no-configuration-cache")
+                .build().output
+            assertContains(on, "enabled: [(linkDebugTestIosSimulatorArm64, true), (iosSimulatorArm64Test, true)]")
+        } else {
+            // Off a Mac the same build file builds for the host alone, with no error.
+            assertContains(described, "targets: [$hostTarget]")
+            assertFalse(hasTask(tasks, "fetchSdl3Xcframework"), "fetchSdl3Xcframework is registered off a Mac:\n$tasks")
+        }
+    }
+
+    @Test
+    fun libraryOptedInToIosOnAMacWithoutXcodeBuildsForTheHost() {
+        if (!isMac) return
+        writeLibrary("listOf(\"host\", \"ios\")")
+        // A developer folder that does not exist makes xcrun fail as on a Mac with no Xcode.
+        val environment = System.getenv() + ("DEVELOPER_DIR" to File(projectDir, "no-xcode").path)
+        val described = runner("describe").withEnvironment(environment).build().output
+        assertContains(described, "targets: [$hostTarget]")
+        val tasks = runner("tasks", "--all").withEnvironment(environment).build().output
+        assertFalse(hasTask(tasks, "fetchSdl3Xcframework"), "fetchSdl3Xcframework is registered without Xcode:\n$tasks")
+        writeLibrary("listOf(\"ios\")")
+        val alone = runner("describe").withEnvironment(environment).buildAndFail().output
+        assertContains(alone, "No klyph target is selected: ios selects iosArm64 and iosSimulatorArm64 only on a Mac with Xcode's")
     }
 
     @Test
@@ -347,7 +317,9 @@ class KlyphPluginFunctionalTest {
             include("first", "second")
             """.trimIndent(),
         )
-        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\n")
+        // A test rewrites its build file between runs faster than file watching reports it, and a
+        // missed change makes Gradle reuse a stale configuration cache entry.
+        File(projectDir, "gradle.properties").writeText("org.gradle.configuration-cache=true\norg.gradle.vfs.watch=false\n")
         for (game in listOf("first", "second")) {
             File(projectDir, "$game/src/nativeMain/kotlin").mkdirs()
             File(projectDir, "$game/src/nativeMain/kotlin/Main.kt").writeText("package $game\n\nfun main() = println(\"$game\")\n")
