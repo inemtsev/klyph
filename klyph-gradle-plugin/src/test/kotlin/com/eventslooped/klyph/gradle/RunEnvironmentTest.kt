@@ -1,8 +1,13 @@
 package com.eventslooped.klyph.gradle
 
+import org.gradle.api.GradleException
 import java.io.File
 import kotlin.test.Test
+import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class RunEnvironmentTest {
     private val root = File("/work/game")
@@ -78,5 +83,66 @@ class RunEnvironmentTest {
             defaults = mapOf("KLYPH_FRAMES" to "2000", "KLYPH_OFFSCREEN" to "1"),
         )
         assertEquals(mapOf("KLYPH_FRAMES" to "10", "KLYPH_OFFSCREEN" to "1"), environment)
+    }
+
+    @Test
+    fun aPhoneGetsEveryShellVariableAndTheListedPropertiesAsTheyAre() {
+        val values = RunEnvironment.forDevice(
+            properties = mapOf(
+                "klyph.frames" to "300", "klyph.autopilot" to "1", "klyph.screenshot" to "20:shots/a.png",
+                "klyph.ios.teamId" to "ABCDE12345", "klyph.unknown" to "1",
+            ),
+            environment = mapOf("KLYPH_SECONDS" to "5", "KLYPH_FRAMES" to "60", "KLYPH_MY_GAME_LEVEL" to "3", "PATH" to "/bin"),
+        )
+        assertEquals(
+            mapOf(
+                "KLYPH_SECONDS" to "5", "KLYPH_FRAMES" to "300", "KLYPH_MY_GAME_LEVEL" to "3",
+                "KLYPH_AUTOPILOT" to "1", "KLYPH_SCREENSHOT" to "20:shots/a.png",
+            ),
+            values,
+        )
+        val music = RunEnvironment.forDevice(mapOf("klyph.music" to "assets/music.ogg"), emptyMap())
+        assertEquals(mapOf("KLYPH_MUSIC" to "assets/music.ogg"), music)
+    }
+
+    @Test
+    fun aPathOnTheMacStopsAPhoneRunAndNamesWhereItCameFrom() {
+        assertEquals(
+            "-Pklyph.screenshot=20:/Users/dev/shot.png saves to a path on this Mac, which an app on a phone cannot write to. " +
+                "Pass a relative path, as in -Pklyph.screenshot=20:shot.png; " +
+                "the run task copies the file back to that path under the root project folder.",
+            RunEnvironment.deviceProblem(mapOf("klyph.screenshot" to "20:/Users/dev/shot.png"), emptyMap()),
+        )
+        val fromShell = RunEnvironment.deviceProblem(emptyMap(), mapOf("KLYPH_SCREENSHOT" to "20:/Users/dev/shot.png"))
+        assertTrue(fromShell.orEmpty().startsWith("The environment variable KLYPH_SCREENSHOT=20:/Users/dev/shot.png saves to"), fromShell)
+        val music = RunEnvironment.deviceProblem(mapOf("klyph.music" to "/Users/dev/song.ogg"), emptyMap())
+        assertContains(music.orEmpty(), "-Pklyph.music=/Users/dev/song.ogg names a file on this Mac")
+        assertContains(music.orEmpty(), "-Pklyph.music=assets/music.ogg")
+        assertFailsWith<GradleException> { RunEnvironment.forDevice(mapOf("klyph.screenshot" to "1:~/shot.png"), emptyMap()) }
+        assertNull(RunEnvironment.deviceProblem(mapOf("klyph.screenshot" to "20:shot.png"), emptyMap()))
+    }
+
+    @Test
+    fun aScreenshotTheEngineWouldIgnoreStopsAPhoneRun() {
+        for (value in listOf("abc:shot.png", "0:shot.png", "shot.png", "20:", "-3:shot.png")) {
+            assertEquals(
+                "-Pklyph.screenshot=$value is not of the form <frame>:<path>, with the frame counted from 1, " +
+                    "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png.",
+                RunEnvironment.deviceProblem(mapOf("klyph.screenshot" to value), emptyMap()),
+                value,
+            )
+        }
+        val fromShell = RunEnvironment.deviceProblem(emptyMap(), mapOf("KLYPH_SCREENSHOT" to "shot.png"))
+        assertTrue(fromShell.orEmpty().startsWith("The environment variable KLYPH_SCREENSHOT=shot.png is not of the form"), fromShell)
+        // The engine trims the frame, as here.
+        assertNull(RunEnvironment.deviceProblem(mapOf("klyph.screenshot" to " 7 :shot.png"), emptyMap()))
+    }
+
+    @Test
+    fun theScreenshotPathIsEverythingAfterTheFirstColon() {
+        assertEquals("shots/a.png", RunEnvironment.screenshotPathOf("20:shots/a.png"))
+        assertEquals("a:b.png", RunEnvironment.screenshotPathOf("3:a:b.png"))
+        assertEquals(null, RunEnvironment.screenshotPathOf("shot.png"))
+        assertEquals(null, RunEnvironment.screenshotPathOf("20:"))
     }
 }

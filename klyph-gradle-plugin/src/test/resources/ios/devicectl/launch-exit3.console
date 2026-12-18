@@ -1,0 +1,12 @@
+Launched application with com.eventslooped.klyph.sandbox bundle identifier.
+Waiting for the application to terminate…
+Assets(root=/private/var/containers/Bundle/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/KlyphSandbox.app/assets/, textures=1, pages=0, fonts=0, sounds=0, music=0), Camera(x=201.0, y=437.0, zoom=1.0, rotation=0.0, viewport=402.0x874.0, bounds=null), validation: DISABLED
+TileMap(tiles.tmj, size=20x12, layers=[ground, decor], skipped=[spawns]), 5 solids.
+Frame 1: tiles.png packed as TextureRegion(x=1, y=1, size=64x16, texture=Texture(2048x2048)).
+2026-12-09 21:33:03.129 KlyphSandbox[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+Resized: WindowResized(pixelWidth=1206, pixelHeight=2622), 402x874 points, Camera(x=201.0, y=437.0, zoom=1.0, rotation=0.0, viewport=402.0x874.0, bounds=null).
+Focus gained.
+2026-12-09 21:33:03.129 KlyphSandbox[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+Frame 30: star.png packed as TextureRegion(x=67, y=1, size=16x16, texture=Texture(2048x2048)).
+Ran 180 frames, last 282 quads in 5 draw calls, 167 particles.
+The app terminated with the exit code 3.

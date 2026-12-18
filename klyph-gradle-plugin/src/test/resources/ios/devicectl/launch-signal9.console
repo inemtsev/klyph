@@ -1,0 +1,5 @@
+Launched application with com.eventslooped.klyph.squish bundle identifier.
+Waiting for the application to terminate…
+2026-12-16 12:36:50.537 squish[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+2026-12-16 12:36:50.537 squish[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+App terminated due to signal 9.

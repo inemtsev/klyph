@@ -28,6 +28,8 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         "assembleIosSimulatorDebug",
         "assembleIosDevice",
         "assembleIosDeviceDebug",
+        "runIosDevice",
+        "runIosDeviceDebug",
         "openIosProject",
     )
 
@@ -265,6 +267,32 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         for (name in builds) assertContains(output, "$name waits for it: true")
     }
 
+    @Test
+    fun phoneRunsTakeTurnsThroughOneService() {
+        if (!isMac) return
+        // Without it, a root runIosDevice in a build of several games, or both run tasks in one
+        // command, would start two apps at once on the same phone.
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        val runs = listOf("runIosDevice", "runIosDeviceDebug")
+        File(projectDir, "build.gradle.kts").appendText(
+            """
+
+            afterEvaluate {
+                val registration = gradle.sharedServices.registrations.getByName("klyphIosDeviceRun")
+                println("phone run service allows " + registration.maxParallelUsages.get())
+                for (name in listOf(${runs.joinToString { "\"$it\"" }})) {
+                    val service = (tasks.getByName(name).property("deviceRunService") as Provider<*>).get()
+                    println(name + " waits for it: " + (service === registration.service.get()))
+                }
+            }
+            """.trimIndent(),
+        )
+        val output = runner("help", "--no-configuration-cache", "-Pklyph.ios.teamId=ABCDE12345", *xcframeworkArguments())
+            .build().output
+        assertContains(output, "phone run service allows 1")
+        for (name in runs) assertContains(output, "$name waits for it: true")
+    }
+
     /** Returns the tasks a dry run of [task] would run, in order, without the project's path. */
     private fun plan(task: String): List<String> =
         runner(task, "--dry-run", "-Pklyph.ios.teamId=ABCDE12345", *xcframeworkArguments()).build().output.lines()
@@ -298,10 +326,51 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
     }
 
     @Test
+    fun runTasksBuildTheAppFirstAndCheckTheirPropertiesBeforeAnything() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        for ((task, assemble, link) in listOf(
+            Triple("runIosDevice", "assembleIosDevice", "linkReleaseExecutableIosArm64"),
+            Triple("runIosDeviceDebug", "assembleIosDeviceDebug", "linkDebugExecutableIosArm64"),
+        )) {
+            val plan = plan(task)
+            assertEquals(listOf(assemble, task), plan.takeLast(2), "$plan")
+            assertEquals("checkIosRun", plan.first(), "$plan")
+            assertTrue(plan.indexOf("selectIosDevice") < plan.indexOf(link), "$plan")
+            assertFalse(plan.any { it.startsWith("link") && it != link }, "$task links more than $link: $plan")
+        }
+    }
+
+    @Test
+    fun runTasksWorkWithTheConfigurationCache() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        val arguments = arrayOf(
+            "runIosDevice", "--dry-run", "--configuration-cache", "-Pklyph.ios.teamId=ABCDE12345", "-Pklyph.frames=300",
+            *xcframeworkArguments(),
+        )
+        assertContains(runner(*arguments).build().output, "Configuration cache entry stored.")
+        assertContains(runner(*arguments).build().output, "Configuration cache entry reused.")
+    }
+
+    @Test
+    fun anAbsoluteScreenshotPathStopsTheRunBeforeAnything() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        val output = runner(
+            "runIosDevice", "-Pklyph.ios.teamId=ABCDE12345", "-Pklyph.screenshot=20:/tmp/shot.png", *xcframeworkArguments(),
+        ).buildAndFail().output
+        assertContains(output, "klyph.screenshot=20:/tmp/shot.png saves to a path on this Mac, which an app on a phone cannot write to.")
+        assertContains(output, "-Pklyph.screenshot=20:shot.png")
+        assertFalse(linked(output), "A link ran before the stop:\n$output")
+        assertFalse(output.contains("> Task :selectIosDevice"), "The phone was asked for before the stop:\n$output")
+    }
+
+    @Test
     fun missingTeamIdStopsThePhoneBuildBeforeAnythingLinks() {
         if (!isMac) return
         writeProject(iosBlock("bundleId = \"com.example.hello\""))
-        for (task in listOf("assembleIosDevice", "assembleIosDeviceDebug")) {
+        for (task in listOf("assembleIosDevice", "assembleIosDeviceDebug", "runIosDevice", "runIosDeviceDebug")) {
             val output = runner(task, *xcframeworkArguments()).buildAndFail().output
             assertContains(output, "$task signs the app with your Apple team, and no team id is set.")
             assertContains(output, "klyph.ios.teamId=ABCDE12345")
@@ -330,8 +399,10 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         // The desktop build is untouched.
         val tasks = runner("tasks", "--all").build().output
         assertTrue(hasTask(tasks, "run"), "run is missing:\n$tasks")
-        val output = runner("assembleIosDevice").buildAndFail().output
-        assertContains(output, "iOS apps build only on a Mac with Xcode, and this machine builds $hostTarget.")
+        for (task in listOf("assembleIosDevice", "runIosDevice")) {
+            val output = runner(task).buildAndFail().output
+            assertContains(output, "iOS apps build only on a Mac with Xcode, and this machine builds $hostTarget.")
+        }
     }
 
     /** Returns the first bytes of a PNG whose header says [width] by [height] pixels. */

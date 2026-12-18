@@ -8,6 +8,7 @@ import org.gradle.api.file.FileTree
 import org.gradle.api.file.RegularFileProperty
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
+import org.gradle.api.provider.MapProperty
 import org.gradle.api.provider.Property
 import org.gradle.api.services.BuildService
 import org.gradle.api.services.BuildServiceParameters
@@ -38,6 +39,19 @@ internal abstract class XcodebuildService : BuildService<BuildServiceParameters.
     companion object {
         /** The name the service is registered under. */
         const val NAME: String = "klyphXcodebuild"
+    }
+}
+
+/**
+ * Lets one phone run go at a time in the whole build. A second launch while one app runs sends
+ * the first to the background, whose task then waits for an end that never comes, and a second
+ * app of one project replaces the first. Registered with `maxParallelUsages = 1`; the tasks only
+ * declare it.
+ */
+internal abstract class DeviceRunService : BuildService<BuildServiceParameters.None> {
+    companion object {
+        /** The name the service is registered under. */
+        const val NAME: String = "klyphIosDeviceRun"
     }
 }
 
@@ -366,5 +380,84 @@ internal abstract class IosStop : DefaultTask() {
     @TaskAction
     fun stop() {
         throw GradleException(reason.get())
+    }
+}
+
+/**
+ * Checks before anything links that the run properties can go to a phone: a malformed
+ * `klyph.screenshot`, or a path on the Mac in it or in `klyph.music`, stops here with the
+ * sentence of [RunEnvironment.deviceProblem], not after a release link of several minutes.
+ */
+@DisableCachingByDefault(because = "Only checks properties.")
+internal abstract class CheckIosRun : DefaultTask() {
+    /** The `klyph.*` Gradle properties. */
+    @get:Input
+    abstract val properties: MapProperty<String, String>
+
+    /** The `KLYPH_*` variables of the shell. */
+    @get:Input
+    abstract val environment: MapProperty<String, String>
+
+    @TaskAction
+    fun check() {
+        RunEnvironment.deviceProblem(properties.get(), environment.get())?.let { throw GradleException(it) }
+    }
+}
+
+/**
+ * Installs the app [assembleIosDevice] built on the phone [SelectIosDevice] chose, runs it with
+ * the `KLYPH_*` run properties, streams its output and fails unless it exits with code 0; see
+ * [IosDeviceRun]. A relative `klyph.screenshot` path comes back to that path under
+ * [rootDirectory].
+ */
+@DisableCachingByDefault(because = "Runs the game on a phone.")
+internal abstract class RunIosApp : DefaultTask() {
+    @get:Input
+    abstract val bundleId: Property<String>
+
+    /** The service that lets one phone run go at a time; the task declares it with `usesService`. */
+    @get:Internal
+    abstract val deviceRunService: Property<BuildService<*>>
+
+    /** The `.app` folder to install. */
+    @get:Internal
+    abstract val app: DirectoryProperty
+
+    /** The file [SelectIosDevice] writes. */
+    @get:Internal
+    abstract val deviceFile: RegularFileProperty
+
+    /** The `klyph.*` Gradle properties. */
+    @get:Input
+    abstract val properties: MapProperty<String, String>
+
+    /** The `KLYPH_*` variables of the shell. */
+    @get:Input
+    abstract val environment: MapProperty<String, String>
+
+    /** The root project's folder, which a relative screenshot path is under. */
+    @get:Internal
+    abstract val rootDirectory: DirectoryProperty
+
+    @get:Internal
+    abstract val logDirectory: DirectoryProperty
+
+    init {
+        outputs.upToDateWhen { false }
+    }
+
+    @TaskAction
+    fun run() {
+        val device = Properties().apply { deviceFile.get().asFile.inputStream().use { load(it) } }
+        val values = RunEnvironment.forDevice(properties.get(), environment.get())
+        val console = RunConsole(task = { logger.lifecycle(it) }, app = { println(it) }, warn = { logger.warn(it) })
+        IosDeviceRun(Devicectl.TOOL, logDirectory.get().asFile, name, console).run(
+            app = app.get().asFile,
+            bundleId = bundleId.get(),
+            device = RunDevice(name = device.getProperty("name"), identifier = device.getProperty("identifier")),
+            environment = values,
+            screenshot = values["KLYPH_SCREENSHOT"]?.let { RunEnvironment.screenshotPathOf(it) },
+            rootDirectory = rootDirectory.get().asFile,
+        )
     }
 }

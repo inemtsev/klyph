@@ -45,7 +45,10 @@ internal object Xcodebuild {
 
     /** Returns where the build of [name] in [configuration] for [destination] leaves the app. */
     fun appPath(derivedData: File, name: String, configuration: String, destination: IosDestination): File =
-        File(derivedData, "Build/Products/$configuration-${destination.sdk}/$name.app")
+        File(derivedData, productPath(name, configuration, destination.sdk))
+
+    /** Returns where under the derived data folder the build of [name] in [configuration] for [sdk] leaves the app. */
+    fun productPath(name: String, configuration: String, sdk: String): String = "Build/Products/$configuration-$sdk/$name.app"
 
     /** Returns the lines of an `xcodebuild` [log] that report an error, each once and in order, at most [limit]. */
     fun errorLines(log: String, limit: Int = 12): List<String> =

@@ -89,7 +89,7 @@ class IosAppTest {
         assertContains(IosStops.missingBundleId(), "klyph { ios { bundleId = \"com.example.mygame\" } }")
         // The property only replaces an id the block sets, so the stop does not offer it.
         assertFalse(IosStops.missingBundleId().contains("-Pklyph.ios.bundleId"))
-        val team = IosStops.missingTeamId("assembleIosDevice")
+        val team = IosSetup.missingTeamId("assembleIosDevice")
         assertContains(team, "assembleIosDevice")
         assertContains(team, "klyph.ios.teamId=ABCDE12345")
         assertContains(team, "~/.gradle/gradle.properties")

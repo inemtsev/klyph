@@ -59,7 +59,8 @@ read, write or delete (a `FileException` when the system has none, `null` from t
 cannot hold replaced, and `AppConfig.storageRoot` or the public `Storage(root)` puts it elsewhere
 for tests, samples and games that carry their saves), `app.onSuspend { app -> }`, actions run in the
 order added, commands applied after each, when an iPhone or iPad sends the app to the background
-(and at `SDL_EVENT_TERMINATING` unless they ran since the app was last active), never on a desktop,
+(and at `SDL_EVENT_TERMINATING` unless they ran since the app was last active, after which the
+process ends with status 2), never on a desktop,
 the place a phone game saves, and the event `MemoryWarningReceived`, published in the next frame
 after a low memory warning (the engine frees nothing),
 `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
@@ -274,6 +275,8 @@ CI job (no display, no GPU) uses it; the Windows job runs it in bash like its ot
 ./gradlew :games:topple:run                                     # drag the sling with the mouse, or arrows + hold Space/south; autopilot clears all three levels in ~45 s
 ./gradlew :games:flipper:run                                    # LShift/Z and RShift// flip, hold Space/Down to plunge; autopilot fails if it scores nothing
 ./gradlew :games:shooter:distribute                             # zip in games/shooter/build/distributions/, runs without SDL3 installed
+./gradlew :games:squish:runIosDevice -Pklyph.autopilot=1 -Pklyph.seconds=10   # release app on the paired iPhone; needs klyph.ios.teamId
+./gradlew :sandbox:runIosDevice -Pklyph.frames=300 -Pklyph.screenshot=120:build/phone.png   # the PNG comes back to build/phone.png
 ./gradlew :benchmarks:benchmarkSpritesOffscreen -Pklyph.sprites=100000
 ./gradlew :benchmarks:benchmarkSprites -Pklyph.sprites=50000     # in a window
 ./gradlew :benchmarks:benchmarkHierarchy -Pklyph.sprites=5000 -Pklyph.children=8
@@ -398,9 +401,28 @@ with its output in `logs/`, one at a time through the `XcodebuildService` build 
 behind: `assembleIosSimulator[Debug]`
 unsigned, `assembleIosDevice[Debug]` signed with `-allowProvisioningUpdates` for the phone
 `selectIosDevice` picks from `devicectl list devices` (`IosDevices`, `-Pklyph.ios.device`), and
-`openIosProject` for Xcode. Without a Mac with the iPhone SDK, a bundle id, both iOS targets or
-(for the device tasks) a team id, those tasks stay registered and stop with the reason
-(`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off stops too.
+`openIosProject` for Xcode, and `runIosDevice[Debug]` (`RunIosApp`, `IosDeviceRun`), which
+installs the phone app with `devicectl device install app`, launches it with `devicectl device
+process launch --console --terminate-existing --environment-variables <json> --json-output
+<file>` through its own `ToolProcess` (lines streamed as they come; Gradle's cancel interrupts the
+task, which sends `devicectl` SIGINT, where Gradle's `exec` would kill it, then SIGTERM after 4 s
+and a kill after 1 s more, inside the 10 s after which Gradle force-stops a busy daemon), one run
+at a time through the `DeviceRunService` build service, reads how the app ended
+from the JSON's `terminationResult` (`exitCode`, `terminatingSignal`, or none for a refused
+launch; the console's last "The app terminated…" line when the JSON is missing; `LaunchResult` in
+`Devicectl.kt`, tested against scrubbed recordings in `src/test/resources/ios/devicectl/`) and
+fails unless the code is 0, with a sentence of its own when the console holds the engine's
+`klyph: iOS ended the app` line (`TerminatedLines`) and the code is not 0 (a game closed from the
+app switcher while on screen, recorded in `launch-closed.*`), and copies a relative screenshot back with `devicectl device copy
+from --domain-type appDataContainer` into `logs/` and then over the destination, after reading
+the engine's capture line (`CaptureLines`); every `KLYPH_*` shell variable and the
+`-Pklyph.<name>` properties go to the phone as they are (`RunEnvironment.forDevice`), and a
+malformed `klyph.screenshot` or a path on the Mac stops `checkIosRun` before anything links. Without a Mac with the iPhone SDK, a bundle id,
+both iOS targets or (for the device tasks) a team id, those tasks stay registered and stop with
+the reason (`IosStops`, `IosStop`) before anything links; a chosen phone with Developer Mode off
+stops too. The setup stops (no Xcode, no team id, no paired phone, Developer Mode, the untrusted
+developer) are the sentences of `IosSetup`, and `IosFailures` maps recorded tool output to them;
+output it does not know is shown as it is with the log's path.
 iOS binaries link with `-F<framework folder> -Wl,-rpath,@executable_path/Frameworks`,
 and a simulator test binary also with an rpath to the framework folder. `Sdl.init` calls
 `SDL_SetMainReady` first, so it works in a test binary that SDL's entry point did not start;
@@ -488,10 +510,13 @@ of the last frame before, so nothing jumps and no catch-up step runs (`FrameDriv
 and ends inside one frame's intake or systems gives the next frame that delta too); `AppConfig.frameDelta` runs
 are untouched. A quit in the cut frame or in the background ends the loop with no further frame
 (no system sees `QuitRequested`; scene exits and SHUTDOWN still run). At most one
-`MemoryWarningReceived` reaches a frame, carried or not. Leaving ACTIVE and becoming ACTIVE both
-forget that the actions ran, so a `TERMINATING` the system calls off does not block the next save,
-and an action that throws at `TERMINATING` is printed with its stack trace at once (the process may
-end before the poll rethrows it). The watch is added only on iOS (`platformSendsLifecycleSignals`;
+`MemoryWarningReceived` reaches a frame, carried or not. `TERMINATING` (iOS's
+`applicationWillTerminate`, as when the player closes the app from the app switcher while it is on
+screen; UIKit would then `exit(0)` itself) runs the actions if they have not run since the app was
+last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by default, also after
+printing an action's exception with its stack trace; a fake that returns sees one call per signal,
+so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
+actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSuspend` actions live in the internal `ActionList`.
 `FrameDriverTest` (over the real `FrameIntake`), `FrameIntakeTest`, `AppLifecycleTest` and
@@ -507,12 +532,23 @@ after a normal end, 1 after printing the exception and its stack trace to standa
 left the body. So on iOS nothing after `runApp` in a `main` runs, and a game's end-of-run code
 belongs in a SHUTDOWN system, where the five games' autopilot checks already are (a failed
 `check` there is the exception that gives status 1). A nested `Sdl.runMain` calls its body
-directly. `MainRunnerTest` covers the rules with fakes on the host and in the simulator; the real
+directly. `Sdl.exitTerminated` (`@KlyphPlatformApi`, `MainRunner.exitTerminated`) does something
+only while a body runs inside SDL's entry point, so in an app on iOS: it prints `TERMINATED_LINE`,
+`klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.`, to standard
+error and ends the process with `EXIT_STATUS_TERMINATED`, 2, through `fflush(null)` and `_exit`,
+because it is called inside SDL's event watch inside `applicationWillTerminate` while the audio
+thread may be in a Kotlin callback, where `exit`'s handlers and the runtime's shutdown must not
+run; `runIosDevice` matches the line's start, `klyph: iOS ended the app`, a plugin test reading
+`MainRunner.kt` to keep the texts equal. `MainRunnerTest` covers the rules with fakes on the host and in the simulator; the real
 `SDL_RunApp` path runs only in an app on a device. `Files.writeBytes` with a relative path
 resolves into the read-only app bundle on iOS and fails there (`Files.isBasePathReadOnly`), so on
 iOS `runApp` sets `Window.captureDirectory` to a function returning the storage folder (so the
 folder is still found only at the first capture or save), where a relative
-`KLYPH_SCREENSHOT` or `Window.capture` path then lands; a game's own files go through `app.storage`.
+`KLYPH_SCREENSHOT` or `Window.capture` path then lands, and each file saved there prints
+`klyph: frame capture <path as asked for> saved to <full path>` to standard output
+(`captureSavedLine` in `FrameCapture.kt`, which `runIosDevice` matches exactly by the path it
+asked for, a plugin test reading that file to keep the texts equal; nothing is printed without
+`captureDirectory`, so desktop output is unchanged); a game's own files go through `app.storage`.
 
 ## Audio
 

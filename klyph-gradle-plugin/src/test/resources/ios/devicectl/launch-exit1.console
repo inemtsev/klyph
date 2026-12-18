@@ -1,0 +1,13 @@
+Launched application with com.eventslooped.klyph.sandbox bundle identifier.
+Waiting for the application to terminate…
+2026-12-13 14:56:58.190 KlyphSandboxExe[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+2026-12-13 14:56:58.190 KlyphSandboxExe[1234:567890] Unbalanced calls to begin/end appearance transitions for <SDL_uikitviewcontroller: 0x100000000>.
+Squish ran 1 frames: score 0, best 0, 0 bugs squished, 0 rounds finished, autopilot on.
+Uncaught Kotlin exception: kotlin.IllegalStateException: Autopilot squished no bug in 1 frames.
+    at 0   KlyphSandboxExe                     0x100000000        kfun:kotlin.Throwable#<init>(kotlin.String?){} + 99 
+    at 1   KlyphSandboxExe                     0x100000000        kfun:kotlin.Exception#<init>(kotlin.String?){} + 95 
+    at 2   KlyphSandboxExe                     0x100000000        kfun:kotlin.RuntimeException#<init>(kotlin.String?){} + 95 
+    at 3   KlyphSandboxExe                     0x100000000        kfun:kotlin.IllegalStateException#<init>(kotlin.String?){} + 95 
+    at 4   KlyphSandboxExe                     0x100000000        kfun:klyph.squish.main$1.main$1$invoke$8.klyph.squish.main$1.main$1$invoke$8#run(klyph.app.App){} + 1535 
+    at 5   KlyphSandboxExe                     0x100000000        kfun:klyph.app.System#run(klyph.app.App){} + 91 
+The app terminated with the exit code 1.

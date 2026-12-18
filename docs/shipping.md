@@ -168,6 +168,11 @@ background and after Control Center: to tell them apart, set a flag in `onSuspen
 clear it when `WindowFocusGained` arrives. When the phone runs low on memory, the engine publishes
 `MemoryWarningReceived`, and a game can drop what it can make again.
 
+A game the player closes from the app switcher while it is on screen runs its `onSuspend`
+actions and no SHUTDOWN system. The engine then prints
+`klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.` and exits with
+status 2, so a run that did not reach its end does not pass for one that did.
+
 `onSuspend` never runs on a desktop, where an app is never suspended. A desktop game saves as it
 goes or in a SHUTDOWN system, and gets `WindowFocusLost` when another window takes the keyboard.
 

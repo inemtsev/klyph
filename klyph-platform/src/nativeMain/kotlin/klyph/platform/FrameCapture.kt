@@ -31,7 +31,7 @@ public class FrameCapture internal constructor(
     private val width: Int,
     private val height: Int,
     private val format: TextureFormat,
-    private val paths: List<String>,
+    private val files: List<CaptureFile>,
 ) {
     private var isSaved = false
 
@@ -44,7 +44,8 @@ public class FrameCapture internal constructor(
      *
      * Failures do not throw: a path that cannot be written, or a read-back that cannot be mapped,
      * prints one line to standard error through [printError], and the other paths are still
-     * written.
+     * written. A file saved under [Window.captureDirectory] prints a line naming it to standard
+     * output once it is written, as [Window.capture] describes.
      *
      * @throws IllegalStateException if the capture has already been saved.
      */
@@ -53,16 +54,9 @@ public class FrameCapture internal constructor(
         isSaved = true
         try {
             val image = readImage()
-            val png = image.encodePng()
-            for (path in paths) {
-                try {
-                    Files.writeBytes(path, png)
-                } catch (e: FileException) {
-                    printError("klyph: frame capture failed: ${e.message}")
-                }
-            }
+            writeCaptureFiles(image.encodePng(), files)
         } catch (e: KlyphException) {
-            printError("klyph: frame capture to ${paths.joinToString()} failed: ${e.message}")
+            printError("klyph: frame capture to ${files.joinToString { it.path }} failed: ${e.message}")
         } finally {
             SDL_ReleaseGPUTransferBuffer(device.handle, buffer.handle)
         }
@@ -92,7 +86,59 @@ public class FrameCapture internal constructor(
         return image
     }
 
-    override fun toString(): String = "FrameCapture(${width}x$height, format=$format, paths=$paths)"
+    override fun toString(): String = "FrameCapture(${width}x$height, format=$format, paths=${files.map { it.path }})"
+}
+
+/**
+ * A file a frame capture is saved to: [path], and [requested], the path the capture was asked
+ * for, when a line naming the file is printed once it is written, which is so for a file saved
+ * under [Window.captureDirectory]; `null` prints nothing.
+ */
+internal class CaptureFile(val path: String, val requested: String?) {
+    override fun toString(): String = "CaptureFile($path, requested=$requested)"
+}
+
+/**
+ * The line a file saved under [Window.captureDirectory] prints once it is written:
+ * `klyph: frame capture <path as asked for> saved to <full path>`. The Gradle plugin's phone run
+ * task matches this text (its `CaptureLines`, whose tests read this file), so change both together.
+ */
+internal fun captureSavedLine(requested: String, path: String): String = "klyph: frame capture " + requested + " saved to " + path
+
+/**
+ * Returns the file a capture to [path] goes to: [path] itself when it is absolute or [directory]
+ * is `null`, otherwise [path] under the folder [directory] returns, announced as [path].
+ *
+ * @throws FileException if [directory] cannot find its folder.
+ */
+internal fun captureFileOf(path: String, directory: (() -> String)?): CaptureFile =
+    if (directory == null || Files.isAbsolute(path)) {
+        CaptureFile(path, requested = null)
+    } else {
+        CaptureFile(directory() + path, requested = path)
+    }
+
+/**
+ * Writes [png] to every one of [files] through [write], printing [captureSavedLine] through
+ * [announce] for each announced file once it is written. A file that cannot be
+ * written prints one line through [error] instead, and the others are still written.
+ */
+internal fun writeCaptureFiles(
+    png: ByteArray,
+    files: List<CaptureFile>,
+    write: (path: String, bytes: ByteArray) -> Unit = Files::writeBytes,
+    announce: (String) -> Unit = ::printLine,
+    error: (String) -> Unit = ::printError,
+) {
+    for (file in files) {
+        try {
+            write(file.path, png)
+        } catch (e: FileException) {
+            error("klyph: frame capture failed: ${e.message}")
+            continue
+        }
+        file.requested?.let { announce(captureSavedLine(it, file.path)) }
+    }
 }
 
 /**
@@ -121,16 +167,17 @@ public fun CommandBuffer.recordCaptureOrNull(
     height: Int,
     format: TextureFormat,
 ): FrameCapture? {
-    val paths = window.takeQueuedCapturesOrNull() ?: return null
+    val files = window.takeQueuedCapturesOrNull() ?: return null
+    val paths = files.joinToString { it.path }
     val isSwapchain = texture.handle == window.swapchainTexture
     val captureWidth = if (isSwapchain) window.swapchainWidth else width
     val captureHeight = if (isSwapchain) window.swapchainHeight else height
     if (!format.isBgra8() && !format.isRgba8()) {
-        printError("klyph: frame capture to ${paths.joinToString()} failed: $format is not an 8-bit RGBA or BGRA format.")
+        printError("klyph: frame capture to $paths failed: $format is not an 8-bit RGBA or BGRA format.")
         return null
     }
     if (captureWidth <= 0 || captureHeight <= 0) {
-        printError("klyph: frame capture to ${paths.joinToString()} failed: the frame is ${captureWidth}x$captureHeight pixels.")
+        printError("klyph: frame capture to $paths failed: the frame is ${captureWidth}x$captureHeight pixels.")
         return null
     }
     return memScoped {
@@ -139,14 +186,14 @@ public fun CommandBuffer.recordCaptureOrNull(
         info.size = (captureWidth.toLong() * captureHeight * 4).toUInt()
         val buffer = SDL_CreateGPUTransferBuffer(device.handle, info.ptr)
         if (buffer == null) {
-            printError("klyph: frame capture to ${paths.joinToString()} failed: ${sdlFailureMessage("SDL_CreateGPUTransferBuffer")}")
+            printError("klyph: frame capture to $paths failed: ${sdlFailureMessage("SDL_CreateGPUTransferBuffer")}")
             return@memScoped null
         }
         val copy = try {
             beginCopyPass()
         } catch (e: SdlException) {
             SDL_ReleaseGPUTransferBuffer(device.handle, buffer)
-            printError("klyph: frame capture to ${paths.joinToString()} failed: ${e.message}")
+            printError("klyph: frame capture to $paths failed: ${e.message}")
             return@memScoped null
         }
         val region = alloc<SDL_GPUTextureRegion>().zeroed()
@@ -160,7 +207,7 @@ public fun CommandBuffer.recordCaptureOrNull(
         destination.rows_per_layer = captureHeight.toUInt()
         SDL_DownloadFromGPUTexture(copy.handle, region.ptr, destination.ptr)
         copy.end()
-        FrameCapture(device, TransferBuffer(buffer), captureWidth, captureHeight, format, paths)
+        FrameCapture(device, TransferBuffer(buffer), captureWidth, captureHeight, format, files)
     }
 }
 
