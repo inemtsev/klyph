@@ -18,11 +18,14 @@ class DevicectlTest {
 
     @Test
     fun installNamesTheDeviceTheAppAndTheJsonFile() {
-        val command = Devicectl.installCommand(Devicectl.TOOL, phone, File("/g/build/squish.app"), File("/g/logs/install.json"))
+        // A File's path, not a literal, so the test holds on a host whose separator is \ too.
+        val app = File("/g/build/squish.app")
+        val json = File("/g/logs/install.json")
+        val command = Devicectl.installCommand(Devicectl.TOOL, phone, app, json)
         assertEquals(
             listOf(
-                "xcrun", "devicectl", "device", "install", "app", "--device", phone, "/g/build/squish.app",
-                "--json-output", "/g/logs/install.json",
+                "xcrun", "devicectl", "device", "install", "app", "--device", phone, app.path,
+                "--json-output", json.path,
             ),
             command,
         )
@@ -30,18 +33,19 @@ class DevicectlTest {
 
     @Test
     fun launchStreamsTheConsoleEndsAnOldCopyAndPassesTheEnvironmentAsJson() {
+        val json = File("/g/logs/launch.json")
         val command = Devicectl.launchCommand(
             Devicectl.TOOL,
             phone,
             "com.example.hello",
             mapOf("KLYPH_FRAMES" to "300", "KLYPH_SCREENSHOT" to "20:shots/a \"b\".png"),
-            File("/g/logs/launch.json"),
+            json,
         )
         assertEquals(
             listOf(
                 "xcrun", "devicectl", "device", "process", "launch", "--device", phone, "--console", "--terminate-existing",
                 "--environment-variables", "{\"KLYPH_FRAMES\":\"300\",\"KLYPH_SCREENSHOT\":\"20:shots/a \\\"b\\\".png\"}",
-                "--json-output", "/g/logs/launch.json", "com.example.hello",
+                "--json-output", json.path, "com.example.hello",
             ),
             command,
         )
@@ -51,14 +55,15 @@ class DevicectlTest {
 
     @Test
     fun copyFromReadsTheAppsDataFolder() {
+        val destination = File("/g/shot.png")
         val command = Devicectl.copyFromCommand(
-            Devicectl.TOOL, phone, "com.example.hello", "Library/Application Support/hello/shot.png", File("/g/shot.png"),
+            Devicectl.TOOL, phone, "com.example.hello", "Library/Application Support/hello/shot.png", destination,
         )
         assertEquals(
             listOf(
                 "xcrun", "devicectl", "device", "copy", "from", "--device", phone,
                 "--domain-type", "appDataContainer", "--domain-identifier", "com.example.hello",
-                "--source", "Library/Application Support/hello/shot.png", "--destination", "/g/shot.png",
+                "--source", "Library/Application Support/hello/shot.png", "--destination", destination.path,
             ),
             command,
         )

@@ -1,6 +1,8 @@
 package com.eventslooped.klyph.gradle
 
 import org.gradle.api.GradleException
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -14,7 +16,9 @@ import kotlin.test.assertTrue
 /**
  * Runs [IosDeviceRun] end to end against `fake-devicectl.sh`, a script that stands in for
  * `devicectl`: it prints lines with pauses, writes the JSON result and records every call.
+ * Windows cannot start the script, and the phone tasks it stands in for run only on a Mac.
  */
+@DisabledOnOs(OS.WINDOWS, disabledReason = "fake-devicectl.sh is a shell script, and the phone tasks need macOS.")
 class IosDeviceRunTest {
     private val directory = createTempDirectory("klyph-device-run").toFile()
     private val script = File(directory, "devicectl.sh")
