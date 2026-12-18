@@ -138,7 +138,7 @@ class IosChecksTest {
         assertContains(slow.first.text, "devicectl took too long to list the devices")
         assertContains(slow.first.text, "run the task again.")
         val file = File("/tmp/devices.json")
-        val command = listOf("xcrun", "devicectl", "list", "devices", "--json-output", "/tmp/devices.json")
+        val command = listOf("xcrun", "devicectl", "list", "devices", "--json-output", file.path)
         assertEquals(command, Devicectl.listCommand(file))
     }
 

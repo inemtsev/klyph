@@ -103,7 +103,7 @@ class IosSigningTest {
         assertEquals(Instant.parse("2026-12-16T14:28:19Z"), profile?.expiration)
         assertNull(IosSigning.profileOrNull("<plist><dict></dict></plist>"))
         val file = File("/a/embedded.mobileprovision")
-        assertEquals(listOf("security", "cms", "-D", "-i", "/a/embedded.mobileprovision"), IosSigning.profileCommand(file))
+        assertEquals(listOf("security", "cms", "-D", "-i", file.path), IosSigning.profileCommand(file))
     }
 
     @Test
