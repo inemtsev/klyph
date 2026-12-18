@@ -18,11 +18,14 @@ class DevicectlTest {
 
     @Test
     fun installNamesTheDeviceTheAppAndTheJsonFile() {
-        val command = Devicectl.installCommand(Devicectl.TOOL, phone, File("/g/build/squish.app"), File("/g/logs/install.json"))
+        // A File's path, not a literal, so the test holds on a host whose separator is \ too.
+        val app = File("/g/build/squish.app")
+        val json = File("/g/logs/install.json")
+        val command = Devicectl.installCommand(Devicectl.TOOL, phone, app, json)
         assertEquals(
             listOf(
-                "xcrun", "devicectl", "device", "install", "app", "--device", phone, "/g/build/squish.app",
-                "--json-output", "/g/logs/install.json",
+                "xcrun", "devicectl", "device", "install", "app", "--device", phone, app.path,
+                "--json-output", json.path,
             ),
             command,
         )
@@ -30,18 +33,19 @@ class DevicectlTest {
 
     @Test
     fun launchStreamsTheConsoleEndsAnOldCopyAndPassesTheEnvironmentAsJson() {
+        val json = File("/g/logs/launch.json")
         val command = Devicectl.launchCommand(
             Devicectl.TOOL,
             phone,
             "com.example.hello",
             mapOf("KLYPH_FRAMES" to "300", "KLYPH_SCREENSHOT" to "20:shots/a \"b\".png"),
-            File("/g/logs/launch.json"),
+            json,
         )
         assertEquals(
             listOf(
                 "xcrun", "devicectl", "device", "process", "launch", "--device", phone, "--console", "--terminate-existing",
                 "--environment-variables", "{\"KLYPH_FRAMES\":\"300\",\"KLYPH_SCREENSHOT\":\"20:shots/a \\\"b\\\".png\"}",
-                "--json-output", "/g/logs/launch.json", "com.example.hello",
+                "--json-output", json.path, "com.example.hello",
             ),
             command,
         )
@@ -51,14 +55,15 @@ class DevicectlTest {
 
     @Test
     fun copyFromReadsTheAppsDataFolder() {
+        val destination = File("/g/shot.png")
         val command = Devicectl.copyFromCommand(
-            Devicectl.TOOL, phone, "com.example.hello", "Library/Application Support/hello/shot.png", File("/g/shot.png"),
+            Devicectl.TOOL, phone, "com.example.hello", "Library/Application Support/hello/shot.png", destination,
         )
         assertEquals(
             listOf(
                 "xcrun", "devicectl", "device", "copy", "from", "--device", phone,
                 "--domain-type", "appDataContainer", "--domain-identifier", "com.example.hello",
-                "--source", "Library/Application Support/hello/shot.png", "--destination", "/g/shot.png",
+                "--source", "Library/Application Support/hello/shot.png", "--destination", destination.path,
             ),
             command,
         )
@@ -71,8 +76,22 @@ class DevicectlTest {
     }
 
     @Test
+    fun aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine() {
+        // launch-closed.* are built from launch-exit3.* and the lines a phone printed when the
+        // sandbox was closed from the app switcher; there is no recording of the line itself yet.
+        val console = fixture("launch-closed.console")
+        assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(fixture("launch-closed.json"), console)).code)
+        assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(null, console)).code)
+        assertEquals(
+            listOf("klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran."),
+            console.lines().filter { TerminatedLines.isTerminatedLine(it) },
+        )
+        assertFalse(TerminatedLines.isTerminatedLine("klyph: frame capture a.png saved to /var/a.png"))
+    }
+
+    @Test
     fun theJsonResultGivesTheSignalOfAnAppClosedByHand() {
-        // Closed from the app switcher: the result has a signal and no exit code, and devicectl exits with 1.
+        // Ended by iOS while suspended in the background: a signal and no exit code, and devicectl exits with 1.
         assertEquals(9, assertIs<LaunchResult.Signalled>(LaunchResult.read(fixture("launch-signal9.json"), "")).signal)
     }
 
@@ -130,6 +149,14 @@ class DevicectlTest {
         // The game's own capture of shots/a.png is not the screenshot a.png.
         assertNull(CaptureLines.screenshotOrNull(lines, "a.png"))
         assertNull(CaptureLines.screenshotOrNull(listOf("Ran 10 frames."), "shots/a.png"))
+    }
+
+    @Test
+    fun theEnginePrintsTheTerminatedLineThePluginReads() {
+        val source = File("../klyph-platform/src/nativeMain/kotlin/klyph/platform/MainRunner.kt")
+        // The plugin is also built outside the klyph repository, where the engine's source is absent.
+        Assumptions.assumeTrue(source.isFile, "No engine source next to the plugin.")
+        assertContains(source.readText(), "TERMINATED_LINE: String = \"${TerminatedLines.START} ")
     }
 
     @Test

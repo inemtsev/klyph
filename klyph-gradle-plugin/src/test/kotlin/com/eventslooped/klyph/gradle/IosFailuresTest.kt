@@ -24,23 +24,26 @@ class IosFailuresTest {
     @Test
     fun aRecognisedStopIsFollowedByWhereTheOutputIs() {
         val refused = fixture("launch-refused.console")
-        val message = IosFailures.explain("devicectl ended", refused, File("/g/logs/run.console"), "com.example.hello")
+        val console = File("/g/logs/run.console")
+        val message = IosFailures.explain("devicectl ended", refused, console, "com.example.hello")
         assertTrue(message.startsWith(IosSetup.untrustedDeveloper("com.example.hello")), message)
-        assertTrue(message.endsWith("The tool's output is in /g/logs/run.console."), message)
+        assertTrue(message.endsWith("The tool's output is in $console."), message)
         assertFalse(message.contains("FBSOpenApplicationServiceErrorDomain"), message)
     }
 
     @Test
     fun unknownOutputIsShownAsItIs() {
         assertNull(IosFailures.explainOrNull("ERROR: Something new.", "com.example.hello"))
-        val message = IosFailures.explain("devicectl failed", "ERROR: Something new.\n  Detail.\n", File("/g/x.log"), "com.example.hello")
-        assertEquals("devicectl failed. It printed:\nERROR: Something new.\n  Detail.\nThe whole output is in /g/x.log.", message)
+        // A File in the text, not a literal path, so the test holds on a host whose separator is \ too.
+        val log = File("/g/x.log")
+        val message = IosFailures.explain("devicectl failed", "ERROR: Something new.\n  Detail.\n", log, "com.example.hello")
+        assertEquals("devicectl failed. It printed:\nERROR: Something new.\n  Detail.\nThe whole output is in $log.", message)
         val long = (1..30).joinToString("\n") { "line $it" }
-        val cut = IosFailures.explain("devicectl failed", long, File("/g/x.log"), "com.example.hello")
+        val cut = IosFailures.explain("devicectl failed", long, log, "com.example.hello")
         assertContains(cut, "(the last 20 of 30 lines)\nline 11\n")
         assertFalse(cut.contains("line 10\n"), cut)
-        val empty = IosFailures.explain("devicectl failed", "", File("/g/x.log"), "b")
-        assertEquals("devicectl failed. It printed nothing.\nThe whole output is in /g/x.log.", empty)
+        val empty = IosFailures.explain("devicectl failed", "", log, "b")
+        assertEquals("devicectl failed. It printed nothing.\nThe whole output is in $log.", empty)
     }
 
     @Test

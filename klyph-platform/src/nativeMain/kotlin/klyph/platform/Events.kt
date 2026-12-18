@@ -361,7 +361,11 @@ public enum class LifecycleSignal {
     /** The system is low on memory and may end the app unless it frees some. */
     LOW_MEMORY,
 
-    /** The system is ending the app. Nothing runs after the listener returns. */
+    /**
+     * The system is ending the app while it runs, as iOS does when the player closes it from the
+     * app switcher. Nothing runs after the listener returns; the engine ends the process from the
+     * listener with [Sdl.exitTerminated].
+     */
     TERMINATING,
 }
 

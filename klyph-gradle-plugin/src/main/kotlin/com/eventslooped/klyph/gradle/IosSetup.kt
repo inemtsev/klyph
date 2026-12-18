@@ -196,6 +196,14 @@ internal object IosSetup {
             "or connect it with a cable, and run the task again."
 
     /**
+     * Returns the stop for [bundleId] when the player closed it on the phone, or iOS ended it,
+     * before it ended by itself, as the engine's `klyph: iOS ended the app` line says.
+     */
+    fun endedByIos(bundleId: String): String =
+        "$bundleId was closed on the phone or ended by iOS before it ended by itself, so its SHUTDOWN systems did not run; " +
+            "let it end by itself with -Pklyph.frames or -Pklyph.seconds."
+
+    /**
      * Returns the stop when the phone refused to launch [bundleId] for its signature, its
      * entitlements or a profile the user has not trusted. The phone says the same for an app
      * whose profile ended, but `runIosDevice` signed the app moments before, so trusting the

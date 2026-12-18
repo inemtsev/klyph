@@ -1,6 +1,7 @@
 package klyph.app
 
 import klyph.platform.LifecycleSignal
+import klyph.platform.Sdl
 import klyph.platform.printError
 
 /** How far the app is from the player's attention, as [AppLifecycle] tracks it. */
@@ -33,26 +34,34 @@ internal interface AudioSwitch {
  * [backgroundEntryCount], runs [suspend] and pauses [audio], and
  * [LifecycleSignal.DID_ENTER_FOREGROUND] makes it active again from either, resuming [audio] if it
  * was paused. [LifecycleSignal.TERMINATING] runs [suspend] when it has not
- * run since the app was last active, and [LifecycleSignal.LOW_MEMORY] marks a warning that
+ * run since the app was last active and then calls [endProcess], which in an app on iOS prints
+ * that no SHUTDOWN system ran and ends the process with status 2, so that UIKit's own exit with
+ * status 0 does not pass for a run that reached its end. [LifecycleSignal.LOW_MEMORY] marks a warning that
  * [takeMemoryWarning] hands out once. [LifecycleSignal.WILL_ENTER_FOREGROUND] changes nothing:
  * the app is back only when it is active again.
  *
  * iOS sends every signal twice, so a signal that would not change the state does nothing: a
- * repeat runs [suspend] once and pauses or resumes [audio] once.
+ * repeat runs [suspend] once and pauses or resumes [audio] once. [endProcess] is called for every
+ * [LifecycleSignal.TERMINATING], the repeat included; the real one never returns from the first,
+ * and a test's fake that returns sees two calls.
  *
  * "Since the app was last active" holds in every order: leaving [LifecycleState.ACTIVE] and
- * becoming active again both forget that [suspend] ran, so a termination the system calls off
- * while the app is active does not keep the next trip to the background from running it.
+ * becoming active again both forget that [suspend] ran. In an app the process ends at
+ * [LifecycleSignal.TERMINATING], so that matters only where [endProcess] returns, on a desktop,
+ * which sends no signal, and in the tests, where a termination followed by more signals still
+ * lets the next trip to the background run [suspend].
  *
  * If [suspend] throws, the audio is paused all the same and the exception propagates, and a later
  * [LifecycleSignal.TERMINATING] does not run [suspend] again. At [LifecycleSignal.TERMINATING]
- * the exception is also given to [report] at once, because the process may end before the poll
- * that would throw it returns.
+ * the exception is given to [report] at once, because the process ends before the poll that
+ * would throw it returns, and then [endProcess] is called; when it returns, the exception
+ * propagates.
  */
 internal class AppLifecycle(
     private val suspend: () -> Unit,
     private val audio: AudioSwitch,
     private val report: (Throwable) -> Unit = ::reportTerminationFailure,
+    private val endProcess: () -> Unit = Sdl::exitTerminated,
 ) {
     /** The state the signals so far have left the app in. */
     var state: LifecycleState = LifecycleState.ACTIVE
@@ -99,8 +108,10 @@ internal class AppLifecycle(
             suspendOnce()
         } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
             report(e)
+            endProcess()
             throw e
         }
+        endProcess()
     }
 
     /** Returns `true` once for each low memory warning since the last call, and `false` otherwise. */

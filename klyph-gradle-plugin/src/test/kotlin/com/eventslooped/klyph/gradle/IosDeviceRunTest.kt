@@ -1,6 +1,8 @@
 package com.eventslooped.klyph.gradle
 
 import org.gradle.api.GradleException
+import org.junit.jupiter.api.condition.DisabledOnOs
+import org.junit.jupiter.api.condition.OS
 import java.io.File
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
@@ -14,7 +16,9 @@ import kotlin.test.assertTrue
 /**
  * Runs [IosDeviceRun] end to end against `fake-devicectl.sh`, a script that stands in for
  * `devicectl`: it prints lines with pauses, writes the JSON result and records every call.
+ * Windows cannot start the script, and the phone tasks it stands in for run only on a Mac.
  */
+@DisabledOnOs(OS.WINDOWS, disabledReason = "fake-devicectl.sh is a shell script, and the phone tasks need macOS.")
 class IosDeviceRunTest {
     private val directory = createTempDirectory("klyph-device-run").toFile()
     private val script = File(directory, "devicectl.sh")
@@ -36,7 +40,7 @@ class IosDeviceRunTest {
         File("src/test/resources/ios/devicectl/fake-devicectl.sh").copyTo(script)
         script.setExecutable(true)
         val fixtures = listOf(
-            "launch-refused.console", "launch-locked.console",
+            "launch-refused.console", "launch-locked.console", "launch-closed.console",
             "lockstate-locked.json", "lockstate-unlocked.json", "lockstate-unreachable.json",
         )
         for (name in fixtures) {
@@ -109,13 +113,27 @@ class IosDeviceRunTest {
     }
 
     @Test
-    fun aSignalFailsAndAllowsForTheAppBeingClosedByHand() {
+    fun aSignalFailsAndAllowsForTheAppBeingEndedInTheBackground() {
         val failure = assertFailsWith<GradleException> { run("signal9") }
         assertContains(
             failure.message.orEmpty(),
-            "com.example.hello was ended by signal 9 (SIGKILL), as when it is closed from the app switcher",
+            "com.example.hello was ended by signal 9 (SIGKILL), as when iOS ends it while it is suspended in the background",
         )
-        assertContains(failure.message.orEmpty(), "replaced by a new install")
+        assertContains(failure.message.orEmpty(), "when a new install replaces it")
+    }
+
+    @Test
+    fun aGameClosedOnScreenFailsWithItsOwnSentence() {
+        // The console is built, not recorded: see DevicectlTest.aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine.
+        val failure = assertFailsWith<GradleException> { run("closed") }
+        val consoleFile = File(logs, "runIosDevice.console")
+        assertEquals(
+            "com.example.hello was closed on the phone or ended by iOS before it ended by itself, so its SHUTDOWN systems " +
+                "did not run; let it end by itself with -Pklyph.frames or -Pklyph.seconds. " +
+                "Its output is above and in $consoleFile.",
+            failure.message,
+        )
+        assertTrue(appLines.any { it.second.startsWith(TerminatedLines.START) }, "$appLines")
     }
 
     @Test

@@ -26,6 +26,8 @@ class MainRunnerTest {
             log += "report"
             reported += exception
         },
+        print = { line -> log += "print $line" },
+        exitNow = { status -> log += "exit now $status" },
     )
 
     @Test
@@ -90,5 +92,34 @@ class MainRunnerTest {
         log.clear()
         runner.run { log += "body" }
         assertEquals(listOf("enter", "body", "exit 0", "main returned 0"), log)
+    }
+
+    @Test
+    fun terminationInsideSdlMainPrintsTheLineAndExitsAtOnceWithStatusTwo() {
+        val runner = runner(entersSdlMain = true)
+        runner.run {
+            log += "body"
+            runner.exitTerminated()
+            // The real exit never returns; the fake does, so the body goes on to its end here.
+            log += "body went on"
+        }
+        assertEquals(
+            listOf("enter", "body", "print $TERMINATED_LINE", "exit now 2", "body went on", "exit 0", "main returned 0"),
+            log,
+        )
+        assertEquals("klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.", TERMINATED_LINE)
+    }
+
+    @Test
+    fun terminationOnADesktopOrOutsideABodyDoesNothing() {
+        val desktop = runner(entersSdlMain = false)
+        desktop.run { desktop.exitTerminated() }
+        desktop.exitTerminated()
+        val app = runner(entersSdlMain = true)
+        app.exitTerminated()
+        app.run { log += "body" }
+        log.clear()
+        app.exitTerminated()
+        assertTrue(log.isEmpty(), "$log")
     }
 }

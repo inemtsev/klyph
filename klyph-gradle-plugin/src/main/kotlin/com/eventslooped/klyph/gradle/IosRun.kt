@@ -180,7 +180,11 @@ internal class IosDeviceRun(
         if (screenshot != null && attempt.result != LaunchResult.NoResult) {
             copyScreenshot(attempt.captures, screenshot, bundleId, device, rootDirectory)
         }
-        failureOf(attempt.result, attempt.code, attempt.output(), bundleId, consoleFile)?.let { throw GradleException(it) }
+        val result = attempt.result
+        if (attempt.wasEndedByIos && result is LaunchResult.Exited && result.code != 0) {
+            throw GradleException("${IosSetup.endedByIos(bundleId)} Its output is above and in $consoleFile.")
+        }
+        failureOf(result, attempt.code, attempt.output(), bundleId, consoleFile)?.let { throw GradleException(it) }
         console.task("$bundleId exited with code 0.")
     }
 
@@ -311,8 +315,8 @@ internal class IosDeviceRun(
 
     private fun signalled(bundleId: String, signal: Int): String = when (signal) {
         SIGKILL ->
-            "$bundleId was ended by signal 9 (SIGKILL), as when it is closed from the app switcher, " +
-                "replaced by a new install or stopped by iOS for using too much memory."
+            "$bundleId was ended by signal 9 (SIGKILL), as when iOS ends it while it is suspended in the background, " +
+                "when a new install replaces it or when iOS stops it for using too much memory."
         else -> "$bundleId was ended by signal $signal${SIGNAL_NAMES[signal]?.let { " ($it)" } ?: ""}."
     }
 
@@ -341,8 +345,13 @@ private class LaunchAttempt(private val console: RunConsole) {
     var result: LaunchResult = LaunchResult.NoResult
         private set
 
+    /** Whether the engine printed that iOS ended the app before it ended by itself. */
+    var wasEndedByIos: Boolean = false
+        private set
+
     fun add(line: String) {
         if (CaptureLines.isCaptureLine(line)) captures += line
+        if (TerminatedLines.isTerminatedLine(line)) wasEndedByIos = true
         last.addLast(line)
         if (last.size > IosFailures.RAW_LINES) last.removeFirst()
         if (holding == null) holding = line.trimStart().startsWith("ERROR:")
