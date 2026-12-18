@@ -9,9 +9,11 @@
       "11110001-0000-4000-8000-000000000001",
       "--console",
       "--terminate-existing",
+      "--environment-variables",
+      "{\"KLYPH_FRAMES\":\"18000\"}",
       "--json-output",
       "/Users/dev/mygame/build/klyph/ios/logs/runIosDevice-launch.json",
-      "com.eventslooped.klyph.sandbox"
+      "com.eventslooped.klyph.squish"
     ],
     "commandType": "devicectl.device.process.launch",
     "environment": {
@@ -27,6 +29,7 @@
       "activatedWhenStarted": true,
       "arguments": [],
       "environmentVariables": {
+        "KLYPH_FRAMES": "18000",
         "TERM": "xterm-256color"
       },
       "platformSpecificOptions": {},
@@ -47,7 +50,7 @@
         0,
         10001
       ],
-      "executable": "file:///private/var/containers/Bundle/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/KlyphSandbox.app/KlyphSandbox",
+      "executable": "file:///private/var/containers/Bundle/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/sandbox.app/sandbox",
       "processIdentifier": 1234
     },
     "terminationResult": {

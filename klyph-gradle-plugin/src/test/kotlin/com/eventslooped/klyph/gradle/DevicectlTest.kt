@@ -77,8 +77,8 @@ class DevicectlTest {
 
     @Test
     fun aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine() {
-        // launch-closed.* are built from launch-exit3.* and the lines a phone printed when the
-        // sandbox was closed from the app switcher; there is no recording of the line itself yet.
+        // launch-closed.* were recorded on 2026-12-18: the sandbox, run under squish's bundle id,
+        // closed from the app switcher while on screen.
         val console = fixture("launch-closed.console")
         assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(fixture("launch-closed.json"), console)).code)
         assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(null, console)).code)

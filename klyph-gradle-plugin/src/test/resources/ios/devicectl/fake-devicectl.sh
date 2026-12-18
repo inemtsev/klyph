@@ -73,7 +73,7 @@ case "$scenario" in
         exit 1
         ;;
     closed)
-        # Closed from the app switcher while on screen; the console is built, not recorded.
+        # Closed from the app switcher while on screen.
         cat "$dir/launch-closed.console"
         result '{"exitCode":2,"wasCoreDumpCreated":false}'
         exit 2

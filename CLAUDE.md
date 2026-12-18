@@ -413,7 +413,7 @@ launch; the console's last "The app terminated…" line when the JSON is missing
 `Devicectl.kt`, tested against scrubbed recordings in `src/test/resources/ios/devicectl/`) and
 fails unless the code is 0, with a sentence of its own when the console holds the engine's
 `klyph: iOS ended the app` line (`TerminatedLines`) and the code is not 0 (a game closed from the
-app switcher while on screen; `launch-closed.*` are built from the recordings, not recorded), and copies a relative screenshot back with `devicectl device copy
+app switcher while on screen, recorded in `launch-closed.*`), and copies a relative screenshot back with `devicectl device copy
 from --domain-type appDataContainer` into `logs/` and then over the destination, after reading
 the engine's capture line (`CaptureLines`); every `KLYPH_*` shell variable and the
 `-Pklyph.<name>` properties go to the phone as they are (`RunEnvironment.forDevice`), and a
