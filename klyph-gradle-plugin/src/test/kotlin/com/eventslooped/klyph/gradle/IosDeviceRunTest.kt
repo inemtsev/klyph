@@ -124,7 +124,6 @@ class IosDeviceRunTest {
 
     @Test
     fun aGameClosedOnScreenFailsWithItsOwnSentence() {
-        // The console is built, not recorded: see DevicectlTest.aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine.
         val failure = assertFailsWith<GradleException> { run("closed") }
         val consoleFile = File(logs, "runIosDevice.console")
         assertEquals(
