@@ -72,6 +72,12 @@ case "$scenario" in
         cat "$dir/launch-refused.console"
         exit 1
         ;;
+    closed)
+        # Closed from the app switcher while on screen; the console is built, not recorded.
+        cat "$dir/launch-closed.console"
+        result '{"exitCode":2,"wasCoreDumpCreated":false}'
+        exit 2
+        ;;
     screenshot)
         folder="/private/var/mobile/Containers/Data/Application/AAAAAAAA-BBBB-4CCC-8DDD-EEEEEEEEEEEE/Library/Application Support/hello"
         echo "klyph: frame capture a.png saved to $folder/a.png"

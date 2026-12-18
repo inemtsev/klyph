@@ -236,8 +236,11 @@ public class App internal constructor(
      * locks the screen or takes a call that covers the game. Control Center, the app switcher or a
      * notification pulled down only make the app inactive: the game keeps running, gets
      * `WindowFocusLost`, and the action runs only if the app goes on to the background. The action
-     * also runs when the system ends the app while it is in front, unless it has already run since
-     * the app was last active. Each time it runs once, however often the system reports the change.
+     * also runs when the system ends the app while it is in front, as when the player closes it
+     * from the app switcher, unless it has already run since the app was last active; no
+     * [Phase.SHUTDOWN] system runs then, and the engine prints
+     * `klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.` and exits
+     * with status 2. Each time it runs once, however often the system reports the change.
      *
      * The actions run in the order they were added, between two frames: after the last frame was
      * drawn and before any system of the next one runs, with [time], [world] and the scene clocks
@@ -267,7 +270,7 @@ public class App internal constructor(
      * still paused, and the exception ends the app as one thrown by a system does: it leaves
      * [runApp], which on an iPhone or iPad prints it with its stack trace. When the system is
      * ending the app, the engine prints the exception and its stack trace to standard error at
-     * once, because the process may end before anything else happens.
+     * once, then ends the process with status 2 as above.
      *
      * Samples live in the sandbox because they need a display.
      */

@@ -69,7 +69,12 @@ internal sealed interface LaunchResult {
         override fun toString(): String = "Exited($code)"
     }
 
-    /** The app was ended by [signal], 9 when closed from the app switcher or replaced by an install. */
+    /**
+     * The app was ended by [signal]: 9 when iOS ended it while it was suspended in the background,
+     * as after the player went to the home screen and then closed it from the app switcher, when a
+     * new install replaced it or when iOS stopped it for using too much memory. A game closed from
+     * the app switcher while on screen exits with code 2 instead, after [TerminatedLines]' line.
+     */
     class Signalled(val signal: Int) : LaunchResult {
         override fun toString(): String = "Signalled($signal)"
     }
@@ -111,6 +116,21 @@ internal sealed interface LaunchResult {
             TERMINATED_WITH_CODE.matchEntire(line)?.let { Exited(it.groupValues[1].toInt()) }
                 ?: TERMINATED_BY_SIGNAL.matchEntire(line)?.let { Signalled(it.groupValues[1].toInt()) }
     }
+}
+
+/**
+ * Reads the line the engine prints when iOS ends the game before it ended by itself, as when the
+ * player closes it from the app switcher while it is on screen: `klyph: iOS ended the app before
+ * it ended by itself, so no SHUTDOWN system ran.`, after which the game exits with code 2. The
+ * text is `TERMINATED_LINE` in klyph-platform's `MainRunner.kt`, which a test reads to keep the
+ * two equal.
+ */
+internal object TerminatedLines {
+    /** The start of the line, which is all the run matches. */
+    const val START: String = "klyph: iOS ended the app"
+
+    /** Returns whether [line] is that line. */
+    fun isTerminatedLine(line: String): Boolean = line.startsWith(START)
 }
 
 /**

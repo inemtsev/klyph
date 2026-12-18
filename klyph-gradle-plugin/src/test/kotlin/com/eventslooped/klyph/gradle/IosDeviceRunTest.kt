@@ -35,7 +35,9 @@ class IosDeviceRunTest {
     init {
         File("src/test/resources/ios/devicectl/fake-devicectl.sh").copyTo(script)
         script.setExecutable(true)
-        File("src/test/resources/ios/devicectl/launch-refused.console").copyTo(File(directory, "launch-refused.console"))
+        for (console in listOf("launch-refused.console", "launch-closed.console")) {
+            File("src/test/resources/ios/devicectl/$console").copyTo(File(directory, console))
+        }
     }
 
     @AfterTest
@@ -93,13 +95,27 @@ class IosDeviceRunTest {
     }
 
     @Test
-    fun aSignalFailsAndAllowsForTheAppBeingClosedByHand() {
+    fun aSignalFailsAndAllowsForTheAppBeingEndedInTheBackground() {
         val failure = assertFailsWith<GradleException> { run("signal9") }
         assertContains(
             failure.message.orEmpty(),
-            "com.example.hello was ended by signal 9 (SIGKILL), as when it is closed from the app switcher",
+            "com.example.hello was ended by signal 9 (SIGKILL), as when iOS ends it while it is suspended in the background",
         )
-        assertContains(failure.message.orEmpty(), "replaced by a new install")
+        assertContains(failure.message.orEmpty(), "when a new install replaces it")
+    }
+
+    @Test
+    fun aGameClosedOnScreenFailsWithItsOwnSentence() {
+        // The console is built, not recorded: see DevicectlTest.aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine.
+        val failure = assertFailsWith<GradleException> { run("closed") }
+        val consoleFile = File(logs, "runIosDevice.console")
+        assertEquals(
+            "com.example.hello was closed on the phone or ended by iOS before it ended by itself, so its SHUTDOWN systems " +
+                "did not run; let it end by itself with -Pklyph.frames or -Pklyph.seconds. " +
+                "Its output is above and in $consoleFile.",
+            failure.message,
+        )
+        assertTrue(appLines.any { it.second.startsWith(TerminatedLines.START) }, "$appLines")
     }
 
     @Test

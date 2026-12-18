@@ -102,6 +102,24 @@ public object Sdl {
     }
 
     /**
+     * Ends the process when the system is ending the app before the body given to [runMain]
+     * returned, as iOS does when the player closes the app from the app switcher: it prints
+     * `klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.` to standard
+     * error and exits at once with status 2, so a run that did not reach its own end is not taken
+     * for a pass. The exit skips the process's clean-up handlers, because the call comes from
+     * inside SDL's event watch while the system is ending the app.
+     *
+     * It does something only while that body runs inside SDL's entry point, in an app on iOS. On
+     * a desktop, in a test binary and outside [runMain] it does nothing and returns.
+     *
+     * It has no sample: where it does something, it ends the process.
+     */
+    @KlyphPlatformApi
+    public fun exitTerminated() {
+        platformMainRunner.exitTerminated()
+    }
+
+    /**
      * Pauses the current thread for at least [milliseconds] milliseconds.
      *
      * @throws IllegalArgumentException if [milliseconds] is negative.

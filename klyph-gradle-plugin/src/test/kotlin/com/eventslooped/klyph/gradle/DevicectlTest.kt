@@ -71,8 +71,22 @@ class DevicectlTest {
     }
 
     @Test
+    fun aGameClosedOnScreenExitsWithTwoAfterTheEnginesLine() {
+        // launch-closed.* are built from launch-exit3.* and the lines a phone printed when the
+        // sandbox was closed from the app switcher; there is no recording of the line itself yet.
+        val console = fixture("launch-closed.console")
+        assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(fixture("launch-closed.json"), console)).code)
+        assertEquals(2, assertIs<LaunchResult.Exited>(LaunchResult.read(null, console)).code)
+        assertEquals(
+            listOf("klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran."),
+            console.lines().filter { TerminatedLines.isTerminatedLine(it) },
+        )
+        assertFalse(TerminatedLines.isTerminatedLine("klyph: frame capture a.png saved to /var/a.png"))
+    }
+
+    @Test
     fun theJsonResultGivesTheSignalOfAnAppClosedByHand() {
-        // Closed from the app switcher: the result has a signal and no exit code, and devicectl exits with 1.
+        // Ended by iOS while suspended in the background: a signal and no exit code, and devicectl exits with 1.
         assertEquals(9, assertIs<LaunchResult.Signalled>(LaunchResult.read(fixture("launch-signal9.json"), "")).signal)
     }
 
@@ -130,6 +144,14 @@ class DevicectlTest {
         // The game's own capture of shots/a.png is not the screenshot a.png.
         assertNull(CaptureLines.screenshotOrNull(lines, "a.png"))
         assertNull(CaptureLines.screenshotOrNull(listOf("Ran 10 frames."), "shots/a.png"))
+    }
+
+    @Test
+    fun theEnginePrintsTheTerminatedLineThePluginReads() {
+        val source = File("../klyph-platform/src/nativeMain/kotlin/klyph/platform/MainRunner.kt")
+        // The plugin is also built outside the klyph repository, where the engine's source is absent.
+        Assumptions.assumeTrue(source.isFile, "No engine source next to the plugin.")
+        assertContains(source.readText(), "TERMINATED_LINE: String = \"${TerminatedLines.START} ")
     }
 
     @Test

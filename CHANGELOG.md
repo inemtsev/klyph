@@ -17,6 +17,7 @@ All notable changes to klyph are recorded here. The format follows
 - `app.onSuspend { }`: runs as an iPhone or iPad sends the app to the background, the place to save.
   In the background the engine draws nothing and pauses the sound, and the return brings no jump in time.
 - `MemoryWarningReceived`: published when an iPhone or iPad runs low on memory.
+- On iOS a game closed from the app switcher while on screen runs its `onSuspend` actions, prints that no SHUTDOWN system ran and exits with status 2.
 - Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets on a Mac, and the target name `ios`, which selects both where Xcode can build them and nothing elsewhere: `klyph { targets = listOf("host", "ios") }` gives a game's library module its iOS code.
 - Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
 - Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.

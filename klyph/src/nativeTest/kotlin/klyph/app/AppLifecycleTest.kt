@@ -20,7 +20,7 @@ internal class RecordingAudioSwitch(private val log: MutableList<String>) : Audi
 
 class AppLifecycleTest {
     private val log = mutableListOf<String>()
-    private val lifecycle = AppLifecycle(suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log))
+    private val lifecycle = AppLifecycle(suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log), endProcess = { log += "end" })
 
     /** Hands each of [signals] to the lifecycle twice in a row, as iOS sends them. */
     private fun sendTwice(vararg signals: LifecycleSignal) {
@@ -83,32 +83,34 @@ class AppLifecycleTest {
     }
 
     @Test
-    fun terminatingSuspendsAnActiveAppOnce() {
+    fun terminatingSuspendsAnActiveAppOnceAndThenEndsTheProcess() {
         sendTwice(LifecycleSignal.TERMINATING)
-        assertEquals(listOf("suspend"), log)
+        // The real end never returns; the fake does, so the repeat calls it again.
+        assertEquals(listOf("suspend", "end", "end"), log)
     }
 
     @Test
-    fun terminatingInTheBackgroundDoesNotSuspendAgain() {
+    fun terminatingInTheBackgroundDoesNotSuspendAgainButEndsTheProcess() {
         sendTwice(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND, LifecycleSignal.TERMINATING)
-        assertEquals(listOf("suspend", "pause"), log)
+        assertEquals(listOf("suspend", "pause", "end", "end"), log)
     }
 
     @Test
     fun terminatingAfterAReturnSuspendsAgain() {
         sendTwice(LifecycleSignal.DID_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_FOREGROUND, LifecycleSignal.TERMINATING)
-        assertEquals(listOf("suspend", "pause", "resume", "suspend"), log)
+        assertEquals(listOf("suspend", "pause", "resume", "suspend", "end", "end"), log)
     }
 
     @Test
     fun terminatingWhileInactiveSuspends() {
         sendTwice(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.TERMINATING)
-        assertEquals(listOf("suspend"), log)
+        assertEquals(listOf("suspend", "end", "end"), log)
     }
 
     @Test
     fun aTerminationCalledOffDoesNotKeepTheNextTripFromSaving() {
-        // The system says it is ending the app while it is in front, then does not.
+        // In an app the process ends at the termination; with an end that returns, the state
+        // logic still lets the next trip save.
         sendTwice(LifecycleSignal.TERMINATING)
         sendTwice(
             LifecycleSignal.WILL_ENTER_BACKGROUND,
@@ -116,25 +118,30 @@ class AppLifecycleTest {
             LifecycleSignal.WILL_ENTER_FOREGROUND,
             LifecycleSignal.DID_ENTER_FOREGROUND,
         )
-        assertEquals(listOf("suspend", "suspend", "pause", "resume"), log)
+        assertEquals(listOf("suspend", "end", "end", "suspend", "pause", "resume"), log)
     }
 
     @Test
     fun aTerminationCalledOffBeforeABackgroundTripWithoutInactiveSavesToo() {
         sendTwice(LifecycleSignal.TERMINATING, LifecycleSignal.DID_ENTER_BACKGROUND)
-        assertEquals(listOf("suspend", "suspend", "pause"), log)
+        assertEquals(listOf("suspend", "end", "end", "suspend", "pause"), log)
     }
 
     @Test
-    fun anActionThrowingAtTerminationIsReportedAtOnceAndStillThrown() {
+    fun anActionThrowingAtTerminationIsReportedAtOnceThenTheProcessEnds() {
         val failure = IllegalStateException("The save folder is full.")
-        val reported = mutableListOf<Throwable>()
-        val throwing = AppLifecycle(suspend = { throw failure }, audio = RecordingAudioSwitch(log), report = { reported += it })
+        val throwing = AppLifecycle(
+            suspend = { throw failure },
+            audio = RecordingAudioSwitch(log),
+            report = { log += "report ${it.message}" },
+            endProcess = { log += "end" },
+        )
+        // With an end that returns, the exception still propagates.
         assertEquals(failure, assertFailsWith<IllegalStateException> { throwing.handle(LifecycleSignal.TERMINATING) })
-        assertEquals(listOf<Throwable>(failure), reported)
-        // The repeat finds the action already run.
+        assertEquals(listOf("report The save folder is full.", "end"), log)
+        // The repeat finds the action already run and only ends the process.
         throwing.handle(LifecycleSignal.TERMINATING)
-        assertEquals(1, reported.size)
+        assertEquals(listOf("report The save folder is full.", "end", "end"), log)
     }
 
     @Test
@@ -162,14 +169,14 @@ class AppLifecycleTest {
     @Test
     fun aThrowingActionStillPausesTheSoundAndRunsNoMore() {
         val failure = IllegalStateException("The save folder is full.")
-        val throwing = AppLifecycle(suspend = { throw failure }, audio = RecordingAudioSwitch(log))
+        val throwing = AppLifecycle(suspend = { throw failure }, audio = RecordingAudioSwitch(log), endProcess = { log += "end" })
         assertEquals(failure, assertFailsWith<IllegalStateException> { throwing.handle(LifecycleSignal.DID_ENTER_BACKGROUND) })
         assertEquals(listOf("pause"), log)
         assertTrue(throwing.isInBackground)
         // The repeat and a later termination find the action already run.
         throwing.handle(LifecycleSignal.DID_ENTER_BACKGROUND)
         throwing.handle(LifecycleSignal.TERMINATING)
-        assertEquals(listOf("pause"), log)
+        assertEquals(listOf("pause", "end"), log)
     }
 
     @Test

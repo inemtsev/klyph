@@ -147,12 +147,14 @@ internal class IosDeviceRun(
         // which hold how the app ended or why it did not start.
         val captures = ArrayList<String>()
         val last = ArrayDeque<String>()
+        var wasEndedByIos = false
         val code = consoleFile.bufferedWriter().use { out ->
             process.run(Devicectl.launchCommand(tool, device.identifier, bundleId, environment, json)) { line ->
                 out.write(line)
                 out.newLine()
                 out.flush()
                 if (CaptureLines.isCaptureLine(line)) captures += line
+                if (TerminatedLines.isTerminatedLine(line)) wasEndedByIos = true
                 last.addLast(line)
                 if (last.size > IosFailures.RAW_LINES) last.removeFirst()
                 if (!Devicectl.isOwnLine(line)) console.app(line)
@@ -162,6 +164,9 @@ internal class IosDeviceRun(
         val result = LaunchResult.read(json.takeIf { it.isFile }?.readText(), output)
         if (screenshot != null && result != LaunchResult.NoResult) {
             copyScreenshot(captures, screenshot, bundleId, device, rootDirectory)
+        }
+        if (wasEndedByIos && result is LaunchResult.Exited && result.code != 0) {
+            throw GradleException("${endedByIos(bundleId)} Its output is above and in $consoleFile.")
         }
         failureOf(result, code, output, bundleId, consoleFile)?.let { throw GradleException(it) }
         console.task("$bundleId exited with code 0.")
@@ -227,10 +232,15 @@ internal class IosDeviceRun(
         return code to output
     }
 
+    /** Returns the sentence for a game the player closed on the phone, or iOS ended, before it ended by itself. */
+    private fun endedByIos(bundleId: String): String =
+        "$bundleId was closed on the phone or ended by iOS before it ended by itself, so its SHUTDOWN systems did not run; " +
+            "let it end by itself with -Pklyph.frames or -Pklyph.seconds."
+
     private fun signalled(bundleId: String, signal: Int): String = when (signal) {
         SIGKILL ->
-            "$bundleId was ended by signal 9 (SIGKILL), as when it is closed from the app switcher, " +
-                "replaced by a new install or stopped by iOS for using too much memory."
+            "$bundleId was ended by signal 9 (SIGKILL), as when iOS ends it while it is suspended in the background, " +
+                "when a new install replaces it or when iOS stops it for using too much memory."
         else -> "$bundleId was ended by signal $signal${SIGNAL_NAMES[signal]?.let { " ($it)" } ?: ""}."
     }
 

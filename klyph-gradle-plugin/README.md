@@ -309,10 +309,11 @@ game that still runs there, then streams the game's standard output and error to
 line by line until it exits. The task reports the game's exit code and fails unless it is 0, so
 an autopilot's failed `check` fails it as on the desktop. Runs take turns: two run tasks in one
 command, or a root `runIosDevice` in a build of several games, run one after the other. It also fails when iOS ends the game
-on a signal: signal 9 is what a game closed from the app switcher, replaced by a new install or
-stopped for using too much memory gets. A game ended that way runs no SHUTDOWN system, so an
-autopilot's check at exit does not run either; let it end by itself with `klyph.frames` or
-`klyph.seconds`. Ctrl-C, or cancelling the build in the IDE, asks the game to quit as Ctrl-C in a
+before it ends by itself. A game closed from the app switcher while it is on screen exits with
+code 2, and the task says it was closed; signal 9 is what a game gets that iOS ends while it is
+suspended in the background, that a new install replaces or that uses too much memory. Either way
+no SHUTDOWN system runs, so an autopilot's check at exit does not run either; let it end by
+itself with `klyph.frames` or `klyph.seconds`. Ctrl-C, or cancelling the build in the IDE, asks the game to quit as Ctrl-C in a
 terminal would, and ends `devicectl` within about 6 seconds whatever it does; the next run is
 never blocked by a copy left running. `devicectl`'s output goes to `build/klyph/ios/logs/`, the
 game's console in `runIosDevice.console` (`runIosDeviceDebug.console` for the debug task).
