@@ -233,7 +233,9 @@ and take screenshots without code changes. Through Gradle, pass each variable as
 
 Through Gradle a relative screenshot path resolves against the project folder. A variable that is
 not set keeps the value of `base`; a value outside the listed ones stops the game with an
-`IllegalArgumentException` that names the variable. A malformed `KLYPH_SCREENSHOT` is ignored.
+`IllegalArgumentException` that names the variable. The game ignores a malformed
+`KLYPH_SCREENSHOT`, so `run` and `runRelease` stop on one with a message that names it, rather
+than finish without the picture.
 
 ## When something goes wrong
 

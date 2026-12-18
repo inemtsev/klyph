@@ -42,6 +42,66 @@ class KlyphPluginFunctionalTest : PluginFunctionalTest() {
         assertContains(second, "Configuration cache entry reused.")
     }
 
+    private fun malformedScreenshot(source: String): String =
+        "$source is not of the form <frame>:<path>, with the frame counted from 1, " +
+            "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png."
+
+    private fun linked(output: String): Boolean = Regex("^> Task :link", RegexOption.MULTILINE).containsMatchIn(output)
+
+    private fun withScreenshotVariable(value: String): Map<String, String> = System.getenv() + ("KLYPH_SCREENSHOT" to value)
+
+    @Test
+    fun aMalformedScreenshotStopsTheRunTasksBeforeTheLink() {
+        writeProject(prefixBlock())
+        val links = listOf("run" to "linkDebugExecutable$hostTargetTitle", "runRelease" to "linkReleaseExecutable$hostTargetTitle")
+        for ((task, link) in links) {
+            val output = runner(task, "-Pklyph.screenshot=shot.png").buildAndFail().output
+            assertContains(output, malformedScreenshot("-Pklyph.screenshot=shot.png"))
+            assertFalse(linked(output), "A link ran before the stop:\n$output")
+            val plan = runner(task, "--dry-run").build().output.lines()
+                .filter { it.endsWith(" SKIPPED") }
+                .map { it.removeSuffix(" SKIPPED") }
+            assertTrue(plan.indexOf(":checkRun") in 0 until plan.indexOf(":$link"), "checkRun does not come before $link: $plan")
+        }
+        val fromShell = runner("run").withEnvironment(withScreenshotVariable("bad")).buildAndFail().output
+        assertContains(fromShell, malformedScreenshot("The environment variable KLYPH_SCREENSHOT=bad"))
+        assertFalse(linked(fromShell), "A link ran before the stop:\n$fromShell")
+    }
+
+    @Test
+    fun aMalformedScreenshotLeavesBuildsThatDoNotRunTheGameAlone() {
+        writeProject(prefixBlock())
+        runner("tasks", "--all", "-Pklyph.screenshot=shot.png").build()
+        runner("help", "-Pklyph.screenshot=shot.png").build()
+        runner("tasks").withEnvironment(withScreenshotVariable("bad")).build()
+        val plan = runner("distribute", "--dry-run", "-Pklyph.screenshot=shot.png").build().output
+        assertFalse(plan.contains(":checkRun"), "distribute runs checkRun:\n$plan")
+    }
+
+    @Test
+    fun theScreenshotCheckFollowsTheValueWithTheConfigurationCache() {
+        writeProject(prefixBlock())
+        val first = runner("checkRun", "-Pklyph.screenshot=shot.png").buildAndFail().output
+        assertContains(first, malformedScreenshot("-Pklyph.screenshot=shot.png"))
+        assertContains(first, "Configuration cache entry stored.")
+        assertContains(runner("checkRun", "-Pklyph.screenshot=20:shot.png").build().output, "BUILD SUCCESSFUL")
+        val again = runner("checkRun", "-Pklyph.screenshot=shot.png").buildAndFail().output
+        assertContains(again, "Configuration cache entry reused.")
+        assertContains(again, malformedScreenshot("-Pklyph.screenshot=shot.png"))
+        // The shell variable, which the run tasks read too.
+        val bad = runner("checkRun").withEnvironment(withScreenshotVariable("bad")).buildAndFail().output
+        assertContains(bad, malformedScreenshot("The environment variable KLYPH_SCREENSHOT=bad"))
+        assertContains(runner("checkRun").withEnvironment(withScreenshotVariable("20:shot.png")).build().output, "BUILD SUCCESSFUL")
+        val badAgain = runner("checkRun").withEnvironment(withScreenshotVariable("bad")).buildAndFail().output
+        assertContains(badAgain, malformedScreenshot("The environment variable KLYPH_SCREENSHOT=bad"))
+        // The run task reads the value at configuration; a reused entry still stops it.
+        runner("run", "-Pklyph.screenshot=shot.png").buildAndFail()
+        val reused = runner("run", "-Pklyph.screenshot=shot.png").buildAndFail().output
+        assertContains(reused, "Configuration cache entry reused.")
+        assertContains(reused, malformedScreenshot("-Pklyph.screenshot=shot.png"))
+        assertFalse(linked(reused), "A link ran before the stop:\n$reused")
+    }
+
     @Test
     fun missingEntryPointFails() {
         writeProject("klyph { sdl3Prefix = \"${sdl3Prefix.invariantSeparatorsPath}\" }")

@@ -1,6 +1,11 @@
 package com.eventslooped.klyph.gradle
 
+import org.gradle.api.DefaultTask
 import org.gradle.api.GradleException
+import org.gradle.api.provider.MapProperty
+import org.gradle.api.tasks.Input
+import org.gradle.api.tasks.TaskAction
+import org.gradle.work.DisableCachingByDefault
 import java.io.File
 
 /**
@@ -80,17 +85,15 @@ internal object RunEnvironment {
     /**
      * Returns why the run properties cannot go to a phone, naming the value and where it came
      * from, or `null` when they can: a `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, which
-     * the engine would ignore, or an absolute path in it or in `KLYPH_MUSIC`.
+     * the engine would ignore ([screenshotProblem]), or an absolute path in it or in `KLYPH_MUSIC`.
      */
     fun deviceProblem(properties: Map<String, String>, environment: Map<String, String>): String? {
+        screenshotProblem(properties, environment)?.let { return it }
         val values = deviceValuesOf(properties, environment)
         val screenshot = values["KLYPH_SCREENSHOT"]
         val shotPath = screenshot?.let { screenshotPathOf(it) }
         val music = values["KLYPH_MUSIC"]
         return when {
-            screenshot != null && (shotPath == null || screenshotFrameOf(screenshot) == null) ->
-                "${sourceOf("SCREENSHOT", screenshot, properties)} is not of the form <frame>:<path>, with the frame counted from 1, " +
-                    "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png."
             shotPath != null && isAbsolute(shotPath) ->
                 "${sourceOf("SCREENSHOT", screenshot, properties)} saves to a path on this Mac, which an app on a phone cannot write to. " +
                     "Pass a relative path, as in -Pklyph.screenshot=${screenshot.substringBefore(':')}:shot.png; " +
@@ -102,12 +105,27 @@ internal object RunEnvironment {
         }
     }
 
+    /**
+     * Returns why the `KLYPH_SCREENSHOT` of a run, from the `klyph.screenshot` Gradle property in
+     * [properties] or, failing that, from the shell [environment], is one the engine would ignore,
+     * naming the value and where it came from, or `null` when it is not set or is of the form
+     * `<frame>:<path>` with the frame counted from 1. The desktop run tasks and the phone run share it.
+     */
+    fun screenshotProblem(properties: Map<String, String>, environment: Map<String, String>): String? {
+        val screenshot = properties[propertyOf("SCREENSHOT")] ?: environment["KLYPH_SCREENSHOT"] ?: return null
+        // The frame as the engine reads it: the part before the first colon, trimmed, a whole number of 1 or more.
+        val frame = screenshot.substringBefore(':').trim().toIntOrNull()
+        return if (screenshotPathOf(screenshot) != null && frame != null && frame >= 1) {
+            null
+        } else {
+            "${sourceOf("SCREENSHOT", screenshot, properties)} is not of the form <frame>:<path>, with the frame counted from 1, " +
+                "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png."
+        }
+    }
+
     /** Returns where the value of `KLYPH_<name>` came from: `-Pklyph.<name>=…` or the environment variable. */
     private fun sourceOf(name: String, value: String, properties: Map<String, String>): String =
         if (properties.containsKey(propertyOf(name))) "-P${propertyOf(name)}=$value" else "The environment variable KLYPH_$name=$value"
-
-    /** Returns the frame of a `<frame>:<path>` screenshot [value], as the engine reads it, or `null` when it is not 1 or more. */
-    private fun screenshotFrameOf(value: String): Int? = value.substringBefore(':').trim().toIntOrNull()?.takeIf { it >= 1 }
 
     /**
      * Returns the path of a `<frame>:<path>` screenshot [value], or `null` when it has none, as the
@@ -130,5 +148,30 @@ internal object RunEnvironment {
     private fun resolveScreenshot(value: String, rootDirectory: File): String {
         val path = screenshotPathOf(value) ?: return value
         return value.substringBefore(':') + ":" + rootDirectory.resolve(path).normalize().path
+    }
+}
+
+/**
+ * Checks before the game links that the `KLYPH_SCREENSHOT` of a desktop run is one the engine
+ * reads: a malformed one stops `run`, `runRelease` and the tasks that depend on this one with the
+ * sentence of [RunEnvironment.screenshotProblem], where the game would ignore it without a word.
+ */
+@DisableCachingByDefault(because = "Only checks properties.")
+internal abstract class CheckRun : DefaultTask() {
+    /** The `klyph.*` Gradle properties. */
+    @get:Input
+    abstract val properties: MapProperty<String, String>
+
+    /** The `KLYPH_*` variables of the shell. */
+    @get:Input
+    abstract val environment: MapProperty<String, String>
+
+    @TaskAction
+    fun check() {
+        RunEnvironment.screenshotProblem(properties.get(), environment.get())?.let { throw GradleException(it) }
+    }
+
+    companion object {
+        const val NAME: String = "checkRun"
     }
 }

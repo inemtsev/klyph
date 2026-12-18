@@ -54,7 +54,8 @@ klyph {
 | `ios { }` | The iPhone app: `bundleId`, `displayName`, `icon` and `teamId`. See [iOS apps](#ios-apps). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
-tasks of your own. Six read-only members serve build logic of your own:
+tasks of your own; `dependsOn("checkRun")` makes such a task stop on a malformed screenshot value
+as `run` does. Six read-only members serve build logic of your own:
 
 | Member | Value |
 |---|---|
@@ -131,7 +132,7 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
-| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
+| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. A `klyph.screenshot` or `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, with the frame counted from 1, stops `run` and `runRelease` before the link, where the game would ignore it. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
 | `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`; `checkIosSetup` prints the line for each team with a certificate in the keychain. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
 | `-Pklyph.ios.device=<name or UDID>` | The phone `runIosDevice` and `assembleIosDevice` build for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |

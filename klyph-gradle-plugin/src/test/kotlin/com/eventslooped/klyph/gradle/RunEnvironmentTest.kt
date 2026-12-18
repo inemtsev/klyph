@@ -139,6 +139,44 @@ class RunEnvironmentTest {
     }
 
     @Test
+    fun aScreenshotTheEngineWouldIgnoreIsNamedWithItsSource() {
+        for (value in listOf("shot.png", "20:", "abc:shot.png", "0:shot.png", "-3:shot.png", ":shot.png", "1.5:shot.png")) {
+            assertEquals(
+                "-Pklyph.screenshot=$value is not of the form <frame>:<path>, with the frame counted from 1, " +
+                    "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png.",
+                RunEnvironment.screenshotProblem(mapOf("klyph.screenshot" to value), emptyMap()),
+                value,
+            )
+        }
+        assertEquals(
+            "The environment variable KLYPH_SCREENSHOT=shot.png is not of the form <frame>:<path>, with the frame counted from 1, " +
+                "so the game would ignore it. Pass one such as -Pklyph.screenshot=20:shot.png.",
+            RunEnvironment.screenshotProblem(emptyMap(), mapOf("KLYPH_SCREENSHOT" to "shot.png")),
+        )
+        // The phone run stops with the same sentence.
+        assertEquals(
+            RunEnvironment.screenshotProblem(mapOf("klyph.screenshot" to "shot.png"), emptyMap()),
+            RunEnvironment.deviceProblem(mapOf("klyph.screenshot" to "shot.png"), emptyMap()),
+        )
+    }
+
+    @Test
+    fun aScreenshotOfTheFormFrameColonPathPasses() {
+        for (value in listOf("20:shot.png", "1:build/shot.png", "5:/tmp/shot.png", " 7 :shot.png", "3:a:b.png")) {
+            assertNull(RunEnvironment.screenshotProblem(mapOf("klyph.screenshot" to value), emptyMap()), value)
+            assertNull(RunEnvironment.screenshotProblem(emptyMap(), mapOf("KLYPH_SCREENSHOT" to value)), value)
+        }
+        assertNull(RunEnvironment.screenshotProblem(mapOf("klyph.frames" to "20"), mapOf("KLYPH_MUSIC" to "song")))
+    }
+
+    @Test
+    fun theScreenshotPropertyWinsOverTheShellVariable() {
+        assertNull(RunEnvironment.screenshotProblem(mapOf("klyph.screenshot" to "20:shot.png"), mapOf("KLYPH_SCREENSHOT" to "bad")))
+        val problem = RunEnvironment.screenshotProblem(mapOf("klyph.screenshot" to "bad"), mapOf("KLYPH_SCREENSHOT" to "20:shot.png"))
+        assertTrue(problem.orEmpty().startsWith("-Pklyph.screenshot=bad is not of the form"), problem)
+    }
+
+    @Test
     fun theScreenshotPathIsEverythingAfterTheFirstColon() {
         assertEquals("shots/a.png", RunEnvironment.screenshotPathOf("20:shots/a.png"))
         assertEquals("a:b.png", RunEnvironment.screenshotPathOf("3:a:b.png"))

@@ -412,6 +412,17 @@ private class KlyphBuild(
         linksBinaries: Boolean,
     ) {
         val allAssets = copyAssets ?: return
+        // A malformed KLYPH_SCREENSHOT stops the run tasks here, before the link, rather than
+        // being ignored by the game. Only a task that runs the game depends on it.
+        val checkRun = if (isHost) {
+            project.tasks.register(CheckRun.NAME, CheckRun::class.java) {
+                description = "Checks the KLYPH_SCREENSHOT value of the run tasks before anything links."
+                properties.set(project.providers.gradlePropertiesPrefixedBy("klyph."))
+                environment.set(project.providers.environmentVariablesPrefixedBy("KLYPH_"))
+            }
+        } else {
+            null
+        }
         target.binaries.withType(Executable::class.java).configureEach {
             val binary = this
             val link = binary.linkTaskProvider
@@ -430,12 +441,13 @@ private class KlyphBuild(
             link.configure { finalizedBy(assets) }
             allAssets.configure { dependsOn(assets) }
 
-            if (isHost) {
+            if (checkRun != null) {
+                link.configure { mustRunAfter(checkRun) }
                 val debug = binary.buildType == NativeBuildType.DEBUG
                 project.tasks.register(if (debug) "run" else "runRelease", Exec::class.java) {
                     group = "application"
                     description = "Runs the game (${binary.buildType.name.lowercase()} build). KLYPH_* variables come from the shell or -Pklyph.<name>."
-                    dependsOn(link, assets)
+                    dependsOn(checkRun, link, assets)
                     executable(binary.outputFile)
                     environment(extension.runEnvironment())
                 }

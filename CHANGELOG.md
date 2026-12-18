@@ -37,6 +37,7 @@ All notable changes to klyph are recorded here. The format follows
 - `-Pklyph.sdl3.download=false` covers the desktop SDL3 only; the iOS targets still fetch their xcframework unless you pass `-Psdl3.xcframework`.
 - On a Mac with Xcode, a game with an `ios { }` bundle id adds the two iOS targets without `-Pklyph.targets`.
 - iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
+- Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 
 ## [1.5.0] - 2026-12-09
 

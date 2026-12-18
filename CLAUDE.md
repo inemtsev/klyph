@@ -323,7 +323,8 @@ Gradle. `KLYPH_CELL=<units>` sets the collision grid's cell size in the `collisi
 ten circles with a falling `KinematicBody` on each, and gives that share of the solids a `Velocity`, and `KLYPH_OVERLAY=1` starts the sandbox with the debug overlay shown.
 `KLYPH_SCREENSHOT=<frame>:<path>` (`AppConfig.screenshot`) saves frame `<frame>`, counted from 1
 like `KLYPH_FRAMES`, as a PNG at `<path>`; through Gradle a relative path resolves against the
-repository root; a malformed value is ignored. `KLYPH_FULLSCREEN=1` (`AppConfig.windowMode`)
+repository root; the engine ignores a malformed value, and the plugin's `run` and `runRelease`, and
+the `benchmark*` tasks that pass it, stop on one through `checkRun`, before the link. `KLYPH_FULLSCREEN=1` (`AppConfig.windowMode`)
 starts in fullscreen. `KLYPH_ATLAS=0` (`AppConfig.atlas`) gives every file `assets.region` loads its own
 texture, to compare a frame with the atlas off. `KLYPH_FRAME_DELTA=<seconds>` (`AppConfig.frameDelta`, above 0, at most 0.25 so no
 `Time` clamp changes it, and at most `maxFixedStepsPerFrame` steps of `1.seconds / fixedRate` so the
