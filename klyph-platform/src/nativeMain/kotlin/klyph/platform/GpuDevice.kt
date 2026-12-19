@@ -26,6 +26,7 @@ import sdl3.SDL_GetGPUShaderFormats
 import sdl3.SDL_GetGPUSwapchainTextureFormat
 import sdl3.SDL_PushGPUVertexUniformData
 import sdl3.SDL_ReleaseWindowFromGPUDevice
+import sdl3.SDL_SetGPUScissor
 import sdl3.SDL_SetGPUSwapchainParameters
 import sdl3.SDL_SubmitGPUCommandBuffer
 import sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence
@@ -242,6 +243,25 @@ public fun CommandBuffer.pushVertexUniformUInt(slot: Int, value: Int) {
     val scratch = CommandScratch.uniformUInts
     scratch[0] = value.toUInt()
     SDL_PushGPUVertexUniformData(handle, slot.toUInt(), scratch, 16u)
+}
+
+/**
+ * Limits the draws that follow in this pass to the rectangle of [width] by [height] pixels whose
+ * top-left corner is at pixel ([x], [y]) of the target; nothing is drawn outside it. A pass starts
+ * with the whole target. The rectangle must lie inside the target; SDL does not check it.
+ *
+ * @throws IllegalArgumentException if [x] or [y] is negative, or [width] or [height] is.
+ */
+@KlyphPlatformApi
+public fun RenderPass.setScissor(x: Int, y: Int, width: Int, height: Int) {
+    require(x >= 0 && y >= 0) { "Scissor corner ($x, $y) is negative." }
+    require(width >= 0 && height >= 0) { "Scissor size ${width}x$height is negative." }
+    val rect = CommandScratch.scissor
+    rect.x = x
+    rect.y = y
+    rect.w = width
+    rect.h = height
+    SDL_SetGPUScissor(handle, rect.ptr)
 }
 
 /**

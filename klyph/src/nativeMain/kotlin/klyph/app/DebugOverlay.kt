@@ -3,6 +3,7 @@ package klyph.app
 import klyph.platform.Color
 import klyph.render.Canvas
 import klyph.render.DrawSpace
+import klyph.render.ScreenMapping
 import klyph.text.Font
 import klyph.text.forEachLine
 import klyph.text.lineWidth
@@ -22,14 +23,23 @@ import kotlin.time.Duration
  *
  * While visible, the engine draws it on `App.canvas` after the last [Phase.RENDER] system, in
  * [DrawSpace.SCREEN] at layer [Int.MAX_VALUE] with the built-in font at scale 2, so it covers the
- * game's own screen-space drawing. Its quads count in [FrameStats.spriteCount] and its time in
- * the duration of [Phase.RENDER]. Every number describes the previous frame, as [FrameStats]
- * does; the frame rate and the graph cover the last 60 frames, which the overlay records also
- * while it is hidden. Drawing it allocates nothing once its buffers have grown.
+ * game's own screen-space drawing. With `AppConfig.designSize` it keeps its size in points and sits
+ * at the corner of the part of the safe area that `Window.visibleArea` covers, so never in a bar,
+ * whatever the design units are. Its
+ * quads count in [FrameStats.spriteCount] and its time in the duration of [Phase.RENDER]. Every
+ * number describes the previous frame, as [FrameStats] does; the frame rate and the graph cover
+ * the last 60 frames, which the overlay records also while it is hidden. Drawing it allocates nothing once its buffers have grown.
  *
  * Not thread-safe; use it from systems only. Has no sample because it needs a running app.
  */
-public class DebugOverlay internal constructor() {
+public class DebugOverlay internal constructor(
+    /**
+     * The app's mapping onto screen units, through which the overlay keeps its size in points and
+     * its place at the visible area's corner when a design size changes the units; `null` draws
+     * it in screen units as they are.
+     */
+    private val screen: ScreenMapping? = null,
+) {
     /**
      * Whether the engine draws the overlay at the end of each frame's [Phase.RENDER]. Starts as
      * `false`; [AppConfig.overlayKey] flips it.
@@ -87,7 +97,9 @@ public class DebugOverlay internal constructor() {
      * Queues the overlay on [canvas], which must be open, with [font] at scale 2: a translucent
      * panel, the two text columns [writeText] fills, one bar per recorded frame and a line at
      * [fixedDelta] across the graph. The panel keeps [MARGIN] from the point ([left], [top]) in
-     * screen points, the corner of the window's safe area. Returns the number of quads queued.
+     * window points, the corner of the window's safe area. With a design size that corner is first
+     * moved inside the visible area, out of any bar, and the quads, laid out in window points, are
+     * then mapped into design units. Returns the number of quads queued.
      */
     internal fun draw(
         canvas: Canvas,
@@ -101,8 +113,9 @@ public class DebugOverlay internal constructor() {
         val before = canvas.quadCount
         writeText(stats, voices)
         val lineHeight = font.lineHeight * TEXT_SCALE
-        val panelX = left + MARGIN
-        val panelY = top + MARGIN
+        val mapping = screen?.takeIf { it.designSize != null }
+        val panelX = cornerOf(left, mapping?.visibleArea?.x, mapping?.offsetX, mapping?.scaleX) + MARGIN
+        val panelY = cornerOf(top, mapping?.visibleArea?.y, mapping?.offsetY, mapping?.scaleY) + MARGIN
         val textLeft = panelX + PADDING
         val textTop = panelY + PADDING
         val timingsWidth = font.widestLine(timings) * TEXT_SCALE
@@ -137,7 +150,26 @@ public class DebugOverlay internal constructor() {
         }
         val lineY = graphBottom - barHeight(fixedNanos)
         canvas.drawRect(x = textLeft, y = lineY, width = graphWidth, height = 1f, color = LINE_COLOR, layer = LAYER, space = screen)
+        if (mapping != null) {
+            canvas.quads.mapUnrotated(
+                from = before,
+                scaleX = mapping.scaleX,
+                offsetX = mapping.offsetX,
+                scaleY = mapping.scaleY,
+                offsetY = mapping.offsetY,
+            )
+        }
         return canvas.quadCount - before
+    }
+
+    /**
+     * Returns the window point at which the panel's edge along one axis may begin: [safe], the safe
+     * area's edge in window points, or, with a design size, the visible area's edge [visible] in
+     * screen units turned into window points through [offset] and [scale] when that lies further in.
+     */
+    private fun cornerOf(safe: Float, visible: Float?, offset: Float?, scale: Float?): Float {
+        if (visible == null || offset == null || scale == null) return safe
+        return maxOf(safe, (visible - offset) / scale)
     }
 
     /** Returns `DebugOverlay(isVisible=false)`. The format may change. */

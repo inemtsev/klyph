@@ -225,8 +225,10 @@ internal class TilePlan {
     }
 
     private fun setView(camera: Camera) {
-        val centerX = camera.x + camera.offsetX
-        val centerY = camera.y + camera.offsetY
+        // The middle of the view, which is the camera's center unless a design size's visible area
+        // reaches further on one side of it.
+        val centerX = camera.viewCenterX
+        val centerY = camera.viewCenterY
         val halfWidth = camera.visibleWidth * 0.5f
         val halfHeight = camera.visibleHeight * 0.5f
         val reachX = reachAlong(camera.rotation, halfWidth, halfHeight)

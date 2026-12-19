@@ -27,7 +27,7 @@ class RunEnvironmentTest {
         val names = listOf(
             "SPRITES", "CHILDREN", "TEXTURES", "INTERPOLATE", "FRAMES", "SECONDS", "OFFSCREEN",
             "VSYNC", "VALIDATION", "AUTOPILOT", "MUSIC", "CELL", "OVERLAY", "SCREENSHOT", "FULLSCREEN", "FRAME_DELTA",
-            "ATLAS", "MOVING", "TOUCH",
+            "ATLAS", "MOVING", "TOUCH", "DESIGN", "WINDOW",
         )
         assertEquals(names, RunEnvironment.variables)
         val environment = RunEnvironment.of(property = { "1" }, environment = { null }, rootDirectory = root)
@@ -89,6 +89,14 @@ class RunEnvironmentTest {
     fun touchSimulationReachesTheDesktopAndThePhone() {
         assertEquals(mapOf("KLYPH_TOUCH" to "1"), RunEnvironment.of(mapOf("klyph.touch" to "1")::get, { null }, root))
         assertEquals(mapOf("KLYPH_TOUCH" to "1"), RunEnvironment.forDevice(mapOf("klyph.touch" to "1"), emptyMap()))
+    }
+
+    @Test
+    fun theSandboxScaleModeSceneReachesTheDesktopAndThePhone() {
+        val properties = mapOf("klyph.design" to "fit", "klyph.window" to "820x615")
+        val expected = mapOf("KLYPH_DESIGN" to "fit", "KLYPH_WINDOW" to "820x615")
+        assertEquals(expected, RunEnvironment.of(properties::get, { null }, root))
+        assertEquals(expected, RunEnvironment.forDevice(properties, emptyMap()))
     }
 
     @Test

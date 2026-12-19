@@ -5,6 +5,7 @@ import klyph.app.Phase
 import klyph.app.runApp
 import klyph.platform.CursorMode
 import klyph.platform.Sdl
+import klyph.render.DesignSize
 
 /**
  * Bug Squish, a game for young children. Bugs crawl over a picnic blanket toward a cake and two
@@ -17,7 +18,8 @@ import klyph.platform.Sdl
  * debug overlay, and Escape on the title screen quits.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
- * here: loading, the blanket and the swatter, the camera and the line printed at exit.
+ * here: loading, the blanket and the swatter and the line printed at exit. The camera needs no
+ * system: the design size keeps the picnic in view at any window size.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
  * `KLYPH_FRAMES=<n>`, `KLYPH_SECONDS=<s>`, `KLYPH_VALIDATION=1` and
@@ -32,6 +34,9 @@ fun main() {
             width = Tuning.WINDOW_WIDTH,
             height = Tuning.WINDOW_HEIGHT,
             clearColor = Tuning.GRASS_COLOR,
+            // The world is one screen of 1280 by 720 units: the engine scales it to the window and
+            // centers the camera on it, and a window of another shape shows more grass.
+            designSize = DesignSize(Tuning.WORLD_WIDTH.toInt(), Tuning.WORLD_HEIGHT.toInt()),
             // The swatter is the pointer, so the system's arrow stays out of the way.
             cursor = CursorMode.HIDDEN,
         ),
@@ -48,8 +53,6 @@ fun main() {
         addSystem(Phase.INPUT) { app -> toggleFullscreen(app) }
 
         addSystem(Phase.UPDATE) { app -> settleSwatter(app) }
-
-        addSystem(Phase.LATE_UPDATE) { app -> fitCamera(app) }
 
         addSystem(Phase.RENDER) { app -> drawBlanket(app) }
         addSystem(Phase.RENDER) { app -> drawSwatter(app) }

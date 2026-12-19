@@ -151,6 +151,23 @@ internal class QuadBuffer(initialCapacity: Int = 64) {
         return first
     }
 
+    /**
+     * Moves and scales the quads from index [from] to the last, as an affine map of their screen
+     * position: x becomes `x * scaleX + offsetX`, y becomes `y * scaleY + offsetY`, and the width
+     * and height are multiplied by the scales. The origins stay, so the quads keep their shape
+     * relative to the new position. Only for quads with no rotation, such as the debug overlay's.
+     */
+    fun mapUnrotated(from: Int, scaleX: Float, offsetX: Float, scaleY: Float, offsetY: Float) {
+        val records = records
+        for (quad in from until count) {
+            val base = quad * SPRITE_RECORD_FLOATS
+            records[base] = records[base] * scaleX + offsetX
+            records[base + 1] = records[base + 1] * scaleY + offsetY
+            records[base + 4] = records[base + 4] * scaleX
+            records[base + 5] = records[base + 5] * scaleY
+        }
+    }
+
     /** Removes every quad, keeping the arrays. */
     fun clear() {
         textures.fill(null, 0, count)

@@ -5,7 +5,7 @@ import klyph.event.MouseButtonPressed
 import klyph.event.MouseButtonReleased
 import klyph.event.MouseMoved
 import klyph.platform.MouseButton
-import klyph.render.Camera
+import klyph.render.ScreenMapping
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.min
@@ -22,8 +22,8 @@ import kotlin.time.Duration.Companion.milliseconds
 internal class EmulatedMouse(
     private val mouse: Mouse,
     private val events: Events,
-    /** The camera whose viewport, the window's size in points, the mouse is kept inside, or `null` for no right or bottom edge. */
-    private val camera: Camera?,
+    /** The window's edges in screen units, which the mouse is kept inside, and the size of a point in them. */
+    private val screen: ScreenMapping,
 ) {
     /** The finger down that drives the mouse now, or `null`. [Mouse.fingerOrNull] names it too and keeps naming it after the lift. */
     var driverOrNull: Finger? = null
@@ -35,7 +35,7 @@ internal class EmulatedMouse(
     /** When the last touch that drove the mouse came down, by the platform's clock. */
     private var lastTapTime = Duration.ZERO
 
-    /** Where in points the mouse was put by the last touch that drove it. */
+    /** Where in screen units the mouse was put by the last touch that drove it. */
     private var lastTapX = 0f
     private var lastTapY = 0f
 
@@ -55,8 +55,9 @@ internal class EmulatedMouse(
             events.publish(MouseMoved(x = x, y = y, dx = 0f, dy = 0f))
         }
         val elapsed = timestamp - lastTapTime
+        // The distance is SDL's in points, whatever the screen units.
         val isNextClick = tapCount > 0 && elapsed >= Duration.ZERO && elapsed < DOUBLE_CLICK_TIME &&
-            abs(x - lastTapX) <= DOUBLE_CLICK_DISTANCE && abs(y - lastTapY) <= DOUBLE_CLICK_DISTANCE
+            abs(x - lastTapX) <= DOUBLE_CLICK_DISTANCE * screen.scaleX && abs(y - lastTapY) <= DOUBLE_CLICK_DISTANCE * screen.scaleY
         tapCount = if (isNextClick) minOf(tapCount + 1, MAX_CLICKS) else 1
         lastTapTime = timestamp
         lastTapX = x
@@ -118,11 +119,11 @@ internal class EmulatedMouse(
         if (mouse.fingerOrNull?.isLiftSeen == true) mouse.fingerOrNull = null
     }
 
-    /** Returns [x] kept inside the window, from 0 to its width less one point, as SDL keeps its touch mouse. */
-    private fun windowXOf(x: Float): Float = keptInside(x, camera?.viewportWidth)
+    /** Returns [x] kept inside the window, from its left edge to its right edge less one point, as SDL keeps its touch mouse. */
+    private fun windowXOf(x: Float): Float = min(max(x, screen.windowLeft), screen.windowRight)
 
-    /** Returns [y] kept inside the window, from 0 to its height less one point, as SDL keeps its touch mouse. */
-    private fun windowYOf(y: Float): Float = keptInside(y, camera?.viewportHeight)
+    /** Returns [y] kept inside the window, from its top edge to its bottom edge less one point, as SDL keeps its touch mouse. */
+    private fun windowYOf(y: Float): Float = min(max(y, screen.windowTop), screen.windowBottom)
 
     override fun toString(): String = "EmulatedMouse(driver=$driverOrNull, clicks=$tapCount)"
 
@@ -137,7 +138,3 @@ internal class EmulatedMouse(
         const val MAX_CLICKS = 255
     }
 }
-
-/** Returns [value] from 0 up to [size] less one, or from 0 up when [size] is `null`. */
-private fun keptInside(value: Float, size: Float?): Float =
-    if (size == null) max(value, 0f) else min(max(value, 0f), max(size - 1f, 0f))

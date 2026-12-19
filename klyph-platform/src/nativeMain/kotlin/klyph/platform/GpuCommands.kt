@@ -37,6 +37,7 @@ import sdl3.SDL_GPUTextureSamplerBinding
 import sdl3.SDL_GPUTextureTransferInfo
 import sdl3.SDL_GPUTransferBufferLocation
 import sdl3.SDL_PushGPUVertexUniformData
+import sdl3.SDL_Rect
 import sdl3.SDL_UploadToGPUBuffer
 import sdl3.SDL_UploadToGPUTexture
 import sdl3.SDL_WaitAndAcquireGPUSwapchainTexture
@@ -57,6 +58,7 @@ internal object CommandScratch {
     val colorTarget = nativeHeap.alloc<SDL_GPUColorTargetInfo>().zeroed()
     val storageBufferSlot = nativeHeap.allocPointerTo<SDL_GPUBuffer>()
     val samplerBinding = nativeHeap.alloc<SDL_GPUTextureSamplerBinding>().zeroed()
+    val scissor = nativeHeap.alloc<SDL_Rect>().zeroed()
     val uniformFloats = nativeHeap.allocArray<FloatVar>(MAX_INLINE_UNIFORM_FLOATS)
     val uniformUInts = nativeHeap.allocArray<UIntVar>(4).also {
         for (i in 0 until 4) it[i] = 0u

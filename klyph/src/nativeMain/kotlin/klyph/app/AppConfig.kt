@@ -11,6 +11,7 @@ import klyph.platform.SamplerFilter
 import klyph.platform.Scancode
 import klyph.platform.Sdl
 import klyph.platform.WindowMode
+import klyph.render.DesignSize
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.DurationUnit
@@ -180,6 +181,15 @@ public class AppConfig(
      * [fromEnvironment] sets it from `KLYPH_TOUCH`.
      */
     public val touchSimulation: TouchSimulation = TouchSimulation.NONE,
+    /**
+     * The size the game is designed for, which the engine scales to the window, or `null`, the
+     * default, for screen space in window points. With `DesignSize(640, 360)` the game places its
+     * HUD, reads the mouse and the fingers and sets up its camera in design units, whatever the
+     * window's size, and the design size's [DesignSize.scaleMode] says how it fits:
+     * `klyph.render.ScaleMode.EXPAND` unless the game picks another. It stays the same while the
+     * game runs.
+     */
+    public val designSize: DesignSize? = null,
 ) {
     init {
         require(width > 0) { "Window width $width is not positive." }
@@ -234,7 +244,8 @@ public class AppConfig(
             storageName == other.storageName &&
             storageRoot == other.storageRoot &&
             mouseEmulation == other.mouseEmulation &&
-            touchSimulation == other.touchSimulation
+            touchSimulation == other.touchSimulation &&
+            designSize == other.designSize
 
     override fun hashCode(): Int {
         var result = title.hashCode()
@@ -264,6 +275,7 @@ public class AppConfig(
         result = 31 * result + storageRoot.hashCode()
         result = 31 * result + mouseEmulation.hashCode()
         result = 31 * result + touchSimulation.hashCode()
+        result = 31 * result + designSize.hashCode()
         return result
     }
 
@@ -278,7 +290,8 @@ public class AppConfig(
             "collisionCellSize=$collisionCellSize, overlayKey=$overlayKey, overlay=$overlay, frameLimit=$frameLimit, " +
             "timeLimit=$timeLimit, windowMode=$windowMode, cursor=$cursor, screenshot=$screenshot, " +
             "textureFilter=$textureFilter, frameDelta=$frameDelta, atlas=$atlas, storageName=$storageName, " +
-            "storageRoot=$storageRoot, mouseEmulation=$mouseEmulation, touchSimulation=$touchSimulation)"
+            "storageRoot=$storageRoot, mouseEmulation=$mouseEmulation, touchSimulation=$touchSimulation, " +
+            "designSize=$designSize)"
 
     /**
      * Returns a config with the settings passed replaced and every other setting of this one kept.
@@ -316,6 +329,7 @@ public class AppConfig(
         storageRoot: String? = this.storageRoot,
         mouseEmulation: MouseEmulation = this.mouseEmulation,
         touchSimulation: TouchSimulation = this.touchSimulation,
+        designSize: DesignSize? = this.designSize,
     ): AppConfig = AppConfig(
         title = title,
         width = width,
@@ -344,6 +358,7 @@ public class AppConfig(
         storageRoot = storageRoot,
         mouseEmulation = mouseEmulation,
         touchSimulation = touchSimulation,
+        designSize = designSize,
     )
 
     /** Creates configs from the process environment. */
