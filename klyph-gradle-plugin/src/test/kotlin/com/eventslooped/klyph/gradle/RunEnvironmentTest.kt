@@ -27,7 +27,7 @@ class RunEnvironmentTest {
         val names = listOf(
             "SPRITES", "CHILDREN", "TEXTURES", "INTERPOLATE", "FRAMES", "SECONDS", "OFFSCREEN",
             "VSYNC", "VALIDATION", "AUTOPILOT", "MUSIC", "CELL", "OVERLAY", "SCREENSHOT", "FULLSCREEN", "FRAME_DELTA",
-            "ATLAS", "MOVING",
+            "ATLAS", "MOVING", "TOUCH",
         )
         assertEquals(names, RunEnvironment.variables)
         val environment = RunEnvironment.of(property = { "1" }, environment = { null }, rootDirectory = root)
@@ -83,6 +83,12 @@ class RunEnvironmentTest {
             defaults = mapOf("KLYPH_FRAMES" to "2000", "KLYPH_OFFSCREEN" to "1"),
         )
         assertEquals(mapOf("KLYPH_FRAMES" to "10", "KLYPH_OFFSCREEN" to "1"), environment)
+    }
+
+    @Test
+    fun touchSimulationReachesTheDesktopAndThePhone() {
+        assertEquals(mapOf("KLYPH_TOUCH" to "1"), RunEnvironment.of(mapOf("klyph.touch" to "1")::get, { null }, root))
+        assertEquals(mapOf("KLYPH_TOUCH" to "1"), RunEnvironment.forDevice(mapOf("klyph.touch" to "1"), emptyMap()))
     }
 
     @Test

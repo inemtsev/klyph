@@ -30,6 +30,12 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `checkIosSetup` checks Xcode, the signing certificate, the team id, the phone, Developer Mode and the app's profile, one line each with the fix.
 - Gradle plugin: without a team id, the phone tasks print the `klyph.ios.teamId` line for each team with a certificate in the keychain.
 - Gradle plugin: `runIosDevice` waits up to a minute for a locked phone to be unlocked, then starts the game.
+- `app.input.fingers`: every finger on a touch screen, each a `Finger` with its position, movement, edges and `isCancelled`.
+- `FingerPressed`, `FingerMoved` and `FingerReleased` events.
+- `AppConfig.mouseEmulation` and `app.input.mouseEmulation`: whether the first finger also drives the mouse, which it does by default; `app.input.mouse.fingerOrNull` tells which finger does.
+- `app.input.lastUsedDevice`: keyboard and mouse, gamepad or touch, for showing the right prompt.
+- `AppConfig.touchSimulation` and `KLYPH_TOUCH=1`: the mouse acts as one finger, to try touch controls on a desktop.
+- Gradle plugin: `-Pklyph.touch=1` passes `KLYPH_TOUCH` to `run`, `runRelease` and `runIosDevice`.
 
 ### Changed
 
@@ -38,6 +44,7 @@ All notable changes to klyph are recorded here. The format follows
 - On a Mac with Xcode, a game with an `ios { }` bundle id adds the two iOS targets without `-Pklyph.targets`.
 - iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
+- On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
 
 ## [1.5.0] - 2026-12-09
 

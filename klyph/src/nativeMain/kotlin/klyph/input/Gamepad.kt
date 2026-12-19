@@ -120,6 +120,28 @@ public class Gamepad internal constructor(
         stickCacheValid = false
     }
 
+    /**
+     * Returns `true` when the stick [axis] belongs to is past [deadZone], as [leftStick] and
+     * [rightStick] measure it, and `false` for a trigger.
+     */
+    internal fun isStickPastDeadZone(axis: GamepadAxis): Boolean {
+        val x: Float
+        val y: Float
+        // Compared by index, so a debug build boxes no value class.
+        when (axis.index) {
+            GamepadAxis.LEFT_X.index, GamepadAxis.LEFT_Y.index -> {
+                x = axis(GamepadAxis.LEFT_X)
+                y = axis(GamepadAxis.LEFT_Y)
+            }
+            GamepadAxis.RIGHT_X.index, GamepadAxis.RIGHT_Y.index -> {
+                x = axis(GamepadAxis.RIGHT_X)
+                y = axis(GamepadAxis.RIGHT_Y)
+            }
+            else -> return false
+        }
+        return sqrt(x * x + y * y) > deadZone
+    }
+
     /** Releases every button, recording a release edge for each held one, and centers every axis. */
     internal fun releaseAll() {
         buttons.releaseAll()

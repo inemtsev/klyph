@@ -12,6 +12,9 @@ import kotlin.math.sin
  *
  * Positions are in window points with (0, 0) at the top-left corner of the window's client area,
  * the unit of `Window.width`. The position is (0, 0) until the mouse first moves over the window.
+ * On a touch screen the mouse follows a finger, as [Input.mouseEmulation] describes: the first
+ * finger down holds [MouseButton.LEFT] and moves the mouse until it lifts, so mouse code works on
+ * a phone. [fingerOrNull] tells which finger that is.
  * "Just pressed" is `true` for one frame after a button goes down, and "just released" for one
  * frame after it goes up; a click within one frame reads as both. Inside `Phase.FIXED_UPDATE`
  * they are `true` for one fixed step instead, as [isJustPressed] describes. When the window loses
@@ -24,14 +27,29 @@ import kotlin.math.sin
  */
 public class Mouse internal constructor(clock: StepClock) {
     private val buttons = ButtonStates(MouseButton.COUNT, clock)
-    private var x = 0f
-    private var y = 0f
+
+    /** Horizontal position in points, as of the last event. */
+    internal var x = 0f
+        private set
+
+    /** Vertical position in points, as of the last event. */
+    internal var y = 0f
+        private set
+
+    /** Whether an event has placed the mouse yet, as SDL tracks it to drop a first motion that moves nothing. */
+    internal var hasPosition = false
+        private set
+
     private var deltaX = 0f
     private var deltaY = 0f
     private var wheelX = 0f
     private var wheelY = 0f
 
-    /** The mouse's position in window points, as of the last event of this frame. */
+    /**
+     * The mouse's position in window points, as of the last event of this frame. While a finger
+     * drives the mouse it is that finger's position; once the finger lifts it keeps its last value
+     * until the next finger comes down or a real mouse moves.
+     */
     public var position: Vec2 = Vec2.ZERO
         private set
 
@@ -65,6 +83,19 @@ public class Mouse internal constructor(clock: StepClock) {
      */
     public var worldPosition: Vec2 = Vec2.ZERO
         private set
+
+    /**
+     * The finger that drives the mouse, as [Input.mouseEmulation] describes, or `null` while none
+     * does, as with a real mouse. It still names the finger after it lifts, while the release of
+     * [MouseButton.LEFT] it made is being seen: until both a frame and a fixed step have seen it,
+     * as for the finger's place in [Input.fingers]. So a system that reads
+     * `isJustReleased(MouseButton.LEFT)` can ask `fingerOrNull?.isCancelled` whether the player
+     * lifted the finger on purpose. A new finger that comes down and takes the mouse replaces it at
+     * once, and a left press of a real mouse or a pen sets it to `null`, since that click is no
+     * finger's.
+     */
+    public var fingerOrNull: Finger? = null
+        internal set
 
     /** Returns `true` while [button] is held down. */
     public fun isDown(button: MouseButton): Boolean = buttons.isDown(button.index)
@@ -100,6 +131,7 @@ public class Mouse internal constructor(clock: StepClock) {
     internal fun moveTo(x: Float, y: Float) {
         this.x = x
         this.y = y
+        hasPosition = true
     }
 
     internal fun move(x: Float, y: Float, dx: Float, dy: Float) {
@@ -130,21 +162,7 @@ public class Mouse internal constructor(clock: StepClock) {
         if (position.x != x || position.y != y) position = Vec2(x, y)
         delta = vectorOf(delta, deltaX, deltaY)
         wheel = vectorOf(wheel, wheelX, wheelY)
-        val vx = (x - camera.viewportWidth * 0.5f) / camera.zoom
-        val vy = (y - camera.viewportHeight * 0.5f) / camera.zoom
-        val rot = camera.rotation
-        val worldX: Float
-        val worldY: Float
-        if (rot == 0f) {
-            worldX = camera.x + camera.offsetX + vx
-            worldY = camera.y + camera.offsetY + vy
-        } else {
-            val c = cos(rot)
-            val s = sin(rot)
-            worldX = camera.x + camera.offsetX + c * vx - s * vy
-            worldY = camera.y + camera.offsetY + s * vx + c * vy
-        }
-        worldPosition = vectorOf(worldPosition, worldX, worldY)
+        worldPosition = vectorOf(worldPosition, camera.worldXOf(x, y), camera.worldYOf(x, y))
     }
 
     override fun toString(): String = "Mouse(position=$position, down=${buttons.downCount})"
@@ -155,4 +173,50 @@ public class Mouse internal constructor(clock: StepClock) {
         x == 0f && y == 0f -> Vec2.ZERO
         else -> Vec2(x, y)
     }
+}
+
+/**
+ * Names whether the first finger on a touch screen also drives [Input.mouse], set through
+ * `AppConfig.mouseEmulation` and changed at run time through [Input.mouseEmulation].
+ */
+public enum class MouseEmulation {
+    /**
+     * The first finger that touches the screen while no finger drives the mouse holds
+     * [MouseButton.LEFT] and moves the mouse, with the usual mouse events, until it lifts, which
+     * releases the button; a cancelled touch releases it too. Fingers that touch meanwhile never
+     * move the mouse, and none takes over when the first lifts: the mouse follows the next finger
+     * that touches. Code written for the mouse, such as a click or a drag, works on a phone.
+     *
+     * The events follow SDL's own emulation. The touch first places the mouse at the finger, kept
+     * inside the window, with a `MouseMoved` whose `dx` and `dy` are 0 (none when the mouse is
+     * there already), and then presses the button; every move of the finger moves the mouse; the
+     * lift releases the button where the mouse is, with no move to the point of the lift, and the
+     * mouse keeps that place. A touch counts clicks as a mouse button
+     * does: one that comes within 500 ms of the previous touch and no more than 32 points from it
+     * on either axis continues the count, so a double tap gives `clicks = 2`, and any other starts
+     * it again at 1. Unlike SDL's, the count also starts again after a cancelled touch and after
+     * the window loses focus, so the first tap after an interruption is never a double click.
+     *
+     * A real mouse or a pen, which SDL turns into the mouse, shares the left button with the
+     * finger: a real left press while no finger drives the mouse sets [Mouse.fingerOrNull] to
+     * `null`, and a finger whose button a real release has let go of releases nothing as it lifts.
+     */
+    FIRST_FINGER,
+
+    /** No finger drives the mouse; a game that reads [Input.fingers] alone sets it, so a tap is not also a click. */
+    NONE,
+}
+
+/** Returns the world x of the screen point ([x], [y]) in points, as [Mouse.worldPosition] computes it, offsets included. */
+internal fun Camera.worldXOf(x: Float, y: Float): Float {
+    val vx = (x - viewportWidth * 0.5f) / zoom
+    val vy = (y - viewportHeight * 0.5f) / zoom
+    return if (rotation == 0f) this.x + offsetX + vx else this.x + offsetX + cos(rotation) * vx - sin(rotation) * vy
+}
+
+/** Returns the world y of the screen point ([x], [y]) in points, as [Mouse.worldPosition] computes it, offsets included. */
+internal fun Camera.worldYOf(x: Float, y: Float): Float {
+    val vx = (x - viewportWidth * 0.5f) / zoom
+    val vy = (y - viewportHeight * 0.5f) / zoom
+    return if (rotation == 0f) this.y + offsetY + vy else this.y + offsetY + sin(rotation) * vx + cos(rotation) * vy
 }

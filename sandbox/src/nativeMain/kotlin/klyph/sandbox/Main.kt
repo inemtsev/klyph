@@ -10,8 +10,11 @@ import klyph.app.runApp
 import klyph.entity.Transform
 import klyph.event.GamepadConnected
 import klyph.event.GamepadDisconnected
+import klyph.event.FingerPressed
+import klyph.event.FingerReleased
 import klyph.event.KeyPressed
 import klyph.event.MemoryWarningReceived
+import klyph.event.MouseButtonPressed
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
 import klyph.event.WindowResized
@@ -53,7 +56,9 @@ import kotlin.time.Duration.Companion.seconds
  * [LATE_REGION_FRAME], until the window closes, escape is pressed, `KLYPH_FRAMES` frames have run or
  * `KLYPH_SECONDS` seconds have passed. It prints a line for every mouse or gamepad button press,
  * gamepad connection and focus change it sees through `app.input` and the engine events, the manual
- * check of the engine's input path.
+ * check of the engine's input path. It draws a dot under every finger in `app.input.fingers` and
+ * prints a line for every finger that touches, lifts or is cancelled, the phone check of the
+ * fingers; `KLYPH_TOUCH=1` makes the mouse a finger to try it on a desktop.
  *
  * With `KLYPH_EVENTS=1` it skips the engine and runs [printPlatformEvents] instead: a window with
  * no GPU work that prints every platform event, the manual check for keyboard, mouse, gamepad and
@@ -65,7 +70,8 @@ import kotlin.time.Duration.Companion.seconds
  * `KLYPH_OVERLAY=1` to show the debug overlay from the first frame (F3 toggles it either way),
  * `KLYPH_SCREENSHOT=<frame>:<path>` to save that frame as a PNG, `KLYPH_FULLSCREEN=1` to open in
  * fullscreen, `KLYPH_FRAME_DELTA=<seconds>` to advance every frame by the same game time, so two
- * runs save identical PNGs. `KLYPH_EVENTS=1` runs the event printer, which reads the two limits itself.
+ * runs save identical PNGs, `KLYPH_TOUCH=1` to make the mouse act as one finger. `KLYPH_EVENTS=1`
+ * runs the event printer, which reads the two limits itself.
  *
  * On an iPhone or iPad, going to the background writes the frame count to `suspended.txt` in the
  * save folder and prints a line, and a low memory warning prints one, the phone check of the
@@ -113,6 +119,7 @@ fun main() {
         // The camera sways 100 units either way, so the layers of the backdrop scroll by their own factors.
         addSystem(Phase.UPDATE) { app -> app.camera.x = swayCenter + 100f * sin(app.time.frameCount * 0.05f) }
         addSystem(Phase.RENDER) { app -> drawOverlay(app) }
+        addSystem(Phase.RENDER) { app -> drawFingers(app) }
         addSystem(Phase.INPUT) { app -> printInput(app) }
         addSystem(Phase.UPDATE) { app ->
             app.events.forEach<KeyPressed> { if (it.key == KeyCode.ESCAPE) app.quit() }
@@ -195,6 +202,28 @@ private fun drawOverlay(app: App) {
 }
 
 /**
+ * Draws a dot under every finger in `app.input.fingers`, in screen space over everything: yellow
+ * while it is down, grey in the frame it lifted in and red when its touch was cancelled. The disc
+ * is loaded at the first finger, so a run without one draws what it drew before fingers existed.
+ */
+private fun drawFingers(app: App) {
+    val fingers = app.input.fingers
+    if (fingers.isEmpty()) return
+    val disc = app.assets.disc(FINGER_DOT)
+    for (finger in fingers) {
+        val color = when {
+            finger.isDown -> Color(red = 1f, green = 0.85f, blue = 0.2f, alpha = 0.8f)
+            finger.isCancelled -> Color(red = 1f, green = 0.2f, blue = 0.2f, alpha = 0.8f)
+            else -> Color(red = 0.7f, green = 0.7f, blue = 0.7f, alpha = 0.8f)
+        }
+        app.canvas.drawSprite(disc, x = finger.position.x, y = finger.position.y, color = color, layer = 100)
+    }
+}
+
+/** The diameter in points of the dot [drawFingers] draws under a finger, about a fingertip. */
+private const val FINGER_DOT = 64
+
+/**
  * Adds two [ParallaxLayer] sprites: a row of green blocks that scrolls at half the camera's speed
  * and a seamless band of cloud at a quarter of it. Both repeat along x, so the view is covered
  * whatever the camera does. At the starting camera, world and screen coordinates agree, so the
@@ -275,14 +304,27 @@ private fun addAtlasSprite(app: App, path: String, x: Float, y: Float, width: Fl
     println("Frame ${app.time.frameCount + 1}: $path packed as $region.")
 }
 
-/** Prints the mouse and gamepad buttons that went down this frame, gamepad connections and focus changes. */
+/**
+ * Prints the mouse buttons that went down this frame with their click count, the gamepad buttons
+ * that went down, the fingers that touched, lifted or were cancelled, gamepad connections and
+ * focus changes.
+ */
 private fun printInput(app: App) {
     val input = app.input
-    for (index in 0 until MouseButton.COUNT) {
-        val button = MouseButton(index)
-        if (input.mouse.isJustPressed(button)) {
-            println("Mouse $button pressed at ${input.mouse.position}, world ${input.mouse.worldPosition}.")
-        }
+    app.events.forEach<MouseButtonPressed> {
+        // A finger drives the left button only; fingerOrNull still names it in the frame of a quick tap's release.
+        val by = if (it.button == MouseButton.LEFT && input.mouse.fingerOrNull != null) " by a finger" else ""
+        println(
+            "Mouse ${it.button} pressed$by at (${it.x}, ${it.y}), click ${it.clicks}, world ${input.mouse.worldPosition}, " +
+                "last used ${input.lastUsedDevice}.",
+        )
+    }
+    app.events.forEach<FingerPressed> {
+        println("Finger pressed at (${it.x}, ${it.y}), world ${it.finger.worldPosition}, ${fingersDownOf(app)} down.")
+    }
+    app.events.forEach<FingerReleased> {
+        val what = if (it.isCancelled) "cancelled" else "released"
+        println("Finger $what at (${it.x}, ${it.y}), ${fingersDownOf(app)} down.")
     }
     for (gamepad in input.gamepads) {
         for (index in 0 until GamepadButton.COUNT) {
@@ -296,6 +338,12 @@ private fun printInput(app: App) {
     app.events.forEach<GamepadDisconnected> { println("Disconnected: $it, $input.") }
     app.events.forEach<WindowFocusGained> { println("Focus gained, ${app.time}.") }
     app.events.forEach<WindowFocusLost> { println("Focus lost, $input, ${app.time}.") }
+}
+
+/** Returns how many fingers are down now, as "1 finger" or "3 fingers". */
+private fun fingersDownOf(app: App): String {
+    val count = app.input.fingers.count { it.isDown }
+    return if (count == 1) "1 finger" else "$count fingers"
 }
 
 /**

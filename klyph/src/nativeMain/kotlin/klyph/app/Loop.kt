@@ -14,10 +14,6 @@ import klyph.event.GamepadConnected
 import klyph.event.GamepadDisconnected
 import klyph.event.KeyPressed
 import klyph.event.KeyReleased
-import klyph.event.MouseButtonPressed
-import klyph.event.MouseButtonReleased
-import klyph.event.MouseMoved
-import klyph.event.MouseWheelScrolled
 import klyph.event.QuitRequested
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
@@ -509,15 +505,7 @@ private class FrameLoop(
                 PlatformEventKind.KEY_DOWN ->
                     events.publish(KeyPressed(pump.keyCode, isRepeat = pump.isRepeat, pump.scancode))
                 PlatformEventKind.KEY_UP -> events.publish(KeyReleased(pump.keyCode, pump.scancode))
-                PlatformEventKind.MOUSE_MOVED ->
-                    events.publish(MouseMoved(x = pump.mouseX, y = pump.mouseY, dx = pump.mouseDx, dy = pump.mouseDy))
-                PlatformEventKind.MOUSE_BUTTON_DOWN -> events.publish(
-                    MouseButtonPressed(pump.mouseButton, x = pump.mouseX, y = pump.mouseY, clicks = pump.mouseClicks),
-                )
-                PlatformEventKind.MOUSE_BUTTON_UP ->
-                    events.publish(MouseButtonReleased(pump.mouseButton, x = pump.mouseX, y = pump.mouseY))
-                PlatformEventKind.MOUSE_WHEEL ->
-                    events.publish(MouseWheelScrolled(dx = pump.mouseDx, dy = pump.mouseDy))
+                // App.input publishes the mouse and finger events, since a finger can drive the mouse and the mouse act as a finger.
                 else -> publishDeviceOrWindowEvent()
             }
         }

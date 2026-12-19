@@ -1,5 +1,6 @@
 package klyph.event
 
+import klyph.input.Finger
 import klyph.platform.GamepadButton
 import klyph.platform.GamepadId
 import klyph.platform.KeyCode
@@ -97,7 +98,9 @@ public class KeyReleased(
  * the previous move. Positive [dx] is to the right and positive [dy] is down.
  *
  * Several moves can arrive in one frame; `App.input.mouse` holds the last position and the summed
- * movement.
+ * movement. On a touch screen the engine also publishes it for the finger that drives the mouse,
+ * as `App.input.mouseEmulation` describes: as the finger touches, with [dx] and [dy] 0, to place
+ * the mouse there unless it is there already, and as it moves.
  */
 public class MouseMoved(
     /** The new horizontal position in window points. */
@@ -120,6 +123,11 @@ public class MouseMoved(
 /**
  * Published when [button] goes down with the mouse at ([x], [y]) in window points. [clicks]
  * counts presses in quick succession: 1 for a single click, 2 for a double click, and so on.
+ *
+ * On a touch screen it is also published, for [MouseButton.LEFT], when the finger that drives the
+ * mouse touches, as `App.input.mouseEmulation` describes, after the [MouseMoved] that places the
+ * mouse; [clicks] counts quick taps as it counts clicks, and [FingerPressed] reports the same
+ * touch.
  */
 public class MouseButtonPressed(
     /** The button that went down. */
@@ -140,7 +148,11 @@ public class MouseButtonPressed(
     override fun toString(): String = "MouseButtonPressed(button=$button, x=$x, y=$y, clicks=$clicks)"
 }
 
-/** Published when [button] goes up with the mouse at ([x], [y]) in window points. */
+/**
+ * Published when [button] goes up with the mouse at ([x], [y]) in window points, and on a touch
+ * screen when the finger that drives the mouse lifts or its touch is cancelled. Then ([x], [y]) is
+ * where the mouse is, kept inside the window, which can differ from the point of the lift.
+ */
 public class MouseButtonReleased(
     /** The button that went up. */
     public val button: MouseButton,
@@ -173,6 +185,86 @@ public class MouseWheelScrolled(
     override fun hashCode(): Int = 31 * dx.hashCode() + dy.hashCode()
 
     override fun toString(): String = "MouseWheelScrolled(dx=$dx, dy=$dy)"
+}
+
+/**
+ * Published when [finger] touches the screen at ([x], [y]) in window points. The finger is in
+ * `App.input.fingers` by the time the event is read; it moves on, while the event keeps the
+ * position of the touch.
+ *
+ * When the finger drives the mouse, as `App.input.mouseEmulation` describes, a [MouseMoved] that
+ * places the mouse, unless the mouse is there already, and a [MouseButtonPressed] for
+ * [MouseButton.LEFT] are published after it.
+ */
+public class FingerPressed(
+    /** The finger that touched the screen. */
+    public val finger: Finger,
+    /** The horizontal position of the touch in window points. */
+    public val x: Float,
+    /** The vertical position of the touch in window points. */
+    public val y: Float,
+) {
+    override fun equals(other: Any?): Boolean = other is FingerPressed && finger === other.finger && x.equals(other.x) && y.equals(other.y)
+
+    override fun hashCode(): Int = 31 * (31 * finger.hashCode() + x.hashCode()) + y.hashCode()
+
+    override fun toString(): String = "FingerPressed(finger=$finger, x=$x, y=$y)"
+}
+
+/**
+ * Published when [finger] moves on the screen to ([x], [y]) in window points, by [dx] and [dy]
+ * points since its previous event. Positive [dx] is to the right and positive [dy] is down.
+ *
+ * Several moves can arrive in one frame; the finger holds the last position and the summed
+ * movement. When the finger drives the mouse, a [MouseMoved] is published too.
+ */
+public class FingerMoved(
+    /** The finger that moved. */
+    public val finger: Finger,
+    /** The new horizontal position in window points. */
+    public val x: Float,
+    /** The new vertical position in window points. */
+    public val y: Float,
+    /** The horizontal movement since the previous event, in points. */
+    public val dx: Float,
+    /** The vertical movement since the previous event, in points. */
+    public val dy: Float,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is FingerMoved && finger === other.finger && x.equals(other.x) && y.equals(other.y) && dx.equals(other.dx) &&
+            dy.equals(other.dy)
+
+    override fun hashCode(): Int =
+        31 * (31 * (31 * (31 * finger.hashCode() + x.hashCode()) + y.hashCode()) + dx.hashCode()) + dy.hashCode()
+
+    override fun toString(): String = "FingerMoved(finger=$finger, x=$x, y=$y, dx=$dx, dy=$dy)"
+}
+
+/**
+ * Published when [finger] lifts off the screen at ([x], [y]) in window points, or when the system
+ * takes its touch away, as an iPhone does when Control Center opens or a call comes in, and as the
+ * window loses focus. Then [isCancelled] is `true`: the player did not lift the finger on purpose,
+ * so a game should not act on the lift.
+ *
+ * When the finger drives the mouse, a [MouseButtonReleased] for [MouseButton.LEFT] is published
+ * too, cancelled or not.
+ */
+public class FingerReleased(
+    /** The finger that lifted. */
+    public val finger: Finger,
+    /** The horizontal position of the lift in window points. */
+    public val x: Float,
+    /** The vertical position of the lift in window points. */
+    public val y: Float,
+    /** `true` when the system took the touch away instead of the player lifting the finger. */
+    public val isCancelled: Boolean,
+) {
+    override fun equals(other: Any?): Boolean =
+        other is FingerReleased && finger === other.finger && x.equals(other.x) && y.equals(other.y) && isCancelled == other.isCancelled
+
+    override fun hashCode(): Int = 31 * (31 * (31 * finger.hashCode() + x.hashCode()) + y.hashCode()) + isCancelled.hashCode()
+
+    override fun toString(): String = "FingerReleased(finger=$finger, x=$x, y=$y, isCancelled=$isCancelled)"
 }
 
 /**

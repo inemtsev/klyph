@@ -6,6 +6,7 @@ import klyph.event.MemoryWarningReceived
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
 import klyph.input.Input
+import klyph.platform.FingerId
 import klyph.platform.KeyCode
 import klyph.platform.LifecycleSignal
 import klyph.platform.PlatformEvent
@@ -99,6 +100,29 @@ class FrameIntakeTest {
         assertTrue(frame())
         assertEquals(0, countOf<WindowFocusLost>())
         assertFalse(input.keyboard.isJustReleased(Scancode.A))
+    }
+
+    @Test
+    fun aFingerLiftedInAFrameCutByTheBackgroundIsListedInTheFirstFrameBack() {
+        assertTrue(frame { input.handle(PlatformEvent.FingerDown(FingerId(1u), x = 10f, y = 10f)) })
+        val finger = input.fingers.single()
+        // A step sees the touch, so only the lift is left for the frames and steps to see.
+        input.beginFixedStep()
+        input.endFixedStep()
+        val cut = frame {
+            input.handle(PlatformEvent.FingerUp(FingerId(1u), x = 10f, y = 10f))
+            lifecycle.handle(LifecycleSignal.WILL_ENTER_BACKGROUND)
+            lifecycle.handle(LifecycleSignal.DID_ENTER_BACKGROUND)
+        }
+        assertFalse(cut)
+        intake.takeInBackground { lifecycle.handle(LifecycleSignal.DID_ENTER_FOREGROUND) }
+        assertTrue(frame())
+        assertEquals(listOf(finger), input.fingers)
+        assertTrue(finger.isJustReleased)
+        input.beginFixedStep()
+        input.endFixedStep()
+        assertTrue(frame())
+        assertTrue(input.fingers.isEmpty())
     }
 
     @Test

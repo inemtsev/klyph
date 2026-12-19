@@ -127,11 +127,12 @@ public class App internal constructor(
     public val collisions: Collisions = Collisions(config.collisionCellSize)
 
     /**
-     * The keyboard, mouse and gamepad state as of this frame. The engine updates it at the start of
-     * [Phase.INPUT], before any system runs, and computes `input.mouse.worldPosition` through
-     * [camera] as it stands then, offset included.
+     * The keyboard, mouse, finger and gamepad state as of this frame. The engine updates it at the
+     * start of [Phase.INPUT], before any system runs, and computes `input.mouse.worldPosition` and
+     * every finger's world position through [camera] as it stands then, offset included. It
+     * publishes the mouse and finger events into [events] as it goes.
      */
-    public val input: Input = Input()
+    public val input: Input = Input(events, config.mouseEmulation, config.touchSimulation, camera)
 
     /**
      * Holds state that belongs to no entity, such as a score or the game's settings, one value per

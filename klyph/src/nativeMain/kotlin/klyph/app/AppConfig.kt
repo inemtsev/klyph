@@ -1,6 +1,8 @@
 package klyph.app
 
 import klyph.audio.AudioConfig
+import klyph.input.MouseEmulation
+import klyph.input.TouchSimulation
 import klyph.platform.Color
 import klyph.platform.CursorMode
 import klyph.platform.GpuValidation
@@ -23,8 +25,8 @@ import kotlin.time.DurationUnit
  * [timeLimit] must not be negative or infinite, [frameDelta] must be above 0, at most
  * 250 milliseconds and at most [maxFixedStepsPerFrame] fixed steps long, [storageName] must be a
  * name a folder can have and [storageRoot] must not be empty. [fromEnvironment] fills
- * the limits and a few other settings, among them [frameDelta], [windowMode] and [screenshot],
- * from `KLYPH_*` environment variables.
+ * the limits and a few other settings, among them [frameDelta], [windowMode], [screenshot] and
+ * [touchSimulation], from `KLYPH_*` environment variables.
  *
  * Two configs are equal when every setting is equal.
  *
@@ -164,6 +166,20 @@ public class AppConfig(
      * desktop; on an iPhone or iPad nothing can be written there. Must not be empty.
      */
     public val storageRoot: String? = null,
+    /**
+     * Whether the first finger on a touch screen also drives `App.input.mouse`, so mouse code
+     * works on a phone. [MouseEmulation.FIRST_FINGER], the default, lets it; a game that reads
+     * `App.input.fingers` alone sets [MouseEmulation.NONE]. `App.input.mouseEmulation` starts with
+     * it and changes it at run time.
+     */
+    public val mouseEmulation: MouseEmulation = MouseEmulation.FIRST_FINGER,
+    /**
+     * Whether the mouse acts as one finger, so a game made for a phone can be tried on a desktop.
+     * With [TouchSimulation.MOUSE] the left button is the finger, which drives `App.input.mouse`
+     * as on a phone. [TouchSimulation.NONE], the default, leaves the mouse as it is.
+     * [fromEnvironment] sets it from `KLYPH_TOUCH`.
+     */
+    public val touchSimulation: TouchSimulation = TouchSimulation.NONE,
 ) {
     init {
         require(width > 0) { "Window width $width is not positive." }
@@ -216,7 +232,9 @@ public class AppConfig(
             frameDelta == other.frameDelta &&
             atlas == other.atlas &&
             storageName == other.storageName &&
-            storageRoot == other.storageRoot
+            storageRoot == other.storageRoot &&
+            mouseEmulation == other.mouseEmulation &&
+            touchSimulation == other.touchSimulation
 
     override fun hashCode(): Int {
         var result = title.hashCode()
@@ -244,6 +262,8 @@ public class AppConfig(
         result = 31 * result + atlas.hashCode()
         result = 31 * result + storageName.hashCode()
         result = 31 * result + storageRoot.hashCode()
+        result = 31 * result + mouseEmulation.hashCode()
+        result = 31 * result + touchSimulation.hashCode()
         return result
     }
 
@@ -258,7 +278,7 @@ public class AppConfig(
             "collisionCellSize=$collisionCellSize, overlayKey=$overlayKey, overlay=$overlay, frameLimit=$frameLimit, " +
             "timeLimit=$timeLimit, windowMode=$windowMode, cursor=$cursor, screenshot=$screenshot, " +
             "textureFilter=$textureFilter, frameDelta=$frameDelta, atlas=$atlas, storageName=$storageName, " +
-            "storageRoot=$storageRoot)"
+            "storageRoot=$storageRoot, mouseEmulation=$mouseEmulation, touchSimulation=$touchSimulation)"
 
     /**
      * Returns a config with the settings passed replaced and every other setting of this one kept.
@@ -294,6 +314,8 @@ public class AppConfig(
         atlas: TextureAtlas = this.atlas,
         storageName: String? = this.storageName,
         storageRoot: String? = this.storageRoot,
+        mouseEmulation: MouseEmulation = this.mouseEmulation,
+        touchSimulation: TouchSimulation = this.touchSimulation,
     ): AppConfig = AppConfig(
         title = title,
         width = width,
@@ -320,6 +342,8 @@ public class AppConfig(
         atlas = atlas,
         storageName = storageName,
         storageRoot = storageRoot,
+        mouseEmulation = mouseEmulation,
+        touchSimulation = touchSimulation,
     )
 
     /** Creates configs from the process environment. */
@@ -343,6 +367,8 @@ public class AppConfig(
          * - `KLYPH_OVERLAY=1` sets [overlay] to [OverlayStart.VISIBLE], `0` to [OverlayStart.HIDDEN].
          * - `KLYPH_FULLSCREEN=1` sets [windowMode] to [WindowMode.FULLSCREEN], `0` to [WindowMode.WINDOWED].
          * - `KLYPH_ATLAS=0` sets [atlas] to [TextureAtlas.NONE], `1` to [TextureAtlas.AUTOMATIC].
+         * - `KLYPH_TOUCH=1` sets [touchSimulation] to [TouchSimulation.MOUSE], so the mouse acts as a
+         *   finger, `0` to [TouchSimulation.NONE].
          * - `KLYPH_SCREENSHOT=<frame>:<path>` sets [screenshot] to `Screenshot(frame, path)`, such as
          *   `20:/tmp/shot.png`. The value splits at its first colon, so the path may contain colons.
          *   A value without that form, a frame below 1 or an empty path, is ignored and keeps the
@@ -395,6 +421,7 @@ public class AppConfig(
             val overlay = flag("KLYPH_OVERLAY")
             val fullscreen = flag("KLYPH_FULLSCREEN")
             val atlas = flag("KLYPH_ATLAS")
+            val touch = flag("KLYPH_TOUCH")
             val screenshot = parseScreenshot(read("KLYPH_SCREENSHOT"))
             return base.copy(
                 presentMode = when (vsync) {
@@ -432,6 +459,7 @@ public class AppConfig(
                     true -> TextureAtlas.AUTOMATIC
                     false -> TextureAtlas.NONE
                 },
+                touchSimulation = touch?.let { if (it) TouchSimulation.MOUSE else TouchSimulation.NONE } ?: base.touchSimulation,
             )
         }
     }

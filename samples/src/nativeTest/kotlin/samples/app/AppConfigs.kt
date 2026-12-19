@@ -4,6 +4,8 @@ import klyph.app.AppConfig
 import klyph.app.GpuSync
 import klyph.app.RenderTarget
 import klyph.app.TextureAtlas
+import klyph.input.MouseEmulation
+import klyph.input.TouchSimulation
 import klyph.platform.SamplerFilter
 import klyph.platform.Scancode
 import samples.Sample
@@ -30,6 +32,12 @@ class AppConfigs {
         // assets.region packs files into shared textures; NONE gives each its own, to compare while debugging.
         assertPrints(config.atlas, "AUTOMATIC")
         assertPrints(AppConfig(atlas = TextureAtlas.NONE).atlas, "NONE")
+        // The first finger on a touch screen also drives the mouse; a game that reads its fingers alone turns that off.
+        assertPrints(config.mouseEmulation, "FIRST_FINGER")
+        assertPrints(AppConfig(mouseEmulation = MouseEmulation.NONE).mouseEmulation, "NONE")
+        // The mouse acts as one finger, to try touch controls on a desktop; KLYPH_TOUCH=1 sets it too.
+        assertPrints(config.touchSimulation, "NONE")
+        assertPrints(AppConfig(touchSimulation = TouchSimulation.MOUSE).touchSimulation, "MOUSE")
         assertFailsWith<IllegalArgumentException> { AppConfig(width = 0) }
     }
 

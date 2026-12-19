@@ -8,7 +8,11 @@ import klyph.app.deltaSeconds
 import klyph.entity.Entity
 import klyph.entity.Transform
 import klyph.event.GamepadConnected
+import klyph.event.FingerReleased
 import klyph.event.GamepadDisconnected
+import klyph.input.Finger
+import klyph.input.InputDevice
+import klyph.input.MouseEmulation
 import klyph.input.axis
 import klyph.input.isDown
 import klyph.input.isJustPressed
@@ -97,6 +101,60 @@ class InputGuide {
                 color = Color.WHITE,
                 space = DrawSpace.WORLD,
             )
+        }
+        // end snippet
+    }
+
+    fun App.fingers(player: Entity) {
+        // snippet: fingers
+        var stick: Finger? = null
+        var stickStartX = 0f
+        addSystem(Phase.UPDATE) { app ->
+            val half = app.window.width / 2f
+            for (finger in app.input.fingers) {
+                if (!finger.isJustPressed) continue
+                // A touch on the left half takes the stick, one on the right half fires.
+                if (finger.position.x < half && stick == null) {
+                    stick = finger
+                    stickStartX = finger.position.x
+                } else if (finger.position.x >= half) {
+                    println("Fire at ${finger.worldPosition}")
+                }
+            }
+            // The Finger object is safe to keep; once it lifts it reads as up for good.
+            val held = stick ?: return@addSystem
+            if (held.isDown) {
+                val push = (held.position.x - stickStartX).coerceIn(-60f, 60f) / 60f
+                app.world.get(player, Transform).x += push * 300f * app.time.deltaSeconds
+            } else {
+                stick = null
+            }
+        }
+        // end snippet
+    }
+
+    fun App.fingersAlone() {
+        // snippet: fingers-alone
+        // This game reads its fingers itself, so a tap is not also a click.
+        input.mouseEmulation = MouseEmulation.NONE
+        addSystem(Phase.INPUT) { app ->
+            app.events.forEach<FingerReleased> { event ->
+                // A cancelled touch was taken away by the system, not lifted by the player.
+                if (!event.isCancelled) println("Tap ended at (${event.x}, ${event.y}), ${event.finger}")
+            }
+        }
+        // end snippet
+    }
+
+    fun App.prompt() {
+        // snippet: prompt
+        addSystem(Phase.RENDER) { app ->
+            val prompt = when (app.input.lastUsedDevice) {
+                InputDevice.TOUCH -> "Tap to start"
+                InputDevice.GAMEPAD -> "Press A to start"
+                InputDevice.KEYBOARD_MOUSE -> "Press Space to start"
+            }
+            app.canvas.drawText(app.assets.defaultFont, prompt, x = 20f, y = 20f, scale = 2f)
         }
         // end snippet
     }
