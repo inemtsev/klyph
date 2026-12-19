@@ -144,6 +144,35 @@ addSystem(Phase.RENDER) { app ->
 Many parameters share the type `Float`, so pass them by name. Rectangles and the built-in font
 are drawn from the same texture, so a panel and its text in one layer share a draw call.
 
+## Keeping the HUD inside the safe area
+
+A phone's screen is not a clean rectangle. The camera housing, the rounded corners and the home
+indicator cover parts of it, and which parts depends on how the phone is held. `app.window.safeArea`
+is the `Rect` that nothing covers, in the same points as `DrawSpace.SCREEN`. On a desktop it is the
+whole window. `SCREEN` still starts at the window's corner, so add the safe area's `x` and `y` to
+whatever the player must read or touch, and measure from its right and bottom edges for the other
+corners:
+
+<!-- snippet: safe-area -->
+```kotlin
+val font = assets.defaultFont
+val button = Color.WHITE.withAlpha(0.3f)
+addSystem(Phase.RENDER) { app ->
+    // The part of the window that no camera housing, rounded corner or home indicator covers.
+    val safe = app.window.safeArea
+    // The score keeps to the safe area's top-left corner, a pause button to its top-right one.
+    app.canvas.drawText(font, "Score 120", x = safe.x + 12f, y = safe.y + 12f, scale = 3f)
+    app.canvas.drawRect(x = safe.x + safe.width - 56f, y = safe.y + 12f, width = 44f, height = 44f, color = button)
+}
+```
+
+Reading it in the RENDER system keeps the HUD in place as the phone turns. A game that lays out its
+HUD once can wait for `WindowSafeAreaChanged` instead, which carries the new rectangle. Keep the
+world and the background across the whole window, so the covered strips show the game rather than
+an empty band. Which way the phone may be held is set in the Gradle build with
+`ios { orientation = landscape }`; see the plugin's
+[README](https://github.com/inemtsev/klyph/blob/main/klyph-gradle-plugin/README.md#ios-apps).
+
 ## A sky under the world
 
 `DrawSpace.BACKGROUND` is the space for a sky: one canvas call a frame and no entity, drawn under
@@ -197,7 +226,7 @@ addSystem(Phase.RENDER) { app ->
 
 ## The debug overlay
 
-F3 shows and hides the debug overlay in the window's top-left corner: the frame rate, the frame
+F3 shows and hides the debug overlay in the top-left corner of the safe area: the frame rate, the frame
 time and the time of each phase and engine step, the counts of entities, sprites, draw calls,
 audio voices and fixed steps, and a graph of the last 60 frame times with a line at
 the fixed step. Every number describes the previous frame. It draws on the canvas in screen space
@@ -205,8 +234,9 @@ at the highest layer with the built-in font, so it covers the game's own drawing
 allocates nothing once its buffers have grown.
 
 `AppConfig.overlayKey` picks another key, or `null` for none. `AppConfig.overlay =
-OverlayStart.VISIBLE` shows it from the first frame, as does `KLYPH_OVERLAY=1`, and
-`app.overlay.isVisible` switches it from code:
+OverlayStart.VISIBLE` shows it from the first frame, as does `KLYPH_OVERLAY=1`, which is how a
+run on a phone, with no keyboard, shows it (`-Pklyph.overlay=1`), and `app.overlay.isVisible`
+switches it from code:
 
 <!-- snippet: overlay -->
 ```kotlin

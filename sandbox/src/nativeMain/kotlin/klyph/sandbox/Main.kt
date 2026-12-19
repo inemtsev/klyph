@@ -18,6 +18,8 @@ import klyph.event.MouseButtonPressed
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
 import klyph.event.WindowResized
+import klyph.event.WindowSafeAreaChanged
+import klyph.app.safeArea
 import klyph.math.degrees
 import klyph.platform.GamepadButton
 import klyph.platform.EventPump
@@ -58,7 +60,9 @@ import kotlin.time.Duration.Companion.seconds
  * gamepad connection and focus change it sees through `app.input` and the engine events, the manual
  * check of the engine's input path. It draws a dot under every finger in `app.input.fingers` and
  * prints a line for every finger that touches, lifts or is cancelled, the phone check of the
- * fingers; `KLYPH_TOUCH=1` makes the mouse a finger to try it on a desktop.
+ * fingers; `KLYPH_TOUCH=1` makes the mouse a finger to try it on a desktop. It outlines the
+ * window's safe area in green, keeps its screen-space text inside it and prints every change, the
+ * phone check of the safe area, which its `ios { }` block lets turn.
  *
  * With `KLYPH_EVENTS=1` it skips the engine and runs [printPlatformEvents] instead: a window with
  * no GPU work that prints every platform event, the manual check for keyboard, mouse, gamepad and
@@ -93,6 +97,7 @@ fun main() {
         var swayCenter = 0f
         addSystem(Phase.STARTUP) { app ->
             println("${app.assets}, ${app.camera}, validation: ${config.validation}")
+            println("Safe area: ${app.window.safeArea} in a ${app.window.width}x${app.window.height} window.")
             swayCenter = app.camera.x
             // A world-space label, drawn through the camera by the sprite pass.
             val label = app.world.create()
@@ -180,13 +185,16 @@ private fun addWindowControls(app: App) {
             println("Cursor: ${cursorNames[cursorStep]}, ${window.cursor}.")
         }
         app.events.forEach<WindowResized> { println("Resized: $it, ${window.width}x${window.height} points, ${app.camera}.") }
+        app.events.forEach<WindowSafeAreaChanged> { println("Safe area: ${it.safeArea} in a ${window.width}x${window.height} window.") }
     }
 }
 
 /**
  * Draws a sky in the background space, a square in world space and, in screen space, a panel with
- * the frame number in the built-in font and a right-aligned line at the window's right edge, so a
- * run covers all three draw spaces and the built-in font.
+ * the frame number in the built-in font and a right-aligned line, both inside the window's safe
+ * area, and a line along the safe area's edges, so a run covers all three draw spaces and the
+ * built-in font. On a desktop the safe area is the whole window, so the outline runs along its
+ * edges and the text sits where it always did.
  */
 private fun drawOverlay(app: App) {
     val canvas = app.canvas
@@ -194,12 +202,23 @@ private fun drawOverlay(app: App) {
     val sky = Color(red = 0.1f, green = 0.12f, blue = 0.25f)
     val windowWidth = app.window.width.toFloat()
     val windowHeight = app.window.height.toFloat()
+    val safe = app.window.safeArea
     canvas.drawRect(x = 0f, y = 0f, width = windowWidth, height = windowHeight, color = sky, space = DrawSpace.BACKGROUND)
     canvas.drawRect(x = 40f, y = 200f, width = 64f, height = 64f, color = Color(red = 0.3f, green = 0.6f, blue = 1f), space = DrawSpace.WORLD)
-    canvas.drawRect(x = 8f, y = 8f, width = 220f, height = 28f, color = Color(red = 0f, green = 0f, blue = 0f, alpha = 0.6f), space = DrawSpace.SCREEN)
-    canvas.drawText(font, "frame ${app.time.frameCount}", x = 14f, y = 14f, scale = 2f, shadow = TextShadow())
-    canvas.drawText(font, "klyph sandbox", x = app.window.width - 8f, y = 14f, scale = 2f, align = TextAlign.RIGHT)
+    val panel = Color(red = 0f, green = 0f, blue = 0f, alpha = 0.6f)
+    canvas.drawRect(x = safe.x + 8f, y = safe.y + 8f, width = 220f, height = 28f, color = panel)
+    canvas.drawText(font, "frame ${app.time.frameCount}", x = safe.x + 14f, y = safe.y + 14f, scale = 2f, shadow = TextShadow())
+    canvas.drawText(font, "klyph sandbox", x = safe.x + safe.width - 8f, y = safe.y + 14f, scale = 2f, align = TextAlign.RIGHT)
+    val edge = Color(red = 0.2f, green = 1f, blue = 0.4f)
+    val line = SAFE_AREA_LINE
+    canvas.drawRect(x = safe.x, y = safe.y, width = safe.width, height = line, color = edge, layer = 50)
+    canvas.drawRect(x = safe.x, y = safe.y + safe.height - line, width = safe.width, height = line, color = edge, layer = 50)
+    canvas.drawRect(x = safe.x, y = safe.y, width = line, height = safe.height, color = edge, layer = 50)
+    canvas.drawRect(x = safe.x + safe.width - line, y = safe.y, width = line, height = safe.height, color = edge, layer = 50)
 }
+
+/** Thickness in points of the line [drawOverlay] draws along the safe area's edges. */
+private const val SAFE_AREA_LINE = 2f
 
 /**
  * Draws a dot under every finger in `app.input.fingers`, in screen space over everything: yellow

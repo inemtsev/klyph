@@ -46,4 +46,41 @@ public abstract class KlyphIosExtension {
      * sign after `openIosProject`.
      */
     public abstract val teamId: Property<String>
+
+    /**
+     * Which way the player holds the phone or iPad: [landscape], the default, [portrait] or
+     * [any], given by name inside the block, as in `orientation = portrait`. The plugin writes
+     * it into the app's `Info.plist`, so the launch screen comes up the right way; the engine
+     * reads nothing about it while the game runs. Landscape and portrait each allow both ways
+     * round, except that an iPhone is never upside down in portrait, and [any] allows all of
+     * them. A turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or the
+     * area changes, as between portrait and landscape, and may publish nothing between the two
+     * landscapes. A game locked to [landscape] or [portrait] runs full screen on an iPad, with no
+     * Split View.
+     */
+    public abstract val orientation: Property<IosOrientation>
+
+    /** [IosOrientation.LANDSCAPE], for `orientation = landscape`. */
+    public val landscape: IosOrientation
+        get() = IosOrientation.LANDSCAPE
+
+    /** [IosOrientation.PORTRAIT], for `orientation = portrait`. */
+    public val portrait: IosOrientation
+        get() = IosOrientation.PORTRAIT
+
+    /** [IosOrientation.ANY], for `orientation = any`. */
+    public val any: IosOrientation
+        get() = IosOrientation.ANY
+}
+
+/** The ways an iOS app may be held, set with `klyph { ios { orientation } }`. */
+public enum class IosOrientation {
+    /** Wider than tall, with the home indicator to the left or to the right. */
+    LANDSCAPE,
+
+    /** Taller than wide, the right way up; an iPad also upside down. */
+    PORTRAIT,
+
+    /** Every orientation of [LANDSCAPE] and [PORTRAIT]. */
+    ANY,
 }

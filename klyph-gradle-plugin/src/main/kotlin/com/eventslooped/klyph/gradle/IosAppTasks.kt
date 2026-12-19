@@ -52,6 +52,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             this.bundleId.set(bundleId)
             displayName.set(extension.ios.displayName.map { it.trim() }.filter { it.isNotEmpty() }.orElse(project.name))
             marketingVersion.set(IosApp.marketingVersion(project.version.toString()))
+            orientation.set(extension.ios.orientation)
             if (team != null) {
                 this.teamId.set(team.value)
                 teamIdSource.set(team.source)

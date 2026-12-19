@@ -12,6 +12,7 @@ internal class XcodeProjectSpec(
     val bundleId: String,
     val displayName: String,
     val marketingVersion: String,
+    val orientation: IosOrientation,
     val teamId: String?,
     val hasIcon: Boolean,
     val xcframework: String,
@@ -54,10 +55,23 @@ internal object XcodeProject {
     /** File name of the icon inside the catalog's `AppIcon.appiconset`. */
     const val ICON_FILE: String = "icon.png"
 
-    private const val IPHONE_ORIENTATIONS =
-        "UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
-    private const val IPAD_ORIENTATIONS =
-        "UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    private const val LANDSCAPE = "UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight"
+    private const val PORTRAIT = "UIInterfaceOrientationPortrait"
+    private const val UPSIDE_DOWN = "UIInterfaceOrientationPortraitUpsideDown"
+
+    /** Returns the `UISupportedInterfaceOrientations` of an iPhone for [orientation]: never upside down, as iOS asks. */
+    private fun iphoneOrientations(orientation: IosOrientation): String = when (orientation) {
+        IosOrientation.LANDSCAPE -> LANDSCAPE
+        IosOrientation.PORTRAIT -> PORTRAIT
+        IosOrientation.ANY -> "$PORTRAIT $LANDSCAPE"
+    }
+
+    /** Returns the `UISupportedInterfaceOrientations` of an iPad for [orientation]: each one both ways round. */
+    private fun ipadOrientations(orientation: IosOrientation): String = when (orientation) {
+        IosOrientation.LANDSCAPE -> LANDSCAPE
+        IosOrientation.PORTRAIT -> "$PORTRAIT $UPSIDE_DOWN"
+        IosOrientation.ANY -> "$PORTRAIT $UPSIDE_DOWN $LANDSCAPE"
+    }
 
     private const val PROJECT = "A00000000000000000000001"
     private const val PROJECT_CONFIGURATIONS = "A10000000000000000000001"
@@ -304,8 +318,12 @@ internal object XcodeProject {
         "INFOPLIST_KEY_CFBundleDisplayName" to spec.displayName,
         "INFOPLIST_KEY_UIApplicationSupportsIndirectInputEvents" to "YES",
         "INFOPLIST_KEY_UILaunchScreen_Generation" to "YES",
-        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" to IPAD_ORIENTATIONS,
-        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" to IPHONE_ORIENTATIONS,
+        // iOS refuses an iPad app that may share the screen unless it allows every orientation.
+        if (spec.orientation == IosOrientation.ANY) null else "INFOPLIST_KEY_UIRequiresFullScreen" to "YES",
+        // Hidden from the launch on; the engine's borderless window keeps it hidden after that.
+        "INFOPLIST_KEY_UIStatusBarHidden" to "YES",
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad" to ipadOrientations(spec.orientation),
+        "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone" to iphoneOrientations(spec.orientation),
         "IPHONEOS_DEPLOYMENT_TARGET" to "15.0",
         "LD_RUNPATH_SEARCH_PATHS" to "$(inherited) @executable_path/Frameworks",
         "MARKETING_VERSION" to spec.marketingVersion,
