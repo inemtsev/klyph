@@ -207,8 +207,9 @@ inside the window, with a `MouseMoved` of no movement, then presses the button; 
 it where the mouse is. Touches count clicks as a mouse does, so a second tap within 500 ms and 32
 points of the first gives `MouseButtonPressed` with `clicks = 2`. `mouse.position` keeps its last
 value while no finger is down. `mouse.fingerOrNull` is the finger that drives the mouse, and it
-still names that finger in the frames and fixed steps that see its release, so code that reads
-`isJustReleased(MouseButton.LEFT)` can ask `mouse.fingerOrNull?.isCancelled`. A game that reads
+still names that finger in the frames and fixed steps that see its release, until a real mouse
+clicks, so code that reads `isJustReleased(MouseButton.LEFT)` can ask
+`mouse.fingerOrNull?.isCancelled`. A game that reads
 its fingers itself turns this off with
 `AppConfig(mouseEmulation = MouseEmulation.NONE)`, or at run time:
 

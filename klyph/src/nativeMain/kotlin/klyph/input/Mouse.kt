@@ -91,7 +91,8 @@ public class Mouse internal constructor(clock: StepClock) {
      * as for the finger's place in [Input.fingers]. So a system that reads
      * `isJustReleased(MouseButton.LEFT)` can ask `fingerOrNull?.isCancelled` whether the player
      * lifted the finger on purpose. A new finger that comes down and takes the mouse replaces it at
-     * once.
+     * once, and a left press of a real mouse or a pen sets it to `null`, since that click is no
+     * finger's.
      */
     public var fingerOrNull: Finger? = null
         internal set
@@ -193,7 +194,12 @@ public enum class MouseEmulation {
      * mouse keeps that place. A touch counts clicks as a mouse button
      * does: one that comes within 500 ms of the previous touch and no more than 32 points from it
      * on either axis continues the count, so a double tap gives `clicks = 2`, and any other starts
-     * it again at 1.
+     * it again at 1. Unlike SDL's, the count also starts again after a cancelled touch and after
+     * the window loses focus, so the first tap after an interruption is never a double click.
+     *
+     * A real mouse or a pen, which SDL turns into the mouse, shares the left button with the
+     * finger: a real left press while no finger drives the mouse sets [Mouse.fingerOrNull] to
+     * `null`, and a finger whose button a real release has let go of releases nothing as it lifts.
      */
     FIRST_FINGER,
 

@@ -59,7 +59,7 @@ internal class Fingers(private val clock: StepClock) {
         }
     }
 
-    /** Computes every listed finger's world position through [camera]. */
+    /** Computes the world position through [camera] of every listed finger that is down or lifted this frame. */
     fun endFrame(camera: Camera) {
         for (i in 0 until all.size) all[i].endFrame(camera)
     }

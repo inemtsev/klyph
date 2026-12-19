@@ -14,6 +14,7 @@ import sdl3.SDL_EVENT_MOUSE_MOTION
 import sdl3.SDL_Event
 import sdl3.SDL_GetHint
 import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
+import sdl3.SDL_HINT_PEN_TOUCH_EVENTS
 import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
 import sdl3.SDL_PushEvent
 import kotlin.test.AfterTest
@@ -224,6 +225,7 @@ class FingerEventsTest {
         pump().use {
             assertEquals("0", SDL_GetHint(SDL_HINT_TOUCH_MOUSE_EVENTS)?.toKString())
             assertEquals("0", SDL_GetHint(SDL_HINT_MOUSE_TOUCH_EVENTS)?.toKString())
+            assertEquals("0", SDL_GetHint(SDL_HINT_PEN_TOUCH_EVENTS)?.toKString())
         }
     }
 

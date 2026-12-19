@@ -79,8 +79,9 @@ public class Finger internal constructor(
     /**
      * The world point under the finger, [position] seen through `App.camera` as the camera stood at
      * the start of this frame's `Phase.INPUT`, offsets included, as [Mouse.worldPosition] is. The
-     * engine updates it every frame the finger is in [Input.fingers], so it follows the camera
-     * while the finger is held still.
+     * engine updates it every frame the finger is down, so it follows the camera while the finger
+     * is held still, and a last time in the frame the finger lifts in; after that it holds the
+     * world point where the finger lifted, however the camera moves.
      */
     public val worldPosition: Vec2
         get() {
@@ -158,8 +159,12 @@ public class Finger internal constructor(
         deltaY = 0f
     }
 
-    /** Computes the world position through [camera], whose screen coordinates are points. */
+    /**
+     * Computes the world position through [camera], whose screen coordinates are points, while the
+     * finger is down and in the frame it lifted in, and leaves it as it was after that.
+     */
     internal fun endFrame(camera: Camera) {
+        if (!isDown && !isReleasedThisFrame) return
         worldX = camera.worldXOf(x, y)
         worldY = camera.worldYOf(x, y)
     }

@@ -240,6 +240,66 @@ class MouseEmulationTest {
     }
 
     @Test
+    fun aTapBeforeAnEarlierOneIsAFirstClick() {
+        assertEquals(1, clicksOfTap(1, 100f, 100f, 1000.milliseconds))
+        assertEquals(1, clicksOfTap(2, 100f, 100f, 900.milliseconds), "A tap timed before the previous one does not continue the count.")
+    }
+
+    @Test
+    fun aCancelledTouchStartsTheCountAgain() {
+        assertEquals(1, clicksOfTap(1, 100f, 100f, 1000.milliseconds))
+        now = 1100.milliseconds
+        frame(down(2, 100f, 100f))
+        assertEquals(2, published<MouseButtonPressed>().single().clicks)
+        frame(cancel(2, 100f, 100f))
+        step { }
+        assertEquals(1, clicksOfTap(3, 100f, 100f, 1200.milliseconds), "Unlike SDL's, the count does not carry over a cancelled touch.")
+    }
+
+    @Test
+    fun aFocusLossStartsTheCountAgain() {
+        assertEquals(1, clicksOfTap(1, 100f, 100f, 1000.milliseconds))
+        frame(PlatformEvent.WindowFocusLost)
+        assertEquals(1, clicksOfTap(2, 100f, 100f, 1100.milliseconds), "Unlike SDL's, the count does not carry over a focus loss.")
+    }
+
+    @Test
+    fun aRealLeftPressAfterATapIsNotTheFingers() {
+        val mouse = input.mouse
+        frame(down(1, 10f, 10f), up(1, 10f, 10f))
+        val finger = input.fingers.single()
+        assertSame(finger, mouse.fingerOrNull)
+        // A real mouse, or an Apple Pencil, which SDL makes the mouse, clicks before a step has seen the tap.
+        frame(PlatformEvent.MouseButtonDown(MouseButton.LEFT, 50f, 50f, clicks = 1))
+        assertTrue(mouse.isJustPressed(MouseButton.LEFT))
+        assertNull(mouse.fingerOrNull, "The real click is attributed to no finger.")
+        assertNull(step { mouse.fingerOrNull })
+    }
+
+    @Test
+    fun aRealRightPressLeavesTheLiftedFingerNamed() {
+        frame(down(1, 10f, 10f), up(1, 10f, 10f))
+        val finger = input.fingers.single()
+        frame(PlatformEvent.MouseButtonDown(MouseButton.RIGHT, 50f, 50f, clicks = 1))
+        assertSame(finger, input.mouse.fingerOrNull, "The finger drove the left button, and its release is still to be seen.")
+    }
+
+    @Test
+    fun aRealLeftReleaseBeforeTheLiftLeavesTheLiftNothingToRelease() {
+        val mouse = input.mouse
+        frame(down(1, 10f, 10f))
+        frame(PlatformEvent.MouseButtonUp(MouseButton.LEFT, 10f, 10f))
+        assertFalse(mouse.isDown(MouseButton.LEFT))
+        assertEquals(1, published<MouseButtonReleased>().size)
+        frame(up(1, 12f, 10f))
+        assertEquals(1, published<FingerReleased>().size)
+        assertTrue(published<MouseButtonReleased>().isEmpty(), "The button is up already, so the lift releases nothing.")
+        assertFalse(mouse.isJustReleased(MouseButton.LEFT))
+        frame(down(2, 300f, 300f))
+        assertSame(input.fingers.last(), mouse.fingerOrNull, "The next touch takes the mouse.")
+    }
+
+    @Test
     fun aTapInsideOneFrameNamesItsFingerWhileTheClickIsSeen() {
         val mouse = input.mouse
         frame(down(1, 10f, 10f), up(1, 12f, 10f))

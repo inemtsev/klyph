@@ -19,11 +19,7 @@ import klyph.platform.PlatformEventKind
 import klyph.platform.Scancode
 import klyph.render.Camera
 import kotlin.experimental.ExperimentalNativeApi
-import kotlin.math.abs
-import kotlin.math.max
-import kotlin.math.min
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.milliseconds
 
 /**
  * Holds the state of the keyboard, the mouse, the fingers on a touch screen and every connected
@@ -60,30 +56,14 @@ public class Input internal constructor(
     private val clock = StepClock()
     private val touches = Fingers(clock)
 
-    /** The finger the mouse acts as while its left button is held under [TouchSimulation.MOUSE], or `null`. */
-    private var simulatedFinger: Finger? = null
-
-    /**
-     * The finger down that drives the mouse now, or `null`. [Mouse.fingerOrNull] names it too, and
-     * keeps naming it after the lift until the release has been seen.
-     */
-    private var mouseDriver: Finger? = null
-
-    /** Clicks counted so far by the touches that drove the mouse, 0 before the first. */
-    private var tapCount = 0
-
-    /** When the last touch that drove the mouse came down, by the platform's clock. */
-    private var lastTapTime = Duration.ZERO
-
-    /** Where in points the mouse was put by the last touch that drove it. */
-    private var lastTapX = 0f
-    private var lastTapY = 0f
-
     /** The keyboard's keys. */
     public val keyboard: Keyboard = Keyboard(clock)
 
     /** The mouse's position, movement, wheel and buttons. */
     public val mouse: Mouse = Mouse(clock)
+
+    /** The mouse as a finger drives it. */
+    private val emulated = EmulatedMouse(mouse, events, camera)
 
     /**
      * The connected gamepads, in the order they were connected. The list is a read-only view that
@@ -181,7 +161,7 @@ public class Input internal constructor(
         keyboard.clearEdges()
         mouse.beginFrame()
         touches.beginFrame()
-        if (mouse.fingerOrNull?.isLiftSeen == true) mouse.fingerOrNull = null
+        emulated.beginFrame()
         for (i in 0 until connected.size) connected[i].beginFrame()
     }
 
@@ -256,36 +236,33 @@ public class Input internal constructor(
     private fun moveMouse(x: Float, y: Float, dx: Float, dy: Float) {
         if (touchSimulation == TouchSimulation.MOUSE) {
             // A pointer that hovers is no finger; one dragged with the button held is.
-            simulatedFinger?.let { move(it, x, y, dx, dy) }
+            moveFinger(SIMULATED_FINGER, x, y, dx, dy)
             return
         }
         mouse.move(x, y, dx, dy)
-        publish(MouseMoved(x = x, y = y, dx = dx, dy = dy))
+        events.publish(MouseMoved(x = x, y = y, dx = dx, dy = dy))
     }
 
     private fun pressMouse(button: MouseButton, x: Float, y: Float, clicks: Int, timestamp: Duration) {
         if (touchSimulation == TouchSimulation.MOUSE) {
-            if (button == MouseButton.LEFT && simulatedFinger == null) simulatedFinger = touchOrNull(SIMULATED_FINGER, x, y, timestamp)
+            if (button == MouseButton.LEFT) touch(SIMULATED_FINGER, x, y, timestamp)
             return
         }
+        emulated.notePress(button)
         mouse.moveTo(x, y)
         mouse.press(button)
         lastUsedDevice = InputDevice.KEYBOARD_MOUSE
-        publish(MouseButtonPressed(button, x = x, y = y, clicks = clicks))
+        events.publish(MouseButtonPressed(button, x = x, y = y, clicks = clicks))
     }
 
     private fun releaseMouse(button: MouseButton, x: Float, y: Float) {
         if (touchSimulation == TouchSimulation.MOUSE) {
-            val finger = simulatedFinger
-            if (button == MouseButton.LEFT && finger != null) {
-                simulatedFinger = null
-                lift(finger, x, y, cancelled = false)
-            }
+            if (button == MouseButton.LEFT) liftFinger(SIMULATED_FINGER, x, y, cancelled = false)
             return
         }
         mouse.moveTo(x, y)
         mouse.release(button)
-        publish(MouseButtonReleased(button, x = x, y = y))
+        events.publish(MouseButtonReleased(button, x = x, y = y))
     }
 
     private fun scrollMouse(dx: Float, dy: Float) {
@@ -293,73 +270,33 @@ public class Input internal constructor(
         if (touchSimulation == TouchSimulation.MOUSE) return
         mouse.scroll(dx, dy)
         lastUsedDevice = InputDevice.KEYBOARD_MOUSE
-        publish(MouseWheelScrolled(dx = dx, dy = dy))
-    }
-
-    private fun touch(id: FingerId, x: Float, y: Float, timestamp: Duration) {
-        touchOrNull(id, x, y, timestamp)
+        events.publish(MouseWheelScrolled(dx = dx, dy = dy))
     }
 
     /**
      * Adds the finger [id] down at ([x], [y]), publishes [FingerPressed] and, when the emulation
-     * takes it, makes it drive the mouse. Returns the finger, or `null` when it is ignored, because
-     * it has no position, ten fingers are down or [id] is down already.
+     * takes it, makes it drive the mouse. The touch is ignored when it has no position, ten fingers
+     * are down or [id] is down already.
      */
-    private fun touchOrNull(id: FingerId, x: Float, y: Float, timestamp: Duration): Finger? {
-        val finger = (if (x.isNaN() || y.isNaN()) null else touches.pressOrNull(id, x, y)) ?: return null
+    private fun touch(id: FingerId, x: Float, y: Float, timestamp: Duration) {
+        val finger = (if (x.isNaN() || y.isNaN()) null else touches.pressOrNull(id, x, y)) ?: return
         lastUsedDevice = InputDevice.TOUCH
-        publish(FingerPressed(finger, x = x, y = y))
-        if (mouseEmulation == MouseEmulation.FIRST_FINGER && mouseDriver == null && keepsFromMouse?.invoke(finger) != true) {
-            driveMouse(finger, timestamp)
+        events.publish(FingerPressed(finger, x = x, y = y))
+        if (mouseEmulation == MouseEmulation.FIRST_FINGER && emulated.driverOrNull == null && keepsFromMouse?.invoke(finger) != true) {
+            emulated.take(finger, timestamp)
         }
-        return finger
     }
 
     /**
-     * Makes [finger], which has just touched at [timestamp], drive the mouse as SDL's own emulation
-     * does: the mouse is placed at the finger, kept inside the window, with a [MouseMoved] that
-     * moves it by nothing, and then its left button goes down, counting clicks as a mouse does.
+     * Moves the finger [id], when it is down, to ([x], [y]), publishes [FingerMoved] and moves the
+     * mouse with it when it drives the mouse.
      */
-    private fun driveMouse(finger: Finger, timestamp: Duration) {
-        mouseDriver = finger
-        mouse.fingerOrNull = finger
-        val x = windowXOf(finger.x)
-        val y = windowYOf(finger.y)
-        // SDL drops a motion that leaves the mouse where it was.
-        if (!mouse.hasPosition || x != mouse.x || y != mouse.y) {
-            mouse.moveTo(x, y)
-            publish(MouseMoved(x = x, y = y, dx = 0f, dy = 0f))
-        }
-        val isNextClick = tapCount > 0 && timestamp - lastTapTime < DOUBLE_CLICK_TIME &&
-            abs(x - lastTapX) <= DOUBLE_CLICK_DISTANCE && abs(y - lastTapY) <= DOUBLE_CLICK_DISTANCE
-        tapCount = if (isNextClick) minOf(tapCount + 1, MAX_CLICKS) else 1
-        lastTapTime = timestamp
-        lastTapX = x
-        lastTapY = y
-        mouse.press(MouseButton.LEFT)
-        publish(MouseButtonPressed(MouseButton.LEFT, x = x, y = y, clicks = tapCount))
-    }
-
     private fun moveFinger(id: FingerId, x: Float, y: Float, dx: Float, dy: Float) {
         if (x.isNaN() || y.isNaN()) return
-        touches.downOrNull(id)?.let { move(it, x, y, dx, dy) }
-    }
-
-    /** Moves [finger] to ([x], [y]), publishes [FingerMoved] and moves the mouse with it when the finger drives it. */
-    private fun move(finger: Finger, x: Float, y: Float, dx: Float, dy: Float) {
+        val finger = touches.downOrNull(id) ?: return
         finger.move(x, y, dx, dy)
-        publish(FingerMoved(finger, x = x, y = y, dx = dx, dy = dy))
-        if (finger === mouseDriver) {
-            // As SDL's: kept inside the window, and moved by the change of its own position.
-            val mouseX = windowXOf(x)
-            val mouseY = windowYOf(y)
-            val mouseDx = mouseX - mouse.x
-            val mouseDy = mouseY - mouse.y
-            if (mouseDx != 0f || mouseDy != 0f) {
-                mouse.move(mouseX, mouseY, mouseDx, mouseDy)
-                publish(MouseMoved(x = mouseX, y = mouseY, dx = mouseDx, dy = mouseDy))
-            }
-        }
+        events.publish(FingerMoved(finger, x = x, y = y, dx = dx, dy = dy))
+        emulated.follow(finger, x, y)
     }
 
     private fun liftFinger(id: FingerId, x: Float, y: Float, cancelled: Boolean) {
@@ -369,36 +306,22 @@ public class Input internal constructor(
         }
     }
 
-    /**
-     * Lifts [finger] at ([x], [y]), publishes [FingerReleased] and, when the finger drives the
-     * mouse, releases the mouse's left button where the mouse is, with no move to the lift, as
-     * SDL's own emulation does.
-     */
+    /** Lifts [finger] at ([x], [y]), publishes [FingerReleased] and lets go of the mouse when the finger drives it. */
     private fun lift(finger: Finger, x: Float, y: Float, cancelled: Boolean) {
         touches.lift(finger, x, y, cancelled)
-        publish(FingerReleased(finger, x = x, y = y, isCancelled = cancelled))
-        if (finger === mouseDriver) {
-            mouseDriver = null
-            mouse.release(MouseButton.LEFT)
-            publish(MouseButtonReleased(MouseButton.LEFT, x = mouse.x, y = mouse.y))
-        }
+        events.publish(FingerReleased(finger, x = x, y = y, isCancelled = cancelled))
+        emulated.release(finger, cancelled)
     }
-
-    /** Returns [x] kept inside the window, from 0 to its width less one point, as SDL keeps its touch mouse. */
-    private fun windowXOf(x: Float): Float = keptInside(x, camera?.viewportWidth)
-
-    /** Returns [y] kept inside the window, from 0 to its height less one point, as SDL keeps its touch mouse. */
-    private fun windowYOf(y: Float): Float = keptInside(y, camera?.viewportHeight)
 
     /** Releases every key and button, cancels every finger's touch and centers every gamepad axis, as the window loses focus. */
     private fun releaseAll() {
         keyboard.releaseAll()
-        simulatedFinger = null
         val fingers = touches.list
         for (i in 0 until fingers.size) {
             val finger = fingers[i]
             if (finger.isDown) lift(finger, finger.x, finger.y, cancelled = true)
         }
+        emulated.resetClicks()
         mouse.releaseAll()
         for (i in 0 until connected.size) connected[i].releaseAll()
     }
@@ -445,26 +368,12 @@ public class Input internal constructor(
         touches.endFrame(camera)
     }
 
-    /** Publishes [event] into the bus. */
-    private fun publish(event: Any) {
-        events.publish(event)
-    }
-
     override fun toString(): String =
         "Input(keysDown=${keyboard.downCount}, mouseButtonsDown=${mouse.downCount}, gamepads=${connected.size}, " +
             "fingersDown=${touches.downCount})"
 
     private companion object {
         const val DEFAULT_DEAD_ZONE = 0.15f
-
-        /** SDL's default double-click time: a press within it of the previous one may continue the count. */
-        val DOUBLE_CLICK_TIME = 500.milliseconds
-
-        /** SDL's default double-click radius in points, on either axis. */
-        const val DOUBLE_CLICK_DISTANCE = 32f
-
-        /** The highest click count, as SDL's. */
-        const val MAX_CLICKS = 255
 
         /** The id of the finger the mouse acts as; SDL never gives a finger id 0. */
         val SIMULATED_FINGER = FingerId(0u)
@@ -493,7 +402,3 @@ public enum class InputDevice {
 @OptIn(ExperimentalNativeApi::class)
 private fun startDeviceOf(touchSimulation: TouchSimulation): InputDevice =
     if (Platform.osFamily == OsFamily.IOS || touchSimulation == TouchSimulation.MOUSE) InputDevice.TOUCH else InputDevice.KEYBOARD_MOUSE
-
-/** Returns [value] from 0 up to [size] less one, or from 0 up when [size] is `null`. */
-private fun keptInside(value: Float, size: Float?): Float =
-    if (size == null) max(value, 0f) else min(max(value, 0f), max(size - 1f, 0f))

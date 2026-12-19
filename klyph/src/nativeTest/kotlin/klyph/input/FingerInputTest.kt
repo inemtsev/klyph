@@ -115,6 +115,19 @@ class FingerInputTest {
     }
 
     @Test
+    fun aLiftedFingerKeepsTheWorldPositionWhereItLifted() {
+        frame(down(1, 100f, 50f))
+        frame(up(1, 100f, 50f))
+        val finger = input.fingers.single()
+        assertEquals(Vec2(100f, 50f), finger.worldPosition)
+        camera.lookAt(800f, 300f)
+        // No step has seen the lift, so the finger is still listed.
+        frame()
+        assertEquals(listOf(finger), input.fingers)
+        assertEquals(Vec2(100f, 50f), finger.worldPosition, "The camera's move does not carry the lifted finger along.")
+    }
+
+    @Test
     fun fingersAreListedOldestTouchFirst() {
         frame(down(5, 0f, 0f))
         frame(down(3, 10f, 0f), down(9, 20f, 0f))

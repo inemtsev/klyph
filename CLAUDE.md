@@ -61,7 +61,7 @@ with `FingerId` and positions in points: with `AppConfig.mouseEmulation`/`input.
 `FIRST_FINGER`, the default, the first finger down holds `MouseButton.LEFT` and moves the mouse
 with the usual mouse events until it lifts, no other takes over and the next to touch drives it
 (`mouse.fingerOrNull`, which keeps naming a lifted finger until a frame and a fixed step have seen
-its release, a new driver replacing it), as SDL did: a zero `MouseMoved` placing the mouse inside
+its release, a new driver replacing it and a real left press clearing it), as SDL did: a zero `MouseMoved` placing the mouse inside
 the window (the camera's viewport less a point) before the press, the release where the mouse is,
 and click counts within 500 ms and 32 points of the previous touch, timed by `EventPump.timestamp`;
 a finger in a window whose size SDL cannot give is skipped on press and move and lifts where it
@@ -338,8 +338,9 @@ sprites`.
 exits once `Time.elapsed` reaches `s` seconds, `KLYPH_VSYNC=1` caps at the display rate,
 `KLYPH_VALIDATION=1` turns on the GPU validation layer (slow; use it after touching the platform
 module), `KLYPH_OFFSCREEN=1` draws into a texture and waits for the GPU each frame so the display
-is out of the loop. These five, `KLYPH_OVERLAY`, `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH` (the mouse acts
-as one finger, `AppConfig.touchSimulation`) and `KLYPH_FRAME_DELTA` are
+is out of the loop. The last five of these, `KLYPH_FRAMES` to `KLYPH_OFFSCREEN`, and six more,
+`KLYPH_OVERLAY`, `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH` (the mouse acts
+as one finger, `AppConfig.touchSimulation`) and `KLYPH_FRAME_DELTA`, eleven in all, are
 read by `AppConfig.fromEnvironment`, which
 the sandbox, benchmarks and both games call, and the engine quits by itself at `AppConfig.frameLimit` or
 `timeLimit`. `KLYPH_AUTOPILOT=1` makes the
