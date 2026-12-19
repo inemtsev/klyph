@@ -154,14 +154,18 @@ internal class ParallaxPlan {
     private fun setView(camera: Camera) {
         centerX = camera.x + camera.offsetX
         centerY = camera.y + camera.offsetY
+        // The box is around the middle of the view, which is the camera's center unless a design
+        // size's visible area reaches further on one side of it.
+        val boxX = camera.viewCenterX
+        val boxY = camera.viewCenterY
         val halfWidth = camera.visibleWidth * 0.5f
         val halfHeight = camera.visibleHeight * 0.5f
         val reachX = reachAlong(camera.rotation, halfWidth, halfHeight)
         val reachY = reachAlong(camera.rotation, halfHeight, halfWidth)
-        minX = centerX - reachX
-        maxX = centerX + reachX
-        minY = centerY - reachY
-        maxY = centerY + reachY
+        minX = boxX - reachX
+        maxX = boxX + reachX
+        minY = boxY - reachY
+        maxY = boxY + reachY
     }
 
     /** Plans the sprite of [layer], in [slot], when [entity] has a visible sprite; a hidden one draws nothing. */

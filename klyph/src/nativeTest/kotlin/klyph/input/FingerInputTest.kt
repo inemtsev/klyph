@@ -15,6 +15,8 @@ import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.platform.Scancode
 import klyph.render.Camera
+import klyph.render.ScreenMapping
+import klyph.render.update
 import klyph.render.lookAt
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.native.runtime.GC
@@ -34,7 +36,9 @@ import kotlin.time.Duration.Companion.hours
 class FingerInputTest {
     private val events = Events()
     private val camera = Camera(zoom = 1f, viewportWidth = 800f, viewportHeight = 600f).apply { lookAt(400f, 300f) }
-    private var input = Input(events, camera = camera)
+    /** The window, 800 by 600 points at density 1, mapped onto screen units that are points. */
+    private val screen = ScreenMapping().apply { update(pixelWidth = 800, pixelHeight = 600, pixelDensity = 1f) }
+    private var input = Input(events, screen = screen)
 
     /** The platform's clock for the events of the next [frame], which counts the clicks of the mouse a finger drives. */
     private var now = Duration.ZERO
@@ -325,7 +329,7 @@ class FingerInputTest {
      */
     @Test
     fun heldAndMovingFingersAllocateNothing() {
-        input = Input(events, mouseEmulation = MouseEmulation.NONE, camera = camera)
+        input = Input(events, mouseEmulation = MouseEmulation.NONE, screen = screen)
         frame(down(1, 10f, 10f), down(2, 20f, 20f), down(3, 30f, 30f))
         val frames = 2_000
         val none = emptyArray<PlatformEvent>()

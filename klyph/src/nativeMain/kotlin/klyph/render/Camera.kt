@@ -11,11 +11,14 @@ import kotlin.time.DurationUnit
 /**
  * A 2D view onto the world, centered on ([x], [y]) in world units.
  *
- * At [zoom] 1 one world unit is one point, the unit the window size and the mouse position are
- * given in, on every display; at zoom 2 world units appear twice as large. Screen coordinates are
- * points with the origin at the top-left corner of the viewport and +y pointing down, the same
- * orientation the world uses, so they match `DrawSpace.SCREEN` and `Mouse.position`. The renderer
- * turns points into pixels with the window's pixel density, so a game never multiplies by it.
+ * At [zoom] 1 one world unit is one screen unit on every display; at zoom 2 world units appear
+ * twice as large. Screen coordinates are the units of `DrawSpace.SCREEN` and `Mouse.position`,
+ * +y pointing down, the same orientation the world uses. Without a design size they are window
+ * points with the origin at the top-left corner of the window. With `AppConfig.designSize` they are
+ * design units with the origin at the corner of the design rectangle, and the camera's center
+ * appears at the center of that rectangle, so at zoom 1 the camera shows the design size and, in
+ * [ScaleMode.EXPAND], the extra strips around it. The renderer turns screen units into pixels, so a
+ * game never multiplies by the pixel density.
  *
  * [rotation] is in radians, measured the same way as [klyph.entity.Transform.rotation]: a
  * positive rotation turns the camera clockwise, because y points down. The camera turns like an
@@ -23,9 +26,13 @@ import kotlin.time.DurationUnit
  * and a sprite whose rotation equals the camera's appears upright. With a rotation of a quarter
  * turn, a point to the right of the camera in the world appears above the viewport center.
  *
- * [viewportWidth] and [viewportHeight] are the size of the drawing area in points. The engine
- * sets them from the window whenever it changes size; pass them to the constructor only for a
- * camera the engine does not drive.
+ * [viewportWidth] and [viewportHeight] are the size of the drawing area in screen units. The
+ * engine sets them from the window whenever it changes size; pass them to the constructor only for
+ * a camera the engine does not drive. Without a design size the viewport is the window, and the
+ * camera's center appears at its middle. With one the viewport is `Window.visibleArea`, and the
+ * camera's center appears at the design rectangle's center, which is not the viewport's middle when
+ * the visible area reaches further on one side than on the other. [visibleWidth], [visibleHeight],
+ * [clampToBounds] and the renderer's culling all use the view as it really lies around the center.
  *
  * [bounds] keeps the view inside a rectangle of the world, such as a level's edges; see
  * [clampToBounds].
@@ -58,8 +65,8 @@ public class Camera(
     viewportHeight: Float = 1f,
 ) {
     /**
-     * Scale from world units to points: at 1 one world unit is one point, at 2 world units
-     * appear twice as large.
+     * Scale from world units to screen units: at 1 one world unit is one point, or one design unit
+     * with a design size, and at 2 world units appear twice as large.
      *
      * @throws IllegalArgumentException if set to a value that is not a positive finite number.
      */
@@ -69,14 +76,14 @@ public class Camera(
             field = value
         }
 
-    /** Width of the viewport in points. Set by the engine from the window. */
+    /** Width of the viewport in screen units. Set by the engine from the window. */
     public var viewportWidth: Float = viewportWidth
         internal set(value) {
             requireViewport(value, "width")
             field = value
         }
 
-    /** Height of the viewport in points. Set by the engine from the window. */
+    /** Height of the viewport in screen units. Set by the engine from the window. */
     public var viewportHeight: Float = viewportHeight
         internal set(value) {
             requireViewport(value, "height")
@@ -121,6 +128,25 @@ public class Camera(
     /** Vertical shift of the view in world units, 0 by default; see [offsetX]. */
     public var offsetY: Float = 0f
 
+    /**
+     * The screen x of the viewport's left edge: 0 without a design size, and where the visible area
+     * begins, often left of the design rectangle, with one. Set by the engine with the viewport.
+     */
+    internal var viewportX: Float = 0f
+
+    /** The screen y of the viewport's top edge, as [viewportX] is its left edge. */
+    internal var viewportY: Float = 0f
+
+    /**
+     * How far right of the viewport's middle, in screen units, the camera's center appears: 0
+     * without a design size, and with one the design rectangle's center less the middle of an
+     * uneven visible area. Set by the engine with the viewport.
+     */
+    internal var centerShiftX: Float = 0f
+
+    /** How far below the viewport's middle the camera's center appears, as [centerShiftX] is across. */
+    internal var centerShiftY: Float = 0f
+
     init {
         requireZoom(zoom)
         requireViewport(viewportWidth, "width")
@@ -141,9 +167,39 @@ private fun requireViewport(size: Float, axis: String) {
     require(size > 0f && size.isFinite()) { "Viewport $axis $size is not a positive finite number." }
 }
 
+/** The screen x at which the camera's center, ([Camera.x] + [Camera.offsetX], ...), appears. */
+internal val Camera.screenCenterX: Float
+    get() = viewportX + viewportWidth * 0.5f + centerShiftX
+
+/** The screen y at which the camera's center appears. */
+internal val Camera.screenCenterY: Float
+    get() = viewportY + viewportHeight * 0.5f + centerShiftY
+
 /**
- * Returns the screen position in points, origin top-left and +y down, at which the [world]
- * point appears through this camera, its [Camera.offsetX] and [Camera.offsetY] included.
+ * The world x at the middle of the viewport, offsets included, around which the view reaches
+ * [visibleWidth] / 2 on either side: the camera's center when the view is even around it, as it
+ * is without a design size. Allocates nothing.
+ */
+internal val Camera.viewCenterX: Float
+    get() {
+        if (centerShiftX == 0f && centerShiftY == 0f) return x + offsetX
+        val vx = -centerShiftX / zoom
+        val vy = -centerShiftY / zoom
+        return x + offsetX + cos(rotation) * vx - sin(rotation) * vy
+    }
+
+/** The world y at the middle of the viewport, offsets included, as [viewCenterX] is across. */
+internal val Camera.viewCenterY: Float
+    get() {
+        if (centerShiftX == 0f && centerShiftY == 0f) return y + offsetY
+        val vx = -centerShiftX / zoom
+        val vy = -centerShiftY / zoom
+        return y + offsetY + sin(rotation) * vx + cos(rotation) * vy
+    }
+
+/**
+ * Returns the screen position, in the units of `DrawSpace.SCREEN` with +y down, at which the
+ * [world] point appears through this camera, its [Camera.offsetX] and [Camera.offsetY] included.
  *
  * [screenToWorld] is the inverse.
  *
@@ -155,14 +211,15 @@ public fun Camera.worldToScreen(world: Vec2): Vec2 {
     val dx = world.x - (x + offsetX)
     val dy = world.y - (y + offsetY)
     return Vec2(
-        viewportWidth * 0.5f + zoom * (c * dx + s * dy),
-        viewportHeight * 0.5f + zoom * (c * dy - s * dx),
+        screenCenterX + zoom * (c * dx + s * dy),
+        screenCenterY + zoom * (c * dy - s * dx),
     )
 }
 
 /**
- * Returns the world point that appears at the [screen] position in points, origin top-left and
- * +y down, through this camera, its [Camera.offsetX] and [Camera.offsetY] included.
+ * Returns the world point that appears at the [screen] position, in the units of
+ * `DrawSpace.SCREEN` with +y down, through this camera, its [Camera.offsetX] and [Camera.offsetY]
+ * included.
  *
  * [worldToScreen] is the inverse.
  *
@@ -171,8 +228,8 @@ public fun Camera.worldToScreen(world: Vec2): Vec2 {
 public fun Camera.screenToWorld(screen: Vec2): Vec2 {
     val c = cos(rotation)
     val s = sin(rotation)
-    val vx = (screen.x - viewportWidth * 0.5f) / zoom
-    val vy = (screen.y - viewportHeight * 0.5f) / zoom
+    val vx = (screen.x - screenCenterX) / zoom
+    val vy = (screen.y - screenCenterY) / zoom
     return Vec2(x + offsetX + c * vx - s * vy, y + offsetY + s * vx + c * vy)
 }
 
@@ -240,8 +297,10 @@ public fun Camera.follow(target: Vec2, smoothing: Float, delta: Duration) {
  * nothing while the bounds are `null`.
  *
  * Along each axis where the visible area, [visibleWidth] or [visibleHeight], is wider than the
- * bounds, the camera is centered on the bounds instead, so the view shows the whole of them with
- * the same margin on both sides. Rotation is ignored. [lookAt] and [follow] call it, and so does
+ * bounds, the view is centered on the bounds instead, so it shows the whole of them with the same
+ * margin on both sides. With a design size whose visible area reaches further on one side of the
+ * camera's center than on the other, the clamp uses each side's own reach, so the view can reach
+ * every edge of the bounds. Rotation is ignored. [lookAt] and [follow] call it, and so does
  * the engine before it draws each frame; call it after writing [Camera.x], [Camera.y] or
  * [Camera.zoom] directly to read the clamped position in the same frame.
  *
@@ -249,14 +308,22 @@ public fun Camera.follow(target: Vec2, smoothing: Float, delta: Duration) {
  */
 public fun Camera.clampToBounds() {
     val bounds = bounds ?: return
-    x = clampAxis(x, visibleWidth * 0.5f, bounds.x, bounds.width)
-    y = clampAxis(y, visibleHeight * 0.5f, bounds.y, bounds.height)
+    val halfWidth = visibleWidth * 0.5f
+    val halfHeight = visibleHeight * 0.5f
+    val shiftX = centerShiftX / zoom
+    val shiftY = centerShiftY / zoom
+    x = clampAxis(x, halfWidth + shiftX, halfWidth - shiftX, bounds.x, bounds.width)
+    y = clampAxis(y, halfHeight + shiftY, halfHeight - shiftY, bounds.y, bounds.height)
 }
 
-/** Returns [position] moved so that [half] either side of it lies within [size] from [start], or the middle of that range when it is narrower. */
-private fun clampAxis(position: Float, half: Float, start: Float, size: Float): Float {
-    if (2f * half >= size) return start + size * 0.5f
-    return position.coerceIn(start + half, start + size - half)
+/**
+ * Returns [position] moved so that the view, reaching [before] below it and [after] above it, lies
+ * within [size] from [start], or so that the view's middle is the range's middle when the view is
+ * wider.
+ */
+private fun clampAxis(position: Float, before: Float, after: Float, start: Float, size: Float): Float {
+    if (before + after >= size) return start + size * 0.5f + (before - after) * 0.5f
+    return position.coerceIn(start + before, start + size - after)
 }
 
 /**
@@ -289,8 +356,9 @@ public val Camera.visibleHeight: Float
  *
  * The matrix translates by the negated position plus offset, rotates by the negated rotation,
  * scales by the zoom and then applies the orthographic projection of the viewport in points,
- * centered with +y down, so it agrees with [worldToScreen]. Clip space has no unit, so the pixel
- * density cancels: the render pass's viewport covers the target in pixels and the same matrix
+ * centered with +y down, so it agrees with [worldToScreen]. It is the projection without a design
+ * size; with one, `DesignFit.writeWorldProjection` composes the view with the design mapping.
+ * Clip space has no unit, so the pixel density cancels: the render pass's viewport covers the target in pixels and the same matrix
  * fills it on every display. Allocates nothing.
  */
 internal fun Camera.writeProjection(destination: FloatArray) {

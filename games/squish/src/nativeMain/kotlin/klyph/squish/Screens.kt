@@ -1,6 +1,7 @@
 package klyph.squish
 
 import klyph.app.App
+import klyph.app.visibleArea
 import klyph.platform.Color
 import klyph.render.DrawSpace
 import klyph.text.TextAlign
@@ -8,7 +9,7 @@ import klyph.text.TextShadow
 import kotlin.math.ceil
 
 // Everything drawn through app.canvas from RENDER systems: the blanket and the swatter in world
-// space under every screen, and the text of each screen in screen space, in points, with the
+// space under every screen, and the text of each screen in screen space, in design units, with the
 // engine's built-in font and a drop shadow so it reads on the grass and on the blanket.
 
 /** Draws the picnic blanket: a cream cloth with red gingham stripes and a soft shadow on the grass. */
@@ -57,33 +58,38 @@ fun drawSwatter(app: App) {
 }
 
 /**
- * Draws the round's score in the top-left corner, the time left as a bar across the top, and the
- * food that is left in the top-right corner, greyed out once eaten.
+ * Draws the round's score in the top-left corner of the design rectangle, the time left as a bar
+ * across its top, and the food that is left in its top-right corner, greyed out once eaten. The
+ * HUD is in design units, so it keeps its share of the window at any size, and inside the design
+ * rectangle, so a phone's notch and rounded corners never cover it.
  */
 fun Round.drawHud(app: App) {
     val text = game.text
     val margin = Tuning.HUD_MARGIN
     text.clear()
     text.append("Squished ").append(score)
-    drawShadowed(app, text, x = margin, y = margin, scale = Tuning.TEXT_SCALE)
+    val top = margin
+    drawShadowed(app, text, x = margin, y = top, scale = Tuning.TEXT_SCALE)
 
     val canvas = app.canvas
-    val barX = (app.window.width - Tuning.TIME_BAR_WIDTH) / 2
-    canvas.drawRect(x = barX, y = margin, width = Tuning.TIME_BAR_WIDTH, height = Tuning.TIME_BAR_HEIGHT, color = Tuning.TIME_BAR_BACK, layer = 1)
+    val barX = (Tuning.WORLD_WIDTH - Tuning.TIME_BAR_WIDTH) / 2
+    val barWidth = Tuning.TIME_BAR_WIDTH
+    val barHeight = Tuning.TIME_BAR_HEIGHT
+    canvas.drawRect(x = barX, y = top, width = barWidth, height = barHeight, color = Tuning.TIME_BAR_BACK, layer = 1)
     val share = secondsLeft / Tuning.ROUND_SECONDS
-    canvas.drawRect(x = barX, y = margin, width = Tuning.TIME_BAR_WIDTH * share, height = Tuning.TIME_BAR_HEIGHT, color = Tuning.TIME_BAR_FILL, layer = 1)
+    canvas.drawRect(x = barX, y = top, width = barWidth * share, height = barHeight, color = Tuning.TIME_BAR_FILL, layer = 1)
     text.clear()
     text.append(ceil(secondsLeft).toInt())
-    drawShadowed(app, text, x = barX + Tuning.TIME_BAR_WIDTH + margin / 2, y = margin, scale = Tuning.TEXT_SCALE)
+    drawShadowed(app, text, x = barX + barWidth + margin / 2, y = top, scale = Tuning.TEXT_SCALE)
 
     val icon = Tuning.FOOD_ICON_SIZE
-    var x = app.window.width - margin - icon / 2
+    var x = Tuning.WORLD_WIDTH - margin - icon / 2
     for (index in food.indices.reversed()) {
         val piece = app.world.getOrNull(food[index], Food) ?: continue
         canvas.drawSprite(
             game.art.food(piece.kind),
             x = x,
-            y = margin + icon / 2,
+            y = top + icon / 2,
             width = icon,
             height = icon,
             color = if (piece.bites == 0) Tuning.EATEN_FOOD_TINT else Color.WHITE,
@@ -96,7 +102,7 @@ fun Round.drawHud(app: App) {
 /** Draws the game's name, what to do, how to start, the best score so far and the small print. */
 fun drawTitle(app: App) {
     val game = app.game
-    val height = app.window.height.toFloat()
+    val height = Tuning.WORLD_HEIGHT
     drawCentred(app, "BUG SQUISH!", height * 0.08f, scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
     drawCentred(app, "Squish the bugs before they eat the picnic!", height * 0.08f + 2.2f * Tuning.LINE_SPACING, scale = Tuning.SMALL_TEXT_SCALE)
     drawCentred(app, "Click or press A to play", height * 0.8f, scale = Tuning.TEXT_SCALE)
@@ -118,7 +124,7 @@ fun drawTitle(app: App) {
 fun drawPause(app: App) {
     shade(app, Tuning.PAUSE_SHADE)
     app.resources.getOrNull<Round>()?.drawHud(app)
-    val middle = app.window.height / 2f
+    val middle = Tuning.WORLD_HEIGHT / 2f
     drawCentred(app, "Paused", middle - 2 * Tuning.LINE_SPACING, scale = Tuning.BIG_TEXT_SCALE)
     drawCentred(app, "Click or press Esc to keep playing", middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
 }
@@ -131,7 +137,7 @@ fun drawEnd(app: App) {
     val game = app.game
     val round = app.round
     val text = game.text
-    val middle = app.window.height / 2f
+    val middle = Tuning.WORLD_HEIGHT / 2f
     val spacing = Tuning.LINE_SPACING
     shade(app, Tuning.END_SHADE)
     val headline = if (round.endOrNull == RoundEnd.FOOD_EATEN) "The bugs ate the picnic!" else "Time's up!"
@@ -158,12 +164,12 @@ private fun medalsFor(score: Int): Int = when {
 }
 
 /**
- * Draws three ladybugs as medals centred across the window with their tops at [y]: the first
+ * Draws three ladybugs as medals centred across the world with their tops at [y]: the first
  * [earned] in color, the others greyed out.
  */
 private fun drawMedals(app: App, earned: Int, y: Float) {
     val size = Tuning.MEDAL_SIZE
-    val middle = app.window.width / 2f
+    val middle = Tuning.WORLD_WIDTH / 2f
     for (medal in 0 until 3) {
         app.canvas.drawSprite(
             app.game.art.ladybug,
@@ -177,14 +183,15 @@ private fun drawMedals(app: App, earned: Int, y: Float) {
     }
 }
 
-/** Covers the whole window with [color], under the screen's text. */
+/** Covers the whole visible area with [color], under the screen's text. */
 private fun shade(app: App, color: Color) {
-    app.canvas.drawRect(x = 0f, y = 0f, width = app.window.width.toFloat(), height = app.window.height.toFloat(), color = color, layer = 0)
+    val area = app.window.visibleArea
+    app.canvas.drawRect(x = area.x, y = area.y, width = area.width, height = area.height, color = color, layer = 0)
 }
 
-/** Draws [text] centred across the window with its top at [y]. */
+/** Draws [text] centred across the world with its top at [y]. */
 private fun drawCentred(app: App, text: CharSequence, y: Float, scale: Float, color: Color = Color.WHITE) {
-    drawShadowed(app, text, x = app.window.width / 2f, y = y, scale = scale, color = color, align = TextAlign.CENTER)
+    drawShadowed(app, text, x = Tuning.WORLD_WIDTH / 2f, y = y, scale = scale, color = color, align = TextAlign.CENTER)
 }
 
 /** Draws [text] with its anchor at ([x], [y]) over a dark copy a little down and to the right. */

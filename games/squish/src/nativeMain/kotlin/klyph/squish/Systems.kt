@@ -12,10 +12,8 @@ import klyph.entity.World
 import klyph.math.Vec2
 import klyph.math.degrees
 import klyph.render.Sprite
-import klyph.render.lookAt
 import klyph.render.visibleWidth
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 // The game's systems. GameScenes adds them to its scenes in the order they appear here. Spawns
@@ -30,17 +28,6 @@ fun startGame(app: App, isAutopilot: Boolean) {
     // The autopilot runs as a test, so it neither reads nor writes the player's saved score.
     if (!isAutopilot) game.bestScore = app.storage.readBestScore()
     app.resources.insert(game)
-    fitCamera(app)
-}
-
-/**
- * Fits the whole world into the window, centered, so the blanket fills the same share of the window
- * at any size. The camera's viewport is in points, so the zoom is points per world unit.
- */
-fun fitCamera(app: App) {
-    val camera = app.camera
-    camera.zoom = min(camera.viewportWidth / Tuning.WORLD_WIDTH, camera.viewportHeight / Tuning.WORLD_HEIGHT)
-    camera.lookAt(Tuning.WORLD_WIDTH / 2, Tuning.WORLD_HEIGHT / 2)
 }
 
 /** Counts down the swatter's slap. */

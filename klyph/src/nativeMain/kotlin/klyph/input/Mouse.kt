@@ -3,6 +3,8 @@ package klyph.input
 import klyph.math.Vec2
 import klyph.platform.MouseButton
 import klyph.render.Camera
+import klyph.render.screenCenterX
+import klyph.render.screenCenterY
 import kotlin.math.cos
 import kotlin.math.sin
 
@@ -10,8 +12,10 @@ import kotlin.math.sin
  * Holds the mouse's position, its movement and scrolling this frame, and which buttons are down,
  * read through [Input.mouse].
  *
- * Positions are in window points with (0, 0) at the top-left corner of the window's client area,
- * the unit of `Window.width`. The position is (0, 0) until the mouse first moves over the window.
+ * Positions are in screen units, the unit `App.canvas` draws in: window points with (0, 0) at
+ * the top-left corner of the window's client area, the unit of `Window.width`, or design units
+ * from the design rectangle's corner when `AppConfig.designSize` is set. The position is (0, 0)
+ * until the mouse first moves over the window.
  * On a touch screen the mouse follows a finger, as [Input.mouseEmulation] describes: the first
  * finger down holds [MouseButton.LEFT] and moves the mouse until it lifts, so mouse code works on
  * a phone. [fingerOrNull] tells which finger that is.
@@ -28,11 +32,11 @@ import kotlin.math.sin
 public class Mouse internal constructor(clock: StepClock) {
     private val buttons = ButtonStates(MouseButton.COUNT, clock)
 
-    /** Horizontal position in points, as of the last event. */
+    /** Horizontal position in screen units, as of the last event. */
     internal var x = 0f
         private set
 
-    /** Vertical position in points, as of the last event. */
+    /** Vertical position in screen units, as of the last event. */
     internal var y = 0f
         private set
 
@@ -46,7 +50,7 @@ public class Mouse internal constructor(clock: StepClock) {
     private var wheelY = 0f
 
     /**
-     * The mouse's position in window points, as of the last event of this frame. While a finger
+     * The mouse's position in screen units, as of the last event of this frame. While a finger
      * drives the mouse it is that finger's position; once the finger lifts it keeps its last value
      * until the next finger comes down or a real mouse moves.
      */
@@ -54,7 +58,7 @@ public class Mouse internal constructor(clock: StepClock) {
         private set
 
     /**
-     * How far the mouse moved this frame in window points, the sum of every movement reported this
+     * How far the mouse moved this frame in screen units, the sum of every movement reported this
      * frame. Positive x is to the right and positive y is down. It is zero in a frame without
      * movement.
      */
@@ -79,7 +83,7 @@ public class Mouse internal constructor(clock: StepClock) {
      * A system that moves the camera later in the frame, such as a camera that follows the player
      * in `Phase.LATE_UPDATE`, makes this value one frame behind the picture. A game that needs the
      * point under the camera as it is now calls `camera.screenToWorld(mouse.position)`; both are in
-     * points, so no pixel density is involved.
+     * screen units, so no pixel density is involved.
      */
     public var worldPosition: Vec2 = Vec2.ZERO
         private set
@@ -156,7 +160,7 @@ public class Mouse internal constructor(clock: StepClock) {
     /**
      * Publishes this frame's position, delta and wheel as [Vec2] values, reusing the previous ones
      * when they did not change, and computes [worldPosition] through [camera], whose screen
-     * coordinates are points like the mouse's.
+     * coordinates are screen units like the mouse's.
      */
     internal fun endFrame(camera: Camera) {
         if (position.x != x || position.y != y) position = Vec2(x, y)
@@ -207,16 +211,16 @@ public enum class MouseEmulation {
     NONE,
 }
 
-/** Returns the world x of the screen point ([x], [y]) in points, as [Mouse.worldPosition] computes it, offsets included. */
+/** Returns the world x of the screen point ([x], [y]) in screen units, as [Mouse.worldPosition] computes it, offsets included. */
 internal fun Camera.worldXOf(x: Float, y: Float): Float {
-    val vx = (x - viewportWidth * 0.5f) / zoom
-    val vy = (y - viewportHeight * 0.5f) / zoom
+    val vx = (x - screenCenterX) / zoom
+    val vy = (y - screenCenterY) / zoom
     return if (rotation == 0f) this.x + offsetX + vx else this.x + offsetX + cos(rotation) * vx - sin(rotation) * vy
 }
 
-/** Returns the world y of the screen point ([x], [y]) in points, as [Mouse.worldPosition] computes it, offsets included. */
+/** Returns the world y of the screen point ([x], [y]) in screen units, as [Mouse.worldPosition] computes it, offsets included. */
 internal fun Camera.worldYOf(x: Float, y: Float): Float {
-    val vx = (x - viewportWidth * 0.5f) / zoom
-    val vy = (y - viewportHeight * 0.5f) / zoom
+    val vx = (x - screenCenterX) / zoom
+    val vy = (y - screenCenterY) / zoom
     return if (rotation == 0f) this.y + offsetY + vy else this.y + offsetY + sin(rotation) * vx + cos(rotation) * vy
 }

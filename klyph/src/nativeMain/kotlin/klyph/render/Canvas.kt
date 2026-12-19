@@ -19,9 +19,10 @@ import klyph.text.addText
  * same space, layer and texture keep the order they were queued in; where items with different
  * textures overlap in one layer, which is on top is not specified, so give them different layers.
  *
- * Every draw call defaults to [DrawSpace.SCREEN], in points from the window's top-left corner;
- * pass `space = DrawSpace.WORLD` to draw in world units through `App.camera`, or
- * `space = DrawSpace.BACKGROUND` for points drawn under the whole world, such as a one-call sky.
+ * Every draw call defaults to [DrawSpace.SCREEN], in screen units from the top-left corner:
+ * window points, or design units with `AppConfig.designSize`. Pass `space = DrawSpace.WORLD` to
+ * draw in world units through `App.camera`, or `space = DrawSpace.BACKGROUND` for screen units
+ * drawn under the whole world, such as a one-call sky.
  * Rotations are in radians, positive clockwise on screen. Several parameters share the type
  * `Float`, so pass them by name.
  *
@@ -38,8 +39,11 @@ import klyph.text.addText
  * display.
  */
 public class Canvas internal constructor(
-    /** The region [drawRect] stretches: one white texel of the built-in font's atlas. */
-    private val whitePixel: TextureRegion,
+    /**
+     * The region [drawRect] stretches: one white texel of the built-in font's atlas. The sprite
+     * pass paints the visible area with it too.
+     */
+    internal val whitePixel: TextureRegion,
 ) {
     /** The queued quads, in the order they were added. The sprite pass reads them. */
     internal val quads: QuadBuffer = QuadBuffer()

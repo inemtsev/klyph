@@ -4,6 +4,8 @@ import klyph.audio.AudioConfig
 import klyph.audio.AudioOutput
 import klyph.input.MouseEmulation
 import klyph.input.TouchSimulation
+import klyph.render.DesignSize
+import klyph.render.ScaleMode
 import klyph.platform.Color
 import klyph.platform.CursorMode
 import klyph.platform.GpuValidation
@@ -186,6 +188,8 @@ class AppConfigTest {
         assertNotEquals(AppConfig(), AppConfig(mouseEmulation = MouseEmulation.NONE))
         assertNotEquals(AppConfig(), AppConfig(touchSimulation = TouchSimulation.MOUSE))
         assertEquals(AppConfig(touchSimulation = TouchSimulation.MOUSE), AppConfig(touchSimulation = TouchSimulation.MOUSE))
+        assertNotEquals(AppConfig(), AppConfig(designSize = DesignSize(640, 360)))
+        assertEquals(AppConfig(designSize = DesignSize(640, 360)), AppConfig(designSize = DesignSize(640, 360)))
         assertEquals(
             AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
             AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
@@ -200,7 +204,7 @@ class AppConfigTest {
                 "audio=AudioConfig(output=DEVICE, maxVoices=32, sampleRate=48000, bufferFrames=1024), collisionCellSize=64.0, overlayKey=${Scancode.F3}, " +
                 "overlay=HIDDEN, frameLimit=null, timeLimit=null, windowMode=WINDOWED, cursor=VISIBLE, screenshot=null, " +
                 "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC, storageName=null, storageRoot=null, " +
-                "mouseEmulation=FIRST_FINGER, touchSimulation=NONE)",
+                "mouseEmulation=FIRST_FINGER, touchSimulation=NONE, designSize=null)",
             AppConfig().toString(),
         )
         val shot = AppConfig(
@@ -211,7 +215,8 @@ class AppConfigTest {
         assertTrue(
             shot.endsWith(
                 "screenshot=Screenshot(frame=20, path=/tmp/shot.png), textureFilter=NEAREST, frameDelta=16ms, " +
-                    "atlas=AUTOMATIC, storageName=null, storageRoot=null, mouseEmulation=FIRST_FINGER, touchSimulation=NONE)",
+                    "atlas=AUTOMATIC, storageName=null, storageRoot=null, mouseEmulation=FIRST_FINGER, touchSimulation=NONE, " +
+                    "designSize=null)",
             ),
             shot,
         )
@@ -253,6 +258,7 @@ class AppConfigTest {
             storageRoot = "saves",
             mouseEmulation = MouseEmulation.NONE,
             touchSimulation = TouchSimulation.MOUSE,
+            designSize = DesignSize(320, 180, ScaleMode.INTEGER),
         )
         // A setting left out of the list above stays at its default in toString, which the loop below catches.
         val defaults = settingsOf(AppConfig())

@@ -3,6 +3,9 @@ package klyph.render
 /**
  * Names the coordinate system a quad is drawn in.
  *
+ * [SCREEN] and [BACKGROUND] are in screen units: window points, or design units from the design
+ * rectangle's corner when `AppConfig.designSize` is set.
+ *
  * A frame draws all [BACKGROUND] quads first, then all [WORLD] quads, then all [SCREEN] quads,
  * whatever their layers, so a sky always lies under the world and screen-space text and panels
  * always cover it. Within a space, quads sort by layer, lowest first.
@@ -13,7 +16,7 @@ package klyph.render
  */
 public enum class DrawSpace {
     /**
-     * Points from the window's top-left corner like [SCREEN], drawn before every [WORLD] quad, so
+     * Screen units from the top-left corner like [SCREEN], drawn before every [WORLD] quad, so
      * the camera has no effect and the quad lies under all that the world draws: a one-call sky,
      * a gradient or a picture that stays put. Entity sprites are never in this space. For a
      * backdrop that moves with the camera, slower than the world, give a sprite a [ParallaxLayer];
@@ -29,8 +32,9 @@ public enum class DrawSpace {
     WORLD,
 
     /**
-     * Points from the window's top-left corner, +y down, the unit `Window.width` and mouse
-     * positions use. The camera has no effect, so this is the space for a HUD, menus and debug text.
+     * Screen units from the top-left corner, +y down, the unit mouse positions use: the points of
+     * `Window.width` without a design size, design units with one. The camera has no effect, so
+     * this is the space for a HUD, menus and debug text.
      */
     SCREEN,
 }
