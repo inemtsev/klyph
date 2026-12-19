@@ -3,6 +3,7 @@ package klyph.platform
 import cnames.structs.SDL_Gamepad
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.time.Duration
+import kotlin.time.Duration.Companion.nanoseconds
 import kotlin.time.TimeSource
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.CPointer
@@ -19,6 +20,10 @@ import sdl3.SDL_AddEventWatch
 import sdl3.SDL_CloseGamepad
 import sdl3.SDL_EVENT_DID_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_DID_ENTER_FOREGROUND
+import sdl3.SDL_EVENT_FINGER_CANCELED
+import sdl3.SDL_EVENT_FINGER_DOWN
+import sdl3.SDL_EVENT_FINGER_MOTION
+import sdl3.SDL_EVENT_FINGER_UP
 import sdl3.SDL_EVENT_GAMEPAD_ADDED
 import sdl3.SDL_EVENT_GAMEPAD_AXIS_MOTION
 import sdl3.SDL_EVENT_GAMEPAD_BUTTON_DOWN
@@ -45,11 +50,14 @@ import sdl3.SDL_EventAction
 import sdl3.SDL_GetGamepadName
 import sdl3.SDL_GetWindowFromID
 import sdl3.SDL_GetWindowPixelDensity
+import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
+import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
 import sdl3.SDL_MouseWheelDirection
 import sdl3.SDL_OpenGamepad
 import sdl3.SDL_PeepEvents
 import sdl3.SDL_PollEvent
 import sdl3.SDL_RemoveEventWatch
+import sdl3.SDL_SetHint
 import sdl3.SDL_WaitEventTimeout
 import sdl3.klyph_event_type
 
@@ -59,8 +67,11 @@ import sdl3.klyph_event_type
  * The set of events is closed, so a `when` over them is exhaustive. The pump skips platform
  * events that have no subclass here.
  *
- * Mouse positions are in window points with (0, 0) at the top-left corner of the client area, the
- * unit of [Window.width]; multiply by [Window.pixelDensity] for pixels.
+ * Mouse and finger positions are in window points with (0, 0) at the top-left corner of the client
+ * area, the unit of [Window.width]; multiply by [Window.pixelDensity] for pixels. Only fingers on a
+ * screen are reported: the touches of a trackpad are skipped, as are the mouse events SDL could
+ * make from fingers and the fingers it could make from the mouse or a pen, as [EventPump]
+ * describes.
  *
  * Samples live in the sandbox because they need a display.
  */
@@ -277,6 +288,83 @@ public sealed class PlatformEvent {
         override fun toString(): String = "WindowDensityChanged(pixelDensity=$pixelDensity)"
     }
 
+    /** Reports that the finger [id] touched the screen at ([x], [y]) in window points. */
+    public class FingerDown(
+        /** The finger, identified until it lifts or the touch is cancelled. */
+        public val id: FingerId,
+        /** Horizontal position in window points. */
+        public val x: Float,
+        /** Vertical position in window points. */
+        public val y: Float,
+    ) : PlatformEvent() {
+        override fun equals(other: Any?): Boolean = other is FingerDown && id == other.id && x.equals(other.x) && y.equals(other.y)
+
+        override fun hashCode(): Int = 31 * (31 * id.hashCode() + x.hashCode()) + y.hashCode()
+
+        override fun toString(): String = "FingerDown(id=$id, x=$x, y=$y)"
+    }
+
+    /**
+     * Reports that the finger [id] moved on the screen to ([x], [y]) in window points, by [dx] and
+     * [dy] points since its previous event. Positive [dx] is to the right and positive [dy] is down.
+     */
+    public class FingerMoved(
+        /** The finger that moved. */
+        public val id: FingerId,
+        /** Horizontal position in window points. */
+        public val x: Float,
+        /** Vertical position in window points. */
+        public val y: Float,
+        /** Horizontal movement in points since the previous event. */
+        public val dx: Float,
+        /** Vertical movement in points since the previous event. */
+        public val dy: Float,
+    ) : PlatformEvent() {
+        override fun equals(other: Any?): Boolean =
+            other is FingerMoved && id == other.id && x.equals(other.x) && y.equals(other.y) && dx.equals(other.dx) && dy.equals(other.dy)
+
+        override fun hashCode(): Int =
+            31 * (31 * (31 * (31 * id.hashCode() + x.hashCode()) + y.hashCode()) + dx.hashCode()) + dy.hashCode()
+
+        override fun toString(): String = "FingerMoved(id=$id, x=$x, y=$y, dx=$dx, dy=$dy)"
+    }
+
+    /** Reports that the finger [id] lifted off the screen at ([x], [y]) in window points. */
+    public class FingerUp(
+        /** The finger that lifted. Its id may be given to a later touch. */
+        public val id: FingerId,
+        /** Horizontal position in window points, or NaN when the size of the window the finger touched cannot be read. */
+        public val x: Float,
+        /** Vertical position in window points, or NaN when [x] is. */
+        public val y: Float,
+    ) : PlatformEvent() {
+        override fun equals(other: Any?): Boolean = other is FingerUp && id == other.id && x.equals(other.x) && y.equals(other.y)
+
+        override fun hashCode(): Int = 31 * (31 * id.hashCode() + x.hashCode()) + y.hashCode()
+
+        override fun toString(): String = "FingerUp(id=$id, x=$x, y=$y)"
+    }
+
+    /**
+     * Reports that the system took the touch of the finger [id] away, at ([x], [y]) in window
+     * points, as an iPhone does when Control Center opens or a call comes in. The finger did not
+     * lift on purpose; treat it as lifted, without acting on the lift.
+     */
+    public class FingerCancelled(
+        /** The finger whose touch was cancelled. Its id may be given to a later touch. */
+        public val id: FingerId,
+        /** Horizontal position in window points, or NaN when the size of the window the finger touched cannot be read. */
+        public val x: Float,
+        /** Vertical position in window points, or NaN when [x] is. */
+        public val y: Float,
+    ) : PlatformEvent() {
+        override fun equals(other: Any?): Boolean = other is FingerCancelled && id == other.id && x.equals(other.x) && y.equals(other.y)
+
+        override fun hashCode(): Int = 31 * (31 * id.hashCode() + x.hashCode()) + y.hashCode()
+
+        override fun toString(): String = "FingerCancelled(id=$id, x=$x, y=$y)"
+    }
+
     /** Reports that a window gained keyboard focus, so key events go to it. */
     public object WindowFocusGained : PlatformEvent() {
         override fun toString(): String = "WindowFocusGained"
@@ -311,6 +399,14 @@ public enum class PlatformEventKind {
     MOUSE_BUTTON_UP,
     /** Mouse wheel or touchpad scrolled. */
     MOUSE_WHEEL,
+    /** Finger touched a screen. */
+    FINGER_DOWN,
+    /** Finger moved on a screen. */
+    FINGER_MOVED,
+    /** Finger lifted off a screen. */
+    FINGER_UP,
+    /** The system took a finger's touch away. */
+    FINGER_CANCELLED,
     /** Gamepad connected. */
     GAMEPAD_CONNECTED,
     /** Gamepad disconnected. */
@@ -378,6 +474,17 @@ public enum class LifecycleSignal {
  * open gamepads, and closes each one when it is disconnected or the pump is closed. Start
  * [Subsystem.GAMEPAD] to get gamepad events at all.
  *
+ * The pump reports fingers on a screen, such as a phone's, as [PlatformEventKind.FINGER_DOWN] and
+ * the other finger kinds, at most one event per finger and change, with positions in window
+ * points. It skips the touches of indirect devices, such as a Mac's trackpad, whose fingers are on
+ * no screen. Creating a pump turns off SDL's own emulation both ways (the hints
+ * `SDL_TOUCH_MOUSE_EVENTS` and `SDL_MOUSE_TOUCH_EVENTS`), for the whole process, so a finger is
+ * never also reported as the mouse and the mouse never as a finger; klyph's input layer does its
+ * own emulation. The pump also skips the mouse events and the touches SDL makes from each other
+ * all the same, and the touches SDL makes from a pen, whose mouse events it keeps. A finger in a
+ * window whose size cannot be read has no position in points: its press and moves are skipped,
+ * and its lift is reported at NaN.
+ *
  * With a lifecycle listener, the pump also watches for the [LifecycleSignal]s an iPhone or iPad
  * sends. SDL never queues them, so no poll returns them: the pump calls the listener with each one
  * as SDL reports it, on the main thread, from inside the poll call that is running. The listener
@@ -397,6 +504,7 @@ public enum class LifecycleSignal {
 public class EventPump internal constructor(
     lifecycleListener: ((LifecycleSignal) -> Unit)?,
     watchesLifecycle: Boolean,
+    private val touchScreens: TouchScreens = SdlTouchScreens(),
 ) : AutoCloseable {
     /**
      * Creates a pump that hands the [LifecycleSignal]s of an iPhone or iPad to [lifecycleListener],
@@ -419,16 +527,36 @@ public class EventPump internal constructor(
     /** [relay] as the watch's `userdata`, or `null` without a listener. */
     private val watchRef: StableRef<LifecycleRelay>? = relay?.let { StableRef.create(it) }
 
+    /** The touch device the last finger event came from, so a run of events asks [touchScreens] once. */
+    private var lastTouchId: ULong = 0u
+
+    /** Whether [lastTouchId] holds a device already asked about. */
+    private var hasLastTouch = false
+
+    /** Whether [lastTouchId] is a screen. */
+    private var lastTouchIsScreen = false
+
     init {
         if (watchRef != null && !SDL_AddEventWatch(lifecycleWatch, watchRef.asCPointer())) {
             watchRef.dispose()
             nativeHeap.free(event)
+            (touchScreens as? AutoCloseable)?.close()
             sdlFailure("SDL_AddEventWatch")
         }
+        // klyph turns fingers into the mouse itself, so SDL must not do it as well, either way.
+        SDL_SetHint(SDL_HINT_TOUCH_MOUSE_EVENTS, "0")
+        SDL_SetHint(SDL_HINT_MOUSE_TOUCH_EVENTS, "0")
     }
 
     /** Kind of the event read by the last `true` [pollNext] call. */
     public var eventKind: PlatformEventKind = PlatformEventKind.QUIT
+        private set
+
+    /**
+     * When the event read by the last `true` [pollNext] call happened, as SDL stamps it: the time
+     * since SDL started, to the nanosecond.
+     */
+    public var timestamp: Duration = Duration.ZERO
         private set
 
     /** Key code for [PlatformEventKind.KEY_DOWN] and [PlatformEventKind.KEY_UP]. */
@@ -465,6 +593,29 @@ public class EventPump internal constructor(
 
     /** Click count for [PlatformEventKind.MOUSE_BUTTON_DOWN]. */
     public var mouseClicks: Int = 0
+        private set
+
+    /** Finger for the finger kinds, from [PlatformEventKind.FINGER_DOWN] to [PlatformEventKind.FINGER_CANCELLED]. */
+    public var fingerId: FingerId = FingerId(0u)
+        private set
+
+    /**
+     * Finger X coordinate in window points for the finger kinds. It is NaN for a lift or a
+     * cancelled touch in a window whose size cannot be read; a press or a move there is skipped.
+     */
+    public var fingerX: Float = 0f
+        private set
+
+    /** Finger Y coordinate in window points for the finger kinds, NaN when [fingerX] is. */
+    public var fingerY: Float = 0f
+        private set
+
+    /** Horizontal finger movement in points since its previous event, for [PlatformEventKind.FINGER_MOVED]. */
+    public var fingerDx: Float = 0f
+        private set
+
+    /** Vertical finger movement in points since its previous event, for [PlatformEventKind.FINGER_MOVED]. */
+    public var fingerDy: Float = 0f
         private set
 
     /** Gamepad identifier for gamepad events. */
@@ -512,7 +663,10 @@ public class EventPump internal constructor(
      */
     public fun pollNext(): Boolean {
         while (pollSdl()) {
-            if (populateInputEvent() || populateDeviceOrWindowEvent()) return true
+            if (populateInputEvent() || populateFingerEvent() || populateDeviceOrWindowEvent()) {
+                timestamp = event.common.timestamp.toLong().nanoseconds
+                return true
+            }
         }
         return false
     }
@@ -528,6 +682,7 @@ public class EventPump internal constructor(
     }
 
     private fun populateInputEvent(): Boolean {
+        if (isMouseMadeFromTouch()) return false
         var matched = true
         when (event.type) {
             SDL_EVENT_QUIT -> eventKind = PlatformEventKind.QUIT
@@ -582,6 +737,58 @@ public class EventPump internal constructor(
             else -> matched = false
         }
         return matched
+    }
+
+    /**
+     * Returns `true` for a mouse event SDL made from a touch, which the pump skips. The pump turns
+     * that emulation off as it is created, so such events come from touches that arrived before
+     * the pump existed, which SDL still turned into mouse events, or from an app that turned the
+     * emulation on again.
+     */
+    private fun isMouseMadeFromTouch(): Boolean = when (event.type) {
+        SDL_EVENT_MOUSE_MOTION -> event.motion.which == TOUCH_MOUSE_ID
+        SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP -> event.button.which == TOUCH_MOUSE_ID
+        SDL_EVENT_MOUSE_WHEEL -> event.wheel.which == TOUCH_MOUSE_ID
+        else -> false
+    }
+
+    /**
+     * Fills the finger fields from a finger event on a screen and returns `true`, or returns
+     * `false` for any other event, for a finger on no screen, and for a press or a move in a window
+     * whose size cannot be read, whose lift then comes with [fingerX] and [fingerY] at NaN.
+     */
+    private fun populateFingerEvent(): Boolean {
+        val kind = fingerKindOrNull(event.type)
+        val finger = event.tfinger
+        if (kind == null || !isScreen(finger.touchID)) return false
+        val hasSize = touchScreens.readSizeOf(finger.windowID)
+        val isLift = kind == PlatformEventKind.FINGER_UP || kind == PlatformEventKind.FINGER_CANCELLED
+        // Without the window's size the finger has no position: a press is skipped, and so is a
+        // move, which leaves the finger where it was; a lift is kept, at no position.
+        if (hasSize || isLift) {
+            eventKind = kind
+            fingerId = FingerId(finger.fingerID)
+            // SDL gives the position as a fraction of the window and the movement as a fraction of its size.
+            fingerX = if (hasSize) finger.x * touchScreens.width else Float.NaN
+            fingerY = if (hasSize) finger.y * touchScreens.height else Float.NaN
+            fingerDx = if (kind == PlatformEventKind.FINGER_MOVED) finger.dx * touchScreens.width else 0f
+            fingerDy = if (kind == PlatformEventKind.FINGER_MOVED) finger.dy * touchScreens.height else 0f
+        }
+        return hasSize || isLift
+    }
+
+    /**
+     * Returns `true` when the touch device [touchId] is a screen. The touches SDL makes from the
+     * mouse or a pen are on none. The answer for the last device asked about is kept.
+     */
+    private fun isScreen(touchId: ULong): Boolean {
+        if (touchId == MOUSE_TOUCH_ID || touchId == PEN_TOUCH_ID) return false
+        if (!hasLastTouch || touchId != lastTouchId) {
+            lastTouchId = touchId
+            lastTouchIsScreen = touchScreens.isScreen(touchId)
+            hasLastTouch = true
+        }
+        return lastTouchIsScreen
     }
 
     private fun populateDeviceOrWindowEvent(): Boolean = when (event.type) {
@@ -701,7 +908,7 @@ public class EventPump internal constructor(
     }
 
     /** Returns the [PlatformEvent] for the native event record, or `null` when it is not modeled. */
-    private fun translateOrNull(): PlatformEvent? = when (event.type) {
+    private fun translateOrNull(): PlatformEvent? = if (isMouseMadeFromTouch()) null else when (event.type) {
         SDL_EVENT_QUIT -> PlatformEvent.Quit
         SDL_EVENT_KEY_DOWN ->
             PlatformEvent.KeyDown(KeyCode(event.key.key), isRepeat = event.key.repeat, scancode = Scancode(event.key.scancode))
@@ -718,6 +925,8 @@ public class EventPump internal constructor(
         SDL_EVENT_MOUSE_BUTTON_UP -> mouseButtonOrNull(event.button.button.toInt())?.let {
             PlatformEvent.MouseButtonUp(it, x = event.button.x, y = event.button.y)
         }
+        SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_MOTION, SDL_EVENT_FINGER_UP, SDL_EVENT_FINGER_CANCELED ->
+            if (populateFingerEvent()) fingerEventOf(eventKind) else null
         SDL_EVENT_MOUSE_WHEEL -> {
             val wheel = event.wheel
             if (wheel.direction == SDL_MouseWheelDirection.SDL_MOUSEWHEEL_FLIPPED) {
@@ -753,12 +962,21 @@ public class EventPump internal constructor(
         else -> null
     }
 
+    /** Returns the [PlatformEvent] of the finger fields [populateFingerEvent] filled last, for the finger [kind]. */
+    private fun fingerEventOf(kind: PlatformEventKind): PlatformEvent = when (kind) {
+        PlatformEventKind.FINGER_DOWN -> PlatformEvent.FingerDown(fingerId, x = fingerX, y = fingerY)
+        PlatformEventKind.FINGER_MOVED -> PlatformEvent.FingerMoved(fingerId, x = fingerX, y = fingerY, dx = fingerDx, dy = fingerDy)
+        PlatformEventKind.FINGER_UP -> PlatformEvent.FingerUp(fingerId, x = fingerX, y = fingerY)
+        else -> PlatformEvent.FingerCancelled(fingerId, x = fingerX, y = fingerY)
+    }
+
     private var isClosed = false
 
     /** Removes the lifecycle watch, closes every open gamepad and frees the event record. Calling it again does nothing. */
     override fun close() {
         if (isClosed) return
         isClosed = true
+        (touchScreens as? AutoCloseable)?.close()
         if (watchRef != null) {
             SDL_RemoveEventWatch(lifecycleWatch, watchRef.asCPointer())
             watchRef.dispose()
@@ -840,4 +1058,13 @@ public class EventPump internal constructor(
             true
         }
     }
+}
+
+/** Returns the finger kind of the SDL event [type], or `null` when it is no finger event. */
+private fun fingerKindOrNull(type: UInt): PlatformEventKind? = when (type) {
+    SDL_EVENT_FINGER_DOWN -> PlatformEventKind.FINGER_DOWN
+    SDL_EVENT_FINGER_MOTION -> PlatformEventKind.FINGER_MOVED
+    SDL_EVENT_FINGER_UP -> PlatformEventKind.FINGER_UP
+    SDL_EVENT_FINGER_CANCELED -> PlatformEventKind.FINGER_CANCELLED
+    else -> null
 }

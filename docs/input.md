@@ -1,8 +1,8 @@
 <!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Input.kt -->
 # Input
 
-`app.input` holds the state of the keyboard, the mouse and every connected gamepad as of this
-frame, so a system asks "is this key down?" instead of following key events. The engine updates
+`app.input` holds the state of the keyboard, the mouse, the fingers on a touch screen and every
+connected gamepad as of this frame, so a system asks "is this key down?" instead of following key events. The engine updates
 it at the start of each frame's INPUT phase, before any system runs, and it stays the same for
 the rest of the frame.
 
@@ -144,6 +144,96 @@ Buttons are `MouseButton.LEFT`, `MIDDLE`, `RIGHT`, `X1` and `X2`. `MouseButtonPr
 also carry the click count, for double clicks. To hide the system cursor or replace it with an
 image, see [Shipping](shipping.md).
 
+## Fingers
+
+`input.fingers` lists the fingers on a touch screen this frame, oldest touch first. Each is a
+`Finger` with the same reads as the mouse: `position` in window points, `worldPosition` through the
+camera, `delta`, the movement this frame, and `isDown`, `isJustPressed` and `isJustReleased`, which
+count fixed steps in FIXED_UPDATE as keys do. Every touch is a new `Finger` object, so two
+references are the same finger when they are the same object, and a game can keep one, such as
+the finger that holds a stick:
+
+<!-- snippet: fingers -->
+```kotlin
+var stick: Finger? = null
+var stickStartX = 0f
+addSystem(Phase.UPDATE) { app ->
+    val half = app.window.width / 2f
+    for (finger in app.input.fingers) {
+        if (!finger.isJustPressed) continue
+        // A touch on the left half takes the stick, one on the right half fires.
+        if (finger.position.x < half && stick == null) {
+            stick = finger
+            stickStartX = finger.position.x
+        } else if (finger.position.x >= half) {
+            println("Fire at ${finger.worldPosition}")
+        }
+    }
+    // The Finger object is safe to keep; once it lifts it reads as up for good.
+    val held = stick ?: return@addSystem
+    if (held.isDown) {
+        val push = (held.position.x - stickStartX).coerceIn(-60f, 60f) / 60f
+        app.world.get(player, Transform).x += push * 300f * app.time.deltaSeconds
+    } else {
+        stick = null
+    }
+}
+```
+
+A finger that lifts stays in the list, reading as up, until both a frame and a fixed step have
+seen its release, so a tap shorter than a frame is seen as a key press is, by UPDATE and by
+FIXED_UPDATE. It reads as just released in the frame it lifted in. When frames run no fixed step,
+as when the display runs faster than the fixed rate, the finger can stay for several frames
+before a step sees the lift. At most ten fingers are down at once; an eleventh is ignored. A
+trackpad is no touch screen: its touches are not fingers, and a pen, such as an Apple Pencil, is
+no finger either: it moves the mouse, as SDL's own pen emulation does.
+
+When the system takes a touch away, as an iPhone does when Control Center opens or a call comes
+in, the finger reads as lifted with `isCancelled` set. The player did not lift it on purpose, so
+do not fire the shot it was aiming. Losing focus cancels every finger the same way.
+
+`FingerPressed`, `FingerMoved` and `FingerReleased` report every change in order, each with its
+`finger` and the position at that moment as `x` and `y`, as the mouse events give it, since the
+`Finger` itself moves on. `FingerReleased` has `isCancelled`.
+
+### Fingers and the mouse
+
+On a touch screen the first finger also drives `input.mouse`, so code written for the mouse, a
+click or a drag, works on a phone without a change. That finger holds `MouseButton.LEFT` and moves
+the mouse, with the usual mouse events, until it lifts. Fingers that touch meanwhile never move
+the mouse, and none takes over when the first lifts; the next finger that touches drives it.
+The events come as SDL's own emulation sent them: the touch places the mouse at the finger, kept
+inside the window, with a `MouseMoved` of no movement, then presses the button; the lift releases
+it where the mouse is. Touches count clicks as a mouse does, so a second tap within 500 ms and 32
+points of the first gives `MouseButtonPressed` with `clicks = 2`. `mouse.position` keeps its last
+value while no finger is down. `mouse.fingerOrNull` is the finger that drives the mouse, and it
+still names that finger in the frames and fixed steps that see its release, so code that reads
+`isJustReleased(MouseButton.LEFT)` can ask `mouse.fingerOrNull?.isCancelled`. A game that reads
+its fingers itself turns this off with
+`AppConfig(mouseEmulation = MouseEmulation.NONE)`, or at run time:
+
+<!-- snippet: fingers-alone -->
+```kotlin
+// This game reads its fingers itself, so a tap is not also a click.
+input.mouseEmulation = MouseEmulation.NONE
+addSystem(Phase.INPUT) { app ->
+    app.events.forEach<FingerReleased> { event ->
+        // A cancelled touch was taken away by the system, not lifted by the player.
+        if (!event.isCancelled) println("Tap ended at (${event.x}, ${event.y}), ${event.finger}")
+    }
+}
+```
+
+To try a phone game on a desktop, run it with `-Pklyph.touch=1`, `KLYPH_TOUCH=1` in the
+environment, or `AppConfig(touchSimulation = TouchSimulation.MOUSE)`. The mouse then acts as one
+finger: the left button is the touch, a drag with it held moves the finger, and that finger drives
+the mouse as on a phone, so the mouse does not follow the pointer while no button is held. Two
+fingers at once need a touch screen.
+
+```
+./gradlew run -Pklyph.touch=1
+```
+
 ## Gamepads
 
 `input.gamepads` lists the connected pads in the order they were connected. It is a live view,
@@ -208,6 +298,24 @@ addSystem(Phase.INPUT) { app ->
 
 ## Combining devices
 
+`input.lastUsedDevice` tells which kind of device the player used last: `InputDevice.KEYBOARD_MOUSE`,
+`GAMEPAD` or `TOUCH`. It changes on a key press, a click or scroll of a real mouse, a gamepad
+button or a stick pushed past the dead zone, and a finger touching the screen, but not when the
+mouse only moves. A click of the mouse a finger drives counts as touch. It starts as `TOUCH` on
+an iPhone or iPad. Show the prompt that fits:
+
+<!-- snippet: prompt -->
+```kotlin
+addSystem(Phase.RENDER) { app ->
+    val prompt = when (app.input.lastUsedDevice) {
+        InputDevice.TOUCH -> "Tap to start"
+        InputDevice.GAMEPAD -> "Press A to start"
+        InputDevice.KEYBOARD_MOUSE -> "Press Space to start"
+    }
+    app.canvas.drawText(app.assets.defaultFont, prompt, x = 20f, y = 20f, scale = 2f)
+}
+```
+
 The template adds the keyboard and the stick together and clamps the result to length 1, so two
 keys at once, or a key and the stick, are no faster than one. See the movement system in
 [Getting started](getting-started.md). The shooter in `games/shooter` goes further: it aims with
@@ -220,6 +328,9 @@ the mouse until the right stick moves, and back once the mouse moves.
   [Keyboard.axis](../klyph/klyph.input/axis.html)
 - [Mouse](../klyph/klyph.input/-mouse/index.html) and
   [Camera.screenToWorld](../klyph/klyph.render/screen-to-world.html)
+- [Finger](../klyph/klyph.input/-finger/index.html),
+  [MouseEmulation](../klyph/klyph.input/-mouse-emulation/index.html) and
+  [InputDevice](../klyph/klyph.input/-input-device/index.html)
 - [Gamepad](../klyph/klyph.input/-gamepad/index.html) and the
   [list queries](../klyph/klyph.input/is-just-pressed.html)
 - [Scancode](../klyph-platform/klyph.platform/-scancode/index.html),

@@ -236,7 +236,7 @@ class InputTest {
         // The same pad plugged back in has a new id and a new entry.
         frame(PlatformEvent.GamepadConnected(GamepadId(3u), "One"))
         assertEquals(listOf("Two", "One"), input.gamepads.map { it.name })
-        assertEquals("Input(keysDown=0, mouseButtonsDown=0, gamepads=2)", input.toString())
+        assertEquals("Input(keysDown=0, mouseButtonsDown=0, gamepads=2, fingersDown=0)", input.toString())
     }
 
     @Test

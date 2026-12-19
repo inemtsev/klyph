@@ -46,7 +46,32 @@ plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.in
 its `klyph.app` package owns the frame loop, which games and executables enter through `runApp`;
 systems get `app.assets`, which loads from `assets/` next to the executable unless
 `AppConfig.assetRoot` overrides it, `app.camera`, which sprites are drawn through, in points at zoom 1 on every display, `app.input`, the
-keyboard, mouse and gamepad state updated at the start of INPUT, `app.commands`, the world command
+keyboard, mouse, finger and gamepad state updated at the start of INPUT (`input.fingers`, a
+read-only `List<Finger>` oldest touch first, one new `Finger` object per touch, safe to keep,
+with `position`, `worldPosition`, `delta`, `isDown`, `isJustPressed`, `isJustReleased`, counting
+fixed steps as keys do, and `isCancelled`; a lifted finger stays listed until a frame and a fixed
+step have both seen its lift, at most ten are down and an eleventh is ignored, a focus loss
+cancels them all, and the internal `Fingers` keeps them; `FingerPressed`, `FingerMoved` and
+`FingerReleased` carry the finger and their own `x`/`y`, and `Input` itself publishes them and
+every mouse event, the `FrameLoop` only the key, gamepad and window ones; klyph does SDL's mouse
+emulation itself, `EventPump` turning `SDL_TOUCH_MOUSE_EVENTS` and `SDL_MOUSE_TOUCH_EVENTS` off
+and skipping trackpad touches (`TouchScreens`, a direct device is a screen), the touches SDL makes
+from the mouse or a pen and the mouse events it makes from touches, and reporting `FINGER_*` kinds
+with `FingerId` and positions in points: with `AppConfig.mouseEmulation`/`input.mouseEmulation`
+`FIRST_FINGER`, the default, the first finger down holds `MouseButton.LEFT` and moves the mouse
+with the usual mouse events until it lifts, no other takes over and the next to touch drives it
+(`mouse.fingerOrNull`, which keeps naming a lifted finger until a frame and a fixed step have seen
+its release, a new driver replacing it), as SDL did: a zero `MouseMoved` placing the mouse inside
+the window (the camera's viewport less a point) before the press, the release where the mouse is,
+and click counts within 500 ms and 32 points of the previous touch, timed by `EventPump.timestamp`;
+a finger in a window whose size SDL cannot give is skipped on press and move and lifts where it
+was (NaN from the pump); a change applying from the next touch, and the internal
+`Input.keepsFromMouse`, asked as a finger touches, keeps one away for #109's on-screen gamepad;
+`input.lastUsedDevice`, an `InputDevice`, changes on a key press, a real mouse button or wheel, a
+gamepad button or a stick crossing `deadZone`, and a finger press, never on mouse movement, and
+starts as `TOUCH` on iOS or under touch simulation; `AppConfig.touchSimulation =
+TouchSimulation.MOUSE`, `KLYPH_TOUCH=1`, makes the mouse's left button one finger that drives the
+mouse as on a phone, with other buttons, the wheel and hovering ignored), `app.commands`, the world command
 queue applied after every system, `app.resources`, shared state keyed by class, `app.audio`,
 sound effects and music, with sounds and tracks loaded through `app.assets.sound` and
 `app.assets.musicTrack`, `app.storage`, the files a game saves between runs (`Storage`: `readText`,
@@ -169,7 +194,7 @@ the saved previous transform so a respawn is drawn at the new place at once; `Te
 through `Text.shadow` or `drawText(shadow = …)`; `app.assets.whitePixel` and `app.assets.disc(d)`
 are ready-made regions, and a region's `aspectRatio`, its width over its height, sizes a `Sprite` by one side
 without distorting it; `AppConfig.fromEnvironment()` reads the `KLYPH_*` limits and switches,
-including `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS` and `KLYPH_FRAME_DELTA` (`AppConfig.frameDelta`,
+including `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH` and `KLYPH_FRAME_DELTA` (`AppConfig.frameDelta`,
 which replaces the measured frame delta so that runs repeat);
 every angle is in radians, with `90f.degrees` and `toDegrees()` in `klyph.math` beside `Vec2` and
 `Rect`),
@@ -198,7 +223,8 @@ building a body from a klyph `Collider` (its offset, its layers and, once, the t
 `DebugDraw` draws it; collision filters are `klyph.collision.CollisionLayers`, read with a
 both-sides rule, and each thing's `SolidCollision` (`setSolidCollision`), not a layer, keeps it in the
 level; `docs/physics.md` is its guide page and `docs/physics/` the explainers, read on GitHub),
-`sandbox` (executable; a smoke test that opens a window and clears it each frame; its `ios { }`
+`sandbox` (executable; a smoke test that opens a window and clears it each frame, drawing a dot under
+every finger and printing a line per finger press, release and cancel; its `ios { }`
 block, like squish's, takes the bundle id `<klyph.ios.bundleIdPrefix>.sandbox`, prefix
 `com.eventslooped.klyph` by default, since an id belongs to the first team that signs it), `games:shooter`
 (executable in `games/shooter`; the reference game sample, keyboard with mouse aim or gamepad, its art and sounds in
@@ -312,7 +338,8 @@ sprites`.
 exits once `Time.elapsed` reaches `s` seconds, `KLYPH_VSYNC=1` caps at the display rate,
 `KLYPH_VALIDATION=1` turns on the GPU validation layer (slow; use it after touching the platform
 module), `KLYPH_OFFSCREEN=1` draws into a texture and waits for the GPU each frame so the display
-is out of the loop. These five, `KLYPH_OVERLAY`, `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS` and `KLYPH_FRAME_DELTA` are
+is out of the loop. These five, `KLYPH_OVERLAY`, `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH` (the mouse acts
+as one finger, `AppConfig.touchSimulation`) and `KLYPH_FRAME_DELTA` are
 read by `AppConfig.fromEnvironment`, which
 the sandbox, benchmarks and both games call, and the engine quits by itself at `AppConfig.frameLimit` or
 `timeLimit`. `KLYPH_AUTOPILOT=1` makes the

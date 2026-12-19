@@ -122,6 +122,7 @@
     <ID>TooManyFunctions:Collisions.kt:Collisions</ID>
     <ID>TooManyFunctions:Commands.kt:Commands</ID>
     <ID>TooManyFunctions:Gamepad.kt:Gamepad</ID>
+    <ID>TooManyFunctions:Input.kt:Input</ID>
     <ID>TooManyFunctions:Keyboard.kt:Keyboard</ID>
     <ID>TooManyFunctions:Mixer.kt:Mixer : CommandConsumer</ID>
     <ID>TooManyFunctions:Mouse.kt:Mouse</ID>

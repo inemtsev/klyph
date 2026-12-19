@@ -2,6 +2,8 @@ package klyph.app
 
 import klyph.audio.AudioConfig
 import klyph.audio.AudioOutput
+import klyph.input.MouseEmulation
+import klyph.input.TouchSimulation
 import klyph.platform.Color
 import klyph.platform.CursorMode
 import klyph.platform.GpuValidation
@@ -180,13 +182,25 @@ class AppConfigTest {
     }
 
     @Test
+    fun equalityComparesTheInputSettings() {
+        assertNotEquals(AppConfig(), AppConfig(mouseEmulation = MouseEmulation.NONE))
+        assertNotEquals(AppConfig(), AppConfig(touchSimulation = TouchSimulation.MOUSE))
+        assertEquals(AppConfig(touchSimulation = TouchSimulation.MOUSE), AppConfig(touchSimulation = TouchSimulation.MOUSE))
+        assertEquals(
+            AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
+            AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
+        )
+    }
+
+    @Test
     fun toStringListsEverySetting() {
         assertEquals(
             "AppConfig(title=klyph, width=1280, height=720, fixedRate=60, maxFixedStepsPerFrame=4, " +
                 "presentMode=VSYNC, target=WINDOW, gpuSync=NONE, validation=DISABLED, clearColor=Color(#1a1f2eff), assetRoot=null, " +
                 "audio=AudioConfig(output=DEVICE, maxVoices=32, sampleRate=48000, bufferFrames=1024), collisionCellSize=64.0, overlayKey=${Scancode.F3}, " +
                 "overlay=HIDDEN, frameLimit=null, timeLimit=null, windowMode=WINDOWED, cursor=VISIBLE, screenshot=null, " +
-                "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC, storageName=null, storageRoot=null)",
+                "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC, storageName=null, storageRoot=null, " +
+                "mouseEmulation=FIRST_FINGER, touchSimulation=NONE)",
             AppConfig().toString(),
         )
         val shot = AppConfig(
@@ -197,7 +211,7 @@ class AppConfigTest {
         assertTrue(
             shot.endsWith(
                 "screenshot=Screenshot(frame=20, path=/tmp/shot.png), textureFilter=NEAREST, frameDelta=16ms, " +
-                    "atlas=AUTOMATIC, storageName=null, storageRoot=null)",
+                    "atlas=AUTOMATIC, storageName=null, storageRoot=null, mouseEmulation=FIRST_FINGER, touchSimulation=NONE)",
             ),
             shot,
         )
@@ -237,6 +251,8 @@ class AppConfigTest {
             atlas = TextureAtlas.NONE,
             storageName = "Game",
             storageRoot = "saves",
+            mouseEmulation = MouseEmulation.NONE,
+            touchSimulation = TouchSimulation.MOUSE,
         )
         // A setting left out of the list above stays at its default in toString, which the loop below catches.
         val defaults = settingsOf(AppConfig())
@@ -251,6 +267,7 @@ class AppConfigTest {
         assertEquals(base.toString(), kept.toString(), "equals and toString must both see every setting.")
         val variables = listOf(
             "FRAMES", "SECONDS", "FRAME_DELTA", "VALIDATION", "VSYNC", "OFFSCREEN", "OVERLAY", "FULLSCREEN", "SCREENSHOT", "ATLAS",
+            "TOUCH",
         )
         val empty = environment(*variables.map { "KLYPH_$it" to "" }.toTypedArray())
         assertEquals(base, AppConfig.fromEnvironment(base, empty), "An empty value counts as unset.")
@@ -341,6 +358,15 @@ class AppConfigTest {
         assertEquals(TextureAtlas.AUTOMATIC, AppConfig.fromEnvironment(base, environment("KLYPH_ATLAS" to "1")).atlas)
         assertEquals(TextureAtlas.NONE, AppConfig.fromEnvironment(base, environment()).atlas)
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_ATLAS" to "off")) }
+    }
+
+    @Test
+    fun fromEnvironmentReadsTouchSimulation() {
+        assertEquals(TouchSimulation.MOUSE, AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_TOUCH" to "1")).touchSimulation)
+        val base = AppConfig(touchSimulation = TouchSimulation.MOUSE)
+        assertEquals(TouchSimulation.NONE, AppConfig.fromEnvironment(base, environment("KLYPH_TOUCH" to "0")).touchSimulation)
+        assertEquals(TouchSimulation.MOUSE, AppConfig.fromEnvironment(base, environment()).touchSimulation)
+        assertFailsWith<IllegalArgumentException> { AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_TOUCH" to "yes")) }
     }
 
     @Test
