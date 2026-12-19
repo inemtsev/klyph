@@ -27,6 +27,9 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
 - Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
 - Gradle plugin: `klyph.ios.teamId`, which wins over `ios { teamId }`, and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
+- Gradle plugin: `checkIosSetup` checks Xcode, the signing certificate, the team id, the phone, Developer Mode and the app's profile, one line each with the fix.
+- Gradle plugin: without a team id, the phone tasks print the `klyph.ios.teamId` line for each team with a certificate in the keychain.
+- Gradle plugin: `runIosDevice` waits up to a minute for a locked phone to be unlocked, then starts the game.
 
 ### Changed
 
@@ -34,6 +37,7 @@ All notable changes to klyph are recorded here. The format follows
 - `-Pklyph.sdl3.download=false` covers the desktop SDL3 only; the iOS targets still fetch their xcframework unless you pass `-Psdl3.xcframework`.
 - On a Mac with Xcode, a game with an `ios { }` bundle id adds the two iOS targets without `-Pklyph.targets`.
 - iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
+- Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 
 ## [1.5.0] - 2026-12-09
 

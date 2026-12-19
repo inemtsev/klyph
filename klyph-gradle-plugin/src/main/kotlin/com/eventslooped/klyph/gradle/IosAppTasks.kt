@@ -11,11 +11,13 @@ import org.jetbrains.kotlin.gradle.plugin.mpp.NativeBuildType
 import java.io.File
 
 /**
- * Registers the iOS app tasks of a game: `generateIosProject`, `assembleIosSimulator[Debug]`,
- * `assembleIosDevice[Debug]`, `runIosDevice[Debug]`, `openIosProject` and the `selectIosDevice`
- * and `checkIosRun` they use. When the build cannot make an app, each is an [IosStop] that names
- * the fix and depends on nothing, so the stop comes before anything links; the phone builds and
- * runs stop the same way without a team id.
+ * Registers the iOS app tasks of a game: `checkIosSetup`, `generateIosProject`,
+ * `assembleIosSimulator[Debug]`, `assembleIosDevice[Debug]`, `runIosDevice[Debug]`,
+ * `openIosProject` and the `checkIosRun` and `selectIosDevice` they use. When the build cannot
+ * make an app, each is an [IosStop] that names the fix and depends on nothing, so the stop comes
+ * before anything links; on a Mac `checkIosSetup` still runs, to show what is missing, the stop
+ * among it. The phone builds and runs stop the same way without a team id, through
+ * [IosTeamIdStop], which names the team ids of the keychain's certificates.
  */
 internal class IosAppTasks(private val project: Project, private val extension: KlyphExtension) {
     private val tasks = project.tasks
@@ -27,18 +29,22 @@ internal class IosAppTasks(private val project: Project, private val extension: 
      * [xcframework] the `SDL3.xcframework` they link.
      */
     fun register(stop: String?, bundleId: String?, executables: Map<Pair<String, NativeBuildType>, Executable>, xcframework: File?) {
+        val team = teamId()
+        val isMac = extension.hostTarget.get() == KlyphTargets.MACOS_ARM64
         if (stop != null || bundleId == null || xcframework == null) {
             val reason = stop ?: IosStops.missingBundleId()
-            for (name in TASKS.keys) stopTask(name, reason)
+            // A Mac without the iPhone SDK fails the Xcode lines, which say more than the stop.
+            val buildStop = reason.takeUnless { it == IosSupport.NO_SDK_STOP }
+            for (name in TASKS.keys) if (name == CHECK_SETUP && isMac) setupCheck(team, buildStop) else stopTask(name, reason)
             return
         }
+        setupCheck(team, null)
         fun executable(target: String, type: NativeBuildType): Executable = executables.getValue(target to type)
         val phoneDebug = executable(KlyphTargets.IOS_ARM64, NativeBuildType.DEBUG)
         val phoneRelease = executable(KlyphTargets.IOS_ARM64, NativeBuildType.RELEASE)
         val simulatorDebug = executable(KlyphTargets.IOS_SIMULATOR_ARM64, NativeBuildType.DEBUG)
         val simulatorRelease = executable(KlyphTargets.IOS_SIMULATOR_ARM64, NativeBuildType.RELEASE)
         val name = IosApp.productName(project.name)
-        val team = teamId()
 
         val generate = tasks.register(GENERATE, GenerateIosProject::class.java) {
             describe(GENERATE)
@@ -65,7 +71,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             assetExcludes.set(extension.assetExcludes)
             outputDirectory.set(out)
         }
-        val select = selectTask()
+        val select = selectTask(team)
         // A wrong icon or a missing phone stops the build before the slow links, not after.
         for (binary in listOf(phoneDebug, phoneRelease, simulatorDebug, simulatorRelease)) {
             binary.linkTaskProvider.configure { mustRunAfter(generate, select) }
@@ -82,11 +88,16 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         }
     }
 
-    private fun selectTask(): TaskProvider<SelectIosDevice> =
+    private fun selectTask(team: IosSetting?): TaskProvider<SelectIosDevice> =
         tasks.register(SELECT, SelectIosDevice::class.java) {
             description = "Picks the iPhone or iPad the phone build is for: the paired one, wired before Wi-Fi, " +
                 "or the one -P${IosDevices.DEVICE_PROPERTY}=<name or UDID> names."
             wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
+            if (team != null) {
+                teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
+            developerDirectory.set(project.providers.environmentVariable(ProcessTools.DEVELOPER_DIR))
             listFile.set(out.map { it.file("logs/devices.json") })
             deviceFile.set(out.map { it.file("device.properties") })
         }
@@ -105,7 +116,12 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         select: TaskProvider<SelectIosDevice>,
     ) {
         if (team == null) {
-            for (task in listOf(DEVICE, DEVICE_DEBUG, RUN, RUN_DEBUG)) stopTask(task, IosSetup.missingTeamId(task))
+            for (task in listOf(DEVICE, DEVICE_DEBUG, RUN, RUN_DEBUG)) {
+                tasks.register(task, IosTeamIdStop::class.java) {
+                    describe(task)
+                    signingTask.set(task)
+                }
+            }
         } else {
             val check = tasks.register(CHECK_RUN, CheckIosRun::class.java) {
                 description = "Checks that the KLYPH_* run properties can go to a phone, before anything links."
@@ -140,6 +156,7 @@ internal class IosAppTasks(private val project: Project, private val extension: 
             outputDirectory.set(out)
             appName.set(IosApp.productName(project.name))
             this.configuration.set(configuration)
+            bundleId.set(generate.flatMap { it.bundleId })
             if (team != null) {
                 teamId.set(team.value)
                 teamIdSource.set(team.source)
@@ -211,6 +228,25 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         return extension.ios.teamId.orNull?.trim()?.takeIf { it.isNotEmpty() }?.let { IosSetting(it, "klyph { ios { teamId } }") }
     }
 
+    /**
+     * Registers `checkIosSetup`, which reads the [team] id it may have been given and asks the
+     * tools only when it runs, and fails a line with [buildStop], the build's own stop, if any.
+     */
+    private fun setupCheck(team: IosSetting?, buildStop: String?) {
+        tasks.register(CHECK_SETUP, CheckIosSetup::class.java) {
+            describe(CHECK_SETUP)
+            if (team != null) {
+                teamId.set(team.value)
+                teamIdSource.set(team.source)
+            }
+            if (buildStop != null) this.buildStop.set(buildStop)
+            wanted.set(project.providers.gradleProperty(IosDevices.DEVICE_PROPERTY))
+            developerDirectory.set(project.providers.environmentVariable(ProcessTools.DEVELOPER_DIR))
+            appName.set(IosApp.productName(project.name))
+            productsDirectory.set(out.map { it.dir("derived/Build/Products") })
+        }
+    }
+
     private fun stopTask(taskName: String, reason: String) {
         tasks.register(taskName, IosStop::class.java) {
             describe(taskName)
@@ -239,9 +275,13 @@ internal class IosAppTasks(private val project: Project, private val extension: 
         const val RUN: String = "runIosDevice"
         const val RUN_DEBUG: String = "runIosDeviceDebug"
         const val CHECK_RUN: String = "checkIosRun"
+        const val CHECK_SETUP: String = "checkIosSetup"
 
         /** The public iOS tasks and their descriptions, as `./gradlew tasks` shows them. */
         val TASKS: Map<String, String> = linkedMapOf(
+            CHECK_SETUP to "Checks what running the game on an iPhone needs, one line each with the fix when it is missing: " +
+                "Xcode, a signing certificate, the team id, the paired phone with Developer Mode on, " +
+                "and the profile of an app built before.",
             GENERATE to "Writes the Xcode project of the iOS app into build/klyph/ios/, with the assets, the icon and the Info.plist.",
             SIMULATOR to "Builds the iOS Simulator app from the release executable. Unsigned: it needs no team id and no phone.",
             SIMULATOR_DEBUG to "Builds the iOS Simulator app from the debug executable. Unsigned: it needs no team id and no phone.",

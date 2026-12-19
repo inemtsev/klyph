@@ -54,7 +54,8 @@ klyph {
 | `ios { }` | The iPhone app: `bundleId`, `displayName`, `icon` and `teamId`. See [iOS apps](#ios-apps). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
-tasks of your own. Six read-only members serve build logic of your own:
+tasks of your own; `dependsOn("checkRun")` makes such a task stop on a malformed screenshot value
+as `run` does. Six read-only members serve build logic of your own:
 
 | Member | Value |
 |---|---|
@@ -115,7 +116,7 @@ compile, and `iosArm64` only ever compiles, since a phone's test binary cannot r
 | `distribute<Target>` | The same for one target whose executables link (see [Targets](#targets)), such as `distributeMingwX64` in a cross build. |
 | `fetchSdl3` | Downloads SDL3. Registered only when no installed SDL3 is found, once per build on the root project however many projects apply the plugin; every link and distribution depends on it. |
 | `fetchSdl3Xcframework` | Copies `SDL3.xcframework` out of SDL's release disk image for the iOS targets. Registered on the root project when an iOS target is configured and `-Psdl3.xcframework` is not set; every iOS cinterop and link task runs after it. |
-| `runIosDevice`, `assembleIosDevice`, `assembleIosSimulator`, `openIosProject`, `generateIosProject` | Build the iPhone app and run it on a phone; see [iOS apps](#ios-apps). |
+| `checkIosSetup`, `runIosDevice`, `assembleIosDevice`, `assembleIosSimulator`, `openIosProject`, `generateIosProject` | Check the Mac and the phone, build the iPhone app and run it on a phone; see [iOS apps](#ios-apps). |
 
 The zip holds one folder named after the zip, with the executable, `assets/` and
 `libSDL3.0.dylib` or `SDL3.framework` on macOS, `libSDL3.so.0` on Linux, `SDL3.dll` on Windows.
@@ -131,9 +132,9 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
-| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
+| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas` and `moving`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. A `klyph.screenshot` or `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, with the frame counted from 1, stops `run` and `runRelease` before the link, where the game would ignore it. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
-| `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
+| `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`; `checkIosSetup` prints the line for each team with a certificate in the keychain. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
 | `-Pklyph.ios.device=<name or UDID>` | The phone `runIosDevice` and `assembleIosDevice` build for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
 | `-Pklyph.sdl3.sha256=<hash>` | Expected SHA-256 when downloading an SDL version the plugin does not pin. |
 | `-Pklyph.sdl3.ignoreSystem=true` | For testing the download: skips the system locations below. |
@@ -254,11 +255,7 @@ klyph {
 | `bundleId` | The app's id: letters, digits, hyphens and periods, in at least two parts. An id belongs to the first Apple team that signs it, so pick one under a domain or name of your own. `-Pklyph.ios.bundleId` replaces it for one run, in every game of the build that sets one. |
 | `displayName` | The name under the icon on the home screen. It may not hold a `$`, which Xcode would replace. |
 | `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. |
-| `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` The plugin never guesses it. The command below prints the team of every Apple Development certificate after `OU=`; the list is empty until Xcode has signed in to your Apple account (Xcode, Settings, Accounts). |
-
-```
-security find-certificate -a -c "Apple Development" -p | openssl crl2pkcs7 -nocrl -certfile /dev/stdin | openssl pkcs7 -print_certs -noout | grep subject
-```
+| `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` Without an id, `checkIosSetup` and the phone tasks print that line for the team of every Apple Development certificate in the keychain, or say how Xcode makes one; the plugin uses no id you did not set and never writes the file. |
 
 Nothing else needs installing: Xcode builds and signs the app, and `xcrun` and `devicectl` come
 with it. The bundle id adds the iOS targets to every build on such a Mac, so the IDE sees them
@@ -268,6 +265,7 @@ iPhone SDK's version, which keeps new phones from showing the app letterboxed.
 
 | Task | What it does |
 |---|---|
+| `checkIosSetup` | Checks what a game on a phone needs and prints one line each, `ok`, `FAIL`, `UNKNOWN` or `note`, with the fix for what is missing; see [First run on an iPhone](#first-run-on-an-iphone). It fails after the last line when one is not met. |
 | `runIosDevice` | Builds the release app like `assembleIosDevice`, installs it on the phone and runs it, with the game's output in the terminal; the task fails unless the game exits with code 0. Release because a debug build runs too slowly on a phone to judge a game by. See [Running on a phone](#running-on-a-phone). |
 | `runIosDeviceDebug` | The same with the debug executable. |
 | `assembleIosDevice` | Links the release executable and builds and signs the app for the paired iPhone or iPad, cable before Wi-Fi. Release is the default because a debug build runs too slowly on a phone to judge a game by. Needs the team id. |
@@ -292,9 +290,82 @@ again whenever a setting changes, so change the build file, not the project. The
 is the leading numbers of the project's `version` (`1.6.0-alpha01` gives `1.6.0`, no version gives `1.0`), with build number 1.
 The app runs in portrait and both landscapes on an iPhone and in all four orientations on an
 iPad, fills the screen with a generated launch screen, and asks for 120 Hz where the phone has it.
+Low Power Mode holds the display at 60 Hz, so a game that runs at half its usual frame rate on a
+phone is most often a phone in that mode.
 
 Off a Mac, or on a Mac with only the Command Line Tools, the block is accepted, the desktop
 tasks work as before, and the iOS tasks stop with a sentence that says what to install.
+
+### First run on an iPhone
+
+Xcode cannot do the first steps for you, and its own errors, such as "Your team has no devices
+from which to generate a provisioning profile", do not say which step is missing.
+`./gradlew checkIosSetup` checks them in this order and prints one line each:
+
+1. Xcode 26.0 or newer from the App Store, selected with
+   `sudo xcode-select -s /Applications/Xcode.app/Contents/Developer`. A `DEVELOPER_DIR` in the
+   shell wins over `xcode-select`, and the Command Line Tools alone have no iPhone SDK.
+2. An Apple Development certificate. Sign in to Xcode with your Apple ID under Xcode, Settings,
+   Accounts, then press Manage Certificates there and add an Apple Development certificate.
+3. The team id. `checkIosSetup` prints the line to add to `~/.gradle/gradle.properties` for each
+   team that has a certificate, such as `klyph.ios.teamId=ABCDE12345`, with the team's name, so
+   you can tell two teams apart.
+4. The phone. With Xcode open, plug the phone into this Mac with a cable, unlock it and tap Trust.
+5. Developer Mode, on the phone under Settings, Privacy & Security, Developer Mode. The switch
+   appears there only after the phone was connected to a Mac running Xcode. The phone restarts,
+   then asks once more to turn Developer Mode on, with the passcode; dismissing that leaves it off.
+6. `./gradlew runIosDevice`. The phone refuses the first launch until it trusts the developer: on
+   the phone, Settings, General, VPN & Device Management, the Apple Development entry, Trust. The
+   phone must be online for that. Run the task again; the app is already installed.
+
+```
+What running the game on an iPhone needs, in the order to set it up:
+ok      Mac: macOS 27.2 on Apple silicon.
+ok      Xcode selected: /Applications/Xcode.app/Contents/Developer.
+ok      Xcode version: 27.1; klyph's iOS build is tested with 26.0 and newer.
+ok      iPhone SDK: 27.1.
+ok      Signing certificate: team ABCDE12345 (Jane Doe), valid until 2027-12-09.
+FAIL    Team id: not set. Add this line to ~/.gradle/gradle.properties for the team of your certificate, team ABCDE12345 (Jane Doe), valid until 2027-12-09:
+            klyph.ios.teamId=ABCDE12345
+ok      iPhone: Jane's iPhone (iPhone 17 Pro, iOS 27.2.1, wired), paired with this Mac.
+ok      Developer Mode: on.
+note    Phone lock: the phone reports itself locked; runIosDevice asks for the unlock if it still is.
+ok      Provisioning profile: no phone app built yet; runIosDevice signs one with a new profile.
+```
+
+Once an app is built, the last line is the end of its provisioning profile; the line says so a
+day ahead, and `FAIL` once it has ended. `UNKNOWN` marks a line whose tool could not answer, such
+as the phone lines when `devicectl` cannot list the devices, or the lock line when this Mac could
+not reach the phone twice in a row; it counts as not met. A `note`, such as whether the phone
+reports itself locked, counts as nothing; that report can lag behind the phone by a second or
+two, so the launch decides. With a team id set, the team id line names where it came from, as in
+`ok      Team id: ABCDE12345, from the Gradle property klyph.ios.teamId.`, since that property
+wins over `ios { teamId }`, and the certificate line
+fails when the keychain holds certificates of other teams only, as a mistyped id would, and
+names the `klyph.ios.teamId` line of each team it has. With no certificate at all it stays `ok`
+and says so, since `assembleIosDevice` makes one when Xcode is signed in to that team. A build that cannot make an
+app at all, such as one without a bundle id or with `-Pklyph.targets=host`, adds a `FAIL` line
+named `Build` with its stop. The task reads the keychain and asks the phone only when it runs,
+and changes nothing. It does not look for an iOS Simulator runtime, as games do not run in the
+simulator yet.
+
+A free team, an Apple ID without the paid Apple Developer Program, has limits: at most 3 of its
+apps on a phone at a time, at most 10 new app ids in 7 days (every bundle id is one), and
+profiles that last 7 days. When the profile ends, the installed game no longer opens from its
+icon; `runIosDevice` signs it again with a new profile. In the klyph repository, `games:squish` and `sandbox` have bundle
+ids under the project's own prefix, which only its team can sign. To run them, put a prefix of
+your own in `~/.gradle/gradle.properties`:
+
+```
+klyph.ios.bundleIdPrefix=com.example.yourname
+```
+
+`assembleIosDevice` and `runIosDevice` make the checks that apply to them first and print only
+what fails, in the same words: an Xcode older than 26.0, no phone, an unpaired one and one with
+Developer Mode off stop them before anything links. A missing certificate is only a warning
+there, in the same words as `checkIosSetup`, since `xcodebuild` makes one when Xcode is signed
+in to the team's Apple ID. Without a
+team id they stop with the lines `checkIosSetup` prints.
 
 ### Running on a phone
 
@@ -318,10 +389,22 @@ terminal would, and ends `devicectl` within about 6 seconds whatever it does; th
 never blocked by a copy left running. `devicectl`'s output goes to `build/klyph/ios/logs/`, the
 game's console in `runIosDevice.console` (`runIosDeviceDebug.console` for the debug task).
 
+A locked phone refuses the launch. The task then prints `Unlock <phone> to start the game;
+waiting up to a minute.` and launches again as soon as the phone is unlocked, and every 10 seconds
+in case the phone does not say. After a minute it stops; the app is installed, so the next run is
+quick. Ctrl-C ends the wait at once.
+
+A phone left idle for a while sometimes cannot be reached at first (`devicectl`'s
+CoreDeviceError 4000, "A connection to this device could not be established."), and answers a
+few seconds later. When the install or the launch meets that, the task prints `Could not reach
+<phone>; trying once more.`, waits 3 seconds and tries again; a second failure stops it with
+what to do: wake and unlock the phone, keep it on the same Wi-Fi as the Mac or use the cable.
+
 The first launch of an app signed by a personal team is refused until the phone trusts the
 developer. The task then stops and says where: on the phone, Settings, General, VPN & Device
 Management, the Apple Development entry, Trust. Run the task again; the app is already
-installed.
+installed. The phone gives the same reason for an app whose profile has ended, but the task
+signs the app moments before it launches it, so there trust is the cause to look at.
 
 The `-Pklyph.<name>` run properties of the [Gradle properties](#gradle-properties) table, and
 every `KLYPH_*` variable of the shell, reach the game on the phone as they are, a property winning

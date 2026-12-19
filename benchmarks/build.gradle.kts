@@ -42,6 +42,8 @@ kotlin.targets.withType<KotlinNativeTarget>().matching { it.name == hostTarget }
             executable(binary.outputFile)
             args(*arguments)
             environment(environment)
+            // A malformed KLYPH_SCREENSHOT stops the run before the release link, as it stops runRelease.
+            if ("KLYPH_SCREENSHOT" in environment) dependsOn("checkRun")
         }
 
         tasks.register<Exec>("benchmark") {

@@ -1,0 +1,28 @@
+{
+  "info": {
+    "arguments": [
+      "devicectl",
+      "device",
+      "info",
+      "lockState",
+      "--device",
+      "11110001-0000-4000-8000-000000000001",
+      "--timeout",
+      "10",
+      "--json-output",
+      "lockstate.json"
+    ],
+    "commandType": "devicectl.device.info.lockState",
+    "environment": {
+      "TERM": "xterm-256color"
+    },
+    "jsonVersion": 5,
+    "outcome": "success",
+    "version": "651.13.5"
+  },
+  "result": {
+    "deviceIdentifier": "11110001-0000-4000-8000-000000000001",
+    "passcodeRequired": false,
+    "unlockedSinceBoot": true
+  }
+}

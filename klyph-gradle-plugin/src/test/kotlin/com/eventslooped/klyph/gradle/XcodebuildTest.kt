@@ -62,11 +62,23 @@ class XcodebuildTest {
                 "Add a new account in Accounts settings or verify that your " +
                 "accounts have valid credentials. (in target 'game' from project 'game')\n" +
                 "The whole log is in $file.",
-            Xcodebuild.failure(65, log, file),
+            Xcodebuild.failure(65, log, file, "com.example.game"),
         )
         assertEquals(
             "xcodebuild failed with exit code 70 and printed no error line. The whole log is in $file.",
-            Xcodebuild.failure(70, "** BUILD FAILED **", file),
+            Xcodebuild.failure(70, "** BUILD FAILED **", file, "com.example.game"),
+        )
+    }
+
+    @Test
+    fun failureTurnsAKnownStopIntoItsSentence() {
+        // Any text IosFailures knows gets its sentence, so a matcher added there applies to xcodebuild too.
+        val known = IosFailures.all.first()
+        val log = "Signing...\nerror: ${known.texts.first()}\n** BUILD FAILED **"
+        val file = File("/work/game/build/klyph/ios/logs/assembleIosDevice.log")
+        assertEquals(
+            "${known.stop("com.example.game")} The whole log is in $file.",
+            Xcodebuild.failure(65, log, file, "com.example.game"),
         )
     }
 
@@ -93,7 +105,8 @@ class XcodebuildTest {
         val missing = assertIs<IosSupport.Unavailable>(IosSupport.of(KlyphTargets.MACOS_ARM64, null))
         assertEquals(
             "This Mac has no iPhone SDK: xcrun --sdk iphoneos --show-sdk-version failed, as it does with only the Command Line Tools. " +
-                "Install Xcode from the App Store, then run sudo xcode-select -s /Applications/Xcode.app/Contents/Developer.",
+                "Install Xcode from the App Store, then run sudo xcode-select -s /Applications/Xcode.app/Contents/Developer; " +
+                "./gradlew checkIosSetup shows the whole setup.",
             missing.reason,
         )
         assertEquals("27.1", assertIs<IosSupport.Available>(IosSupport.of(KlyphTargets.MACOS_ARM64, "27.1")).sdkVersion)

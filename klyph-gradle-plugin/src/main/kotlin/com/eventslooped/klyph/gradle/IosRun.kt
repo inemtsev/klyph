@@ -2,6 +2,7 @@ package com.eventslooped.klyph.gradle
 
 import org.gradle.api.GradleException
 import java.io.File
+import java.io.FileWriter
 import java.nio.file.Files
 import java.nio.file.StandardCopyOption
 import java.util.concurrent.LinkedBlockingQueue
@@ -109,8 +110,25 @@ internal class RunConsole(val task: (String) -> Unit, val app: (String) -> Unit,
 }
 
 /**
+ * How long a run waits for the phone. For a locked phone it gives up after [giveUpMillis], asks
+ * the phone whether it is locked about every [pollMillis] and launches again every [retryMillis]
+ * whatever the phone says, so a lock flag that is wrong costs seconds, not the run. A phone this
+ * Mac could not reach gets one more try after [reachRetryMillis].
+ */
+internal class PhoneWaits(
+    val giveUpMillis: Long = 60_000,
+    val pollMillis: Long = 1_000,
+    val retryMillis: Long = 10_000,
+    val reachRetryMillis: Long = 3_000,
+) {
+    override fun toString(): String =
+        "PhoneWaits(giveUp=$giveUpMillis ms, poll=$pollMillis ms, retry=$retryMillis ms, reachRetry=$reachRetryMillis ms)"
+}
+
+/**
  * Installs an app on a phone with `devicectl`, runs it with its output streamed to [console],
- * copies the screenshot back and judges how the app ended. [tool] starts `devicectl`
+ * copies the screenshot back and judges how the app ended. A phone that refuses the launch as
+ * locked gets the time [waits] gives to be unlocked. [tool] starts `devicectl`
  * ([Devicectl.TOOL]; the tests pass a script that stands in for it), and [logs] gets every
  * command's output, named after [taskName].
  */
@@ -120,14 +138,22 @@ internal class IosDeviceRun(
     private val taskName: String,
     private val console: RunConsole,
     private val process: ToolProcess = ToolProcess(),
+    private val waits: PhoneWaits = PhoneWaits(),
 ) {
     /**
      * Installs [app], whose bundle id is [bundleId], on [device], runs it with [environment] and
      * returns once it exited with code 0. A relative [screenshot] path, the one given to
      * `klyph.screenshot`, is copied back to that path under [rootDirectory].
      *
+     * When the phone refuses the launch because it is locked, the run says to unlock it and
+     * launches again once it is, for up to a minute; the refused launches' output goes to the
+     * console file only.
+     *
      * @throws GradleException if the install fails, the app exits with another code or on a
-     *   signal, or `devicectl` gives no result, as when the phone refuses to start the app.
+     *   signal, or `devicectl` gives no result, as when the phone refuses to start the app or
+     *   stays locked.
+     * @throws InterruptedException if the thread is interrupted, as by Ctrl-C, which ends a
+     *   wait for the unlock at once.
      */
     fun run(
         app: File,
@@ -140,37 +166,85 @@ internal class IosDeviceRun(
         logs.mkdirs()
         install(app, bundleId, device)
 
-        val json = File(logs, "$taskName-launch.json").apply { delete() }
-        val consoleFile = File(logs, "$taskName.console")
+        val consoleFile = File(logs, "$taskName.console").apply { delete() }
         console.task("Launching $bundleId on ${device.name}; its output follows, and Ctrl-C stops it.")
-        // The file keeps the whole console; memory keeps the capture lines and the last lines,
-        // which hold how the app ended or why it did not start.
-        val captures = ArrayList<String>()
-        val last = ArrayDeque<String>()
-        var wasEndedByIos = false
-        val code = consoleFile.bufferedWriter().use { out ->
+        val launch = { launch(bundleId, device, environment, consoleFile) }
+        var attempt = launch()
+        if (attempt.isUnreachable()) {
+            console.task(IosSetup.tryingAgain(device.name))
+            Thread.sleep(waits.reachRetryMillis)
+            attempt = launch()
+        }
+        if (attempt.isLocked()) attempt = waitForUnlock(attempt, device, launch)
+        attempt.show()
+        if (screenshot != null && attempt.result != LaunchResult.NoResult) {
+            copyScreenshot(attempt.captures, screenshot, bundleId, device, rootDirectory)
+        }
+        val result = attempt.result
+        if (attempt.wasEndedByIos && result is LaunchResult.Exited && result.code != 0) {
+            throw GradleException("${IosSetup.endedByIos(bundleId)} Its output is above and in $consoleFile.")
+        }
+        failureOf(result, attempt.code, attempt.output(), bundleId, consoleFile)?.let { throw GradleException(it) }
+        console.task("$bundleId exited with code 0.")
+    }
+
+    /** Launches [bundleId] on [device] once, adding its output to [consoleFile], and returns how it went. */
+    private fun launch(bundleId: String, device: RunDevice, environment: Map<String, String>, consoleFile: File): LaunchAttempt {
+        val json = File(logs, "$taskName-launch.json").apply { delete() }
+        val attempt = LaunchAttempt(console)
+        val code = FileWriter(consoleFile, true).buffered().use { out ->
             process.run(Devicectl.launchCommand(tool, device.identifier, bundleId, environment, json)) { line ->
                 out.write(line)
                 out.newLine()
                 out.flush()
-                if (CaptureLines.isCaptureLine(line)) captures += line
-                if (TerminatedLines.isTerminatedLine(line)) wasEndedByIos = true
-                last.addLast(line)
-                if (last.size > IosFailures.RAW_LINES) last.removeFirst()
-                if (!Devicectl.isOwnLine(line)) console.app(line)
+                attempt.add(line)
             }
         }
-        val output = last.joinToString("\n")
-        val result = LaunchResult.read(json.takeIf { it.isFile }?.readText(), output)
-        if (screenshot != null && result != LaunchResult.NoResult) {
-            copyScreenshot(captures, screenshot, bundleId, device, rootDirectory)
-        }
-        if (wasEndedByIos && result is LaunchResult.Exited && result.code != 0) {
-            throw GradleException("${endedByIos(bundleId)} Its output is above and in $consoleFile.")
-        }
-        failureOf(result, code, output, bundleId, consoleFile)?.let { throw GradleException(it) }
-        console.task("$bundleId exited with code 0.")
+        attempt.end(code, json.takeIf { it.isFile }?.readText())
+        return attempt
     }
+
+    /**
+     * Waits for [device], which refused [refused] as locked, to be unlocked, and returns the
+     * first launch it did not refuse, or the last refused one after [PhoneWaits.giveUpMillis]. It
+     * launches again once the phone reads unlocked, and every [PhoneWaits.retryMillis] whatever it
+     * reads; a phone that cannot be asked twice in a row gets only the second.
+     */
+    private fun waitForUnlock(refused: LaunchAttempt, device: RunDevice, launch: () -> LaunchAttempt): LaunchAttempt {
+        console.task(IosSetup.waitingForUnlock(device.name))
+        val start = System.nanoTime()
+        var attempt = refused
+        var launched = start
+        var misses = 0
+        var askedUnlocked = false
+        while (attempt.isLocked() && millisSince(start) < waits.giveUpMillis) {
+            val asked = System.nanoTime()
+            // A phone that could not be asked gets one more question, as it may have been asleep.
+            val locked = if (misses < 2) isLockedOrNull(device) else null
+            misses = if (locked == null) misses + 1 else 0
+            // One launch for each time the phone reads unlocked, so a flag that says unlocked
+            // while the launch still finds it locked does not launch every second.
+            val unlockedNow = locked == false && !askedUnlocked
+            askedUnlocked = askedUnlocked || locked == false
+            if (unlockedNow || millisSince(launched) >= waits.retryMillis) {
+                attempt = launch()
+                launched = System.nanoTime()
+                askedUnlocked = false
+            } else {
+                Thread.sleep((waits.pollMillis - millisSince(asked)).coerceAtLeast(0))
+            }
+        }
+        return attempt
+    }
+
+    /** Returns whether [device] says it is locked now, or `null` when it cannot be asked. */
+    private fun isLockedOrNull(device: RunDevice): Boolean? {
+        val json = File(logs, "$taskName-lockstate.json").apply { delete() }
+        val code = process.run(Devicectl.lockStateCommand(device.identifier, json, tool)) { }
+        return json.takeIf { code == 0 && it.isFile }?.readText()?.let { IosChecks.isLockedOrNull(it) }
+    }
+
+    private fun millisSince(start: Long): Long = (System.nanoTime() - start) / NANOS_PER_MILLI
 
     /** Returns why the run of [bundleId] that ended with [result] failed, or `null` when it exited with code 0. */
     private fun failureOf(result: LaunchResult, code: Int, output: String, bundleId: String, consoleFile: File): String? = when (result) {
@@ -185,7 +259,14 @@ internal class IosDeviceRun(
         val json = File(logs, "$taskName-install.json").apply { delete() }
         val log = File(logs, "$taskName-install.log")
         console.task("Installing $app on ${device.name}.")
-        val (code, output) = capture(Devicectl.installCommand(tool, device.identifier, app, json), log)
+        val command = Devicectl.installCommand(tool, device.identifier, app, json)
+        var result = capture(command, log)
+        if (result.first != 0 && IosFailures.UNREACHABLE.matches(result.second)) {
+            console.task(IosSetup.tryingAgain(device.name))
+            Thread.sleep(waits.reachRetryMillis)
+            result = capture(command, log)
+        }
+        val (code, output) = result
         if (code != 0) {
             val what = "devicectl could not install $app on ${device.name} (exit code $code)"
             throw GradleException(IosFailures.explain(what, output, log, bundleId))
@@ -232,11 +313,6 @@ internal class IosDeviceRun(
         return code to output
     }
 
-    /** Returns the sentence for a game the player closed on the phone, or iOS ended, before it ended by itself. */
-    private fun endedByIos(bundleId: String): String =
-        "$bundleId was closed on the phone or ended by iOS before it ended by itself, so its SHUTDOWN systems did not run; " +
-            "let it end by itself with -Pklyph.frames or -Pklyph.seconds."
-
     private fun signalled(bundleId: String, signal: Int): String = when (signal) {
         SIGKILL ->
             "$bundleId was ended by signal 9 (SIGKILL), as when iOS ends it while it is suspended in the background, " +
@@ -250,4 +326,59 @@ internal class IosDeviceRun(
         const val SIGKILL = 9
         val SIGNAL_NAMES: Map<Int, String> = mapOf(2 to "SIGINT", 6 to "SIGABRT", 10 to "SIGBUS", 11 to "SIGSEGV", 15 to "SIGTERM")
     }
+}
+
+/**
+ * One launch of a run: its output passes to [console] as it arrives, except when its first line
+ * is a `devicectl` error, which is held back until [show], so a launch refused because the phone
+ * is locked prints nothing when the run launches again. A `Launched application` line, which
+ * comes before the app's own output, shows what was held and ends the holding. It keeps the
+ * capture lines and the last lines, which say how the app ended or why it did not start.
+ */
+private class LaunchAttempt(private val console: RunConsole) {
+    val captures = ArrayList<String>()
+    private val last = ArrayDeque<String>()
+    private val held = ArrayList<String>()
+    private var holding: Boolean? = null
+    var code: Int = 0
+        private set
+    var result: LaunchResult = LaunchResult.NoResult
+        private set
+
+    /** Whether the engine printed that iOS ended the app before it ended by itself. */
+    var wasEndedByIos: Boolean = false
+        private set
+
+    fun add(line: String) {
+        if (CaptureLines.isCaptureLine(line)) captures += line
+        if (TerminatedLines.isTerminatedLine(line)) wasEndedByIos = true
+        last.addLast(line)
+        if (last.size > IosFailures.RAW_LINES) last.removeFirst()
+        if (holding == null) holding = line.trimStart().startsWith("ERROR:")
+        if (Devicectl.isLaunchLine(line)) show()
+        if (Devicectl.isOwnLine(line)) return
+        if (holding == true) held += line else console.app(line)
+    }
+
+    fun end(code: Int, json: String?) {
+        this.code = code
+        result = LaunchResult.read(json, output())
+    }
+
+    fun output(): String = last.joinToString("\n")
+
+    /** Returns whether the phone refused this launch because it was locked. */
+    fun isLocked(): Boolean = result == LaunchResult.NoResult && IosFailures.LOCKED.matches(output())
+
+    /** Returns whether this Mac could not reach the phone for this launch. */
+    fun isUnreachable(): Boolean = result == LaunchResult.NoResult && IosFailures.UNREACHABLE.matches(output())
+
+    /** Passes the lines held back to the console and stops holding. */
+    fun show() {
+        holding = false
+        for (line in held) if (!Devicectl.isOwnLine(line)) console.app(line)
+        held.clear()
+    }
+
+    override fun toString(): String = "LaunchAttempt(code=$code, $result)"
 }

@@ -31,7 +31,8 @@ import java.io.File
  * simulator (`assembleIosSimulator`) or signed for the phone on the cable (`assembleIosDevice`).
  * `runIosDevice` installs that app with `devicectl`, runs it with the `-Pklyph.<name>` run
  * properties, streams its output and fails unless it exits with code 0, and copies a relative
- * `klyph.screenshot` back from the phone.
+ * `klyph.screenshot` back from the phone. `checkIosSetup` prints what a first run on a phone
+ * needs, one line per requirement with the fix, and the phone tasks make the same checks first.
  *
  * Configure it through [KlyphExtension] (`klyph { entryPoint = "my.game.main" }`).
  */
@@ -411,6 +412,17 @@ private class KlyphBuild(
         linksBinaries: Boolean,
     ) {
         val allAssets = copyAssets ?: return
+        // A malformed KLYPH_SCREENSHOT stops the run tasks here, before the link, rather than
+        // being ignored by the game. Only a task that runs the game depends on it.
+        val checkRun = if (isHost) {
+            project.tasks.register(CheckRun.NAME, CheckRun::class.java) {
+                description = "Checks the KLYPH_SCREENSHOT value of the run tasks before anything links."
+                properties.set(project.providers.gradlePropertiesPrefixedBy("klyph."))
+                environment.set(project.providers.environmentVariablesPrefixedBy("KLYPH_"))
+            }
+        } else {
+            null
+        }
         target.binaries.withType(Executable::class.java).configureEach {
             val binary = this
             val link = binary.linkTaskProvider
@@ -429,12 +441,13 @@ private class KlyphBuild(
             link.configure { finalizedBy(assets) }
             allAssets.configure { dependsOn(assets) }
 
-            if (isHost) {
+            if (checkRun != null) {
+                link.configure { mustRunAfter(checkRun) }
                 val debug = binary.buildType == NativeBuildType.DEBUG
                 project.tasks.register(if (debug) "run" else "runRelease", Exec::class.java) {
                     group = "application"
                     description = "Runs the game (${binary.buildType.name.lowercase()} build). KLYPH_* variables come from the shell or -Pklyph.<name>."
-                    dependsOn(link, assets)
+                    dependsOn(checkRun, link, assets)
                     executable(binary.outputFile)
                     environment(extension.runEnvironment())
                 }

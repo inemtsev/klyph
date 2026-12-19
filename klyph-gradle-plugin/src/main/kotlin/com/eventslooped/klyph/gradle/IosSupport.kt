@@ -24,13 +24,16 @@ internal sealed interface IosSupport {
         /** The command whose output is the iPhone SDK's version, and whose failure means there is none. */
         val SDK_VERSION_COMMAND: List<String> = listOf("xcrun", "--sdk", "iphoneos", "--show-sdk-version")
 
+        /** The stop on a Mac without the iPhone SDK. */
+        val NO_SDK_STOP: String = IosSetup.noXcode(SDK_VERSION_COMMAND.joinToString(" "))
+
         /**
          * Returns the support of a machine whose own target is [host] and whose
          * [SDK_VERSION_COMMAND] printed [sdkVersion], `null` when it failed or was not run.
          */
         fun of(host: String, sdkVersion: String?): IosSupport = when {
             host != KlyphTargets.MACOS_ARM64 -> Unavailable(IosSetup.notAMac(host))
-            sdkVersion == null -> Unavailable(IosSetup.noXcode(SDK_VERSION_COMMAND.joinToString(" ")))
+            sdkVersion == null -> Unavailable(NO_SDK_STOP)
             else -> Available(sdkVersion)
         }
 

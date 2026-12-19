@@ -23,6 +23,7 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         """.trimIndent()
 
     private val iosTasks = listOf(
+        "checkIosSetup",
         "generateIosProject",
         "assembleIosSimulator",
         "assembleIosSimulatorDebug",
@@ -337,6 +338,8 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
             assertEquals(listOf(assemble, task), plan.takeLast(2), "$plan")
             assertEquals("checkIosRun", plan.first(), "$plan")
             assertTrue(plan.indexOf("selectIosDevice") < plan.indexOf(link), "$plan")
+            // Nothing about the lock stops a run before the build: the launch waits for the unlock.
+            assertFalse("checkIosPhoneUnlocked" in plan, "$plan")
             assertFalse(plan.any { it.startsWith("link") && it != link }, "$task links more than $link: $plan")
         }
     }
@@ -373,9 +376,13 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         for (task in listOf("assembleIosDevice", "assembleIosDeviceDebug", "runIosDevice", "runIosDeviceDebug")) {
             val output = runner(task, *xcframeworkArguments()).buildAndFail().output
             assertContains(output, "$task signs the app with your Apple team, and no team id is set.")
-            assertContains(output, "klyph.ios.teamId=ABCDE12345")
+            // The keychain decides which hint comes: a line per team, or how to get a certificate.
+            assertContains(output, "klyph.ios.teamId=")
+            assertContains(output, "~/.gradle/gradle.properties")
             assertFalse(linked(output), "A link ran before the stop:\n$output")
         }
+        val plain = runner("assembleIosSimulator", "--dry-run", *xcframeworkArguments()).build().output
+        assertFalse(plain.contains("signs the app with your Apple team"), plain)
     }
 
     @Test
@@ -399,10 +406,83 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         // The desktop build is untouched.
         val tasks = runner("tasks", "--all").build().output
         assertTrue(hasTask(tasks, "run"), "run is missing:\n$tasks")
-        for (task in listOf("assembleIosDevice", "runIosDevice")) {
+        for (task in listOf("assembleIosDevice", "runIosDevice", "checkIosSetup")) {
             val output = runner(task).buildAndFail().output
             assertContains(output, "iOS apps build only on a Mac with Xcode, and this machine builds $hostTarget.")
         }
+    }
+
+    /** The requirement names of checkIosSetup, in the order it prints them. */
+    private val requirements = listOf(
+        "Mac", "Xcode selected", "Xcode version", "iPhone SDK", "Signing certificate", "Team id", "iPhone", "Developer Mode",
+        "Phone lock", "Provisioning profile",
+    )
+
+    /** Returns where each requirement's line starts in [output], which must hold them all, in order. */
+    private fun assertEveryLine(output: String) {
+        val positions = requirements.map { requirement ->
+            Regex("^(ok|FAIL|UNKNOWN|note) +${Regex.escape(requirement)}(:| of )", RegexOption.MULTILINE).find(output)?.range?.first ?: -1
+        }
+        assertFalse(-1 in positions, "A requirement has no line:\n$output")
+        assertEquals(positions.sorted(), positions, "The lines are out of order:\n$output")
+    }
+
+    @Test
+    fun checkIosSetupPrintsEveryLineAndKeepsTheConfigurationCache() {
+        if (!isMac) return
+        // The property wins over the build file's team, and the line says where the id came from.
+        writeProject(iosBlock("bundleId = \"com.example.hello\"\nteamId = \"ZYXWV98765\""))
+        val arguments = arrayOf("checkIosSetup", "--configuration-cache", "-Pklyph.ios.teamId=ABCDE12345", *xcframeworkArguments())
+        // This Mac's keychain and phone decide whether it passes, so either outcome is right
+        // as long as every line is there and a failure comes at the end.
+        val first = runner(*arguments).run()
+        assertEveryLine(first.output)
+        assertContains(first.output, "Configuration cache entry stored.")
+        assertContains(first.output, "Team id: ABCDE12345, from the Gradle property klyph.ios.teamId.")
+        if (first.task(":checkIosSetup")?.outcome == TaskOutcome.FAILED) {
+            assertTrue(Regex("could not be checked|requirements? (is|are) not met").containsMatchIn(first.output), first.output)
+        }
+        assertContains(runner(*arguments).run().output, "Configuration cache entry reused.")
+    }
+
+    @Test
+    fun checkIosSetupNamesAMissingXcodeAndStillChecksTheRest() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        // DEVELOPER_DIR wins over xcode-select; a folder that does not exist leaves no Xcode at all.
+        val output = runner("checkIosSetup", *xcframeworkArguments())
+            .withEnvironment(System.getenv() + ("DEVELOPER_DIR" to "/nonexistent"))
+            .buildAndFail().output
+        assertEveryLine(output)
+        assertContains(output, "FAIL    Xcode selected: DEVELOPER_DIR=/nonexistent in the shell picks a folder that does not exist")
+        assertContains(output, "FAIL    iPhone SDK: none, as xcrun --sdk iphoneos --show-sdk-version says \"xcrun: error: missing")
+        assertContains(output, "UNKNOWN iPhone: devicectl could not list the devices: xcrun: error: missing DEVELOPER_DIR path")
+        // The build's own stop is the missing SDK, which the Xcode lines already cover.
+        assertFalse(output.contains("FAIL    Build:"), output)
+        // The other iOS tasks stop as before.
+        val stop = runner("generateIosProject", *xcframeworkArguments())
+            .withEnvironment(System.getenv() + ("DEVELOPER_DIR" to "/nonexistent"))
+            .buildAndFail().output
+        assertContains(stop, "This Mac has no iPhone SDK")
+    }
+
+    @Test
+    fun checkIosSetupFailsALineWithTheBuildsOwnStop() {
+        if (!isMac) return
+        writeProject(iosBlock("bundleId = \"com.example.hello\""))
+        val stops = mapOf(
+            arrayOf("-Pklyph.targets=host") to "-Pklyph.targets leaves out iosArm64 or iosSimulatorArm64, which the iOS app tasks link.",
+            arrayOf("-Pklyph.ios.bundleId=my game") to "The bundle id \"my game\" from -Pklyph.ios.bundleId",
+        )
+        for ((arguments, stop) in stops) {
+            val output = runner("checkIosSetup", "--quiet", *arguments, *xcframeworkArguments()).buildAndFail().output
+            assertEveryLine(output)
+            assertContains(output, "FAIL    Build: $stop")
+            assertFalse(output.contains("All "), output)
+        }
+        writeProject(iosBlock("displayName = \"Hello\""))
+        val missing = runner("checkIosSetup", *xcframeworkArguments()).buildAndFail().output
+        assertContains(missing, "FAIL    Build: Building an iOS app needs a bundle id.")
     }
 
     /** Returns the first bytes of a PNG whose header says [width] by [height] pixels. */

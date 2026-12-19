@@ -39,9 +39,11 @@ public abstract class KlyphIosExtension {
      * blank value counts as not set. It is never guessed. A phone build prints which team signs
      * it and where the id came from.
      *
-     * Only `assembleIosDevice` and `assembleIosDeviceDebug` need it, and they stop before
-     * linking anything when it is missing. When it is set, the generated Xcode project carries
-     * it too, so Xcode can sign after `openIosProject`.
+     * Only the phone tasks, `assembleIosDevice[Debug]` and `runIosDevice[Debug]`, need it, and
+     * they stop before linking anything when it is missing, with the `klyph.ios.teamId=<id>` line
+     * for the team of each Apple Development certificate in the keychain; `checkIosSetup` prints
+     * the same lines. When it is set, the generated Xcode project carries it too, so Xcode can
+     * sign after `openIosProject`.
      */
     public abstract val teamId: Property<String>
 }

@@ -181,4 +181,16 @@ class IosDevicesTest {
         val chosen = assertIs<DeviceChoice.Chosen>(IosDevices.choose(IosDevices.parse(fixture("devices-xcode27-wired.json")), null))
         assertEquals(emptyList(), chosen.notes)
     }
+
+    @Test
+    fun aPairedWatchWithDeveloperModeOffDoesNotStopThePhoneBuild() {
+        // Recorded on Xcode 27.1 with the phone reached over the network (transportType
+        // localNetwork): the phone, a paired watch with Developer Mode off and simulators, every
+        // one with tunnelState disconnected although the phone was reachable.
+        val devices = IosDevices.parse(fixture("devices-phone-and-watch.json"))
+        assertEquals(listOf("Test iPhone", "Test Watch", "iPhone 17"), devices.map { it.name })
+        val chosen = assertIs<DeviceChoice.Chosen>(IosDevices.choose(devices, wanted = null))
+        assertEquals("Test iPhone", chosen.device.name)
+        assertEquals(emptyList(), chosen.notes)
+    }
 }

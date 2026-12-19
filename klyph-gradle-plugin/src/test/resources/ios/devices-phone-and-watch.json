@@ -1,0 +1,129 @@
+{
+  "info": {
+    "commandType": "devicectl.list.devices",
+    "jsonVersion": 5,
+    "outcome": "success",
+    "version": "651.13.5",
+    "arguments": [
+      "devicectl",
+      "list",
+      "devices",
+      "--json-output",
+      "devices.json"
+    ]
+  },
+  "result": {
+    "devices": [
+      {
+        "identifier": "11110001-0000-4000-8000-000000000001",
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "localNetwork",
+          "tunnelState": "disconnected"
+        },
+        "properties": {
+          "connection": {
+            "pairingState": "paired",
+            "transportType": "localNetwork",
+            "state": "disconnected",
+            "tunnelTransportProtocol": "tcp"
+          },
+          "hardware": {
+            "deviceType": "iPhone",
+            "marketingName": "iPhone 17 Pro",
+            "platform": "iOS",
+            "productType": "iPhone18,1",
+            "reality": "physical",
+            "udid": "00008006-0000000000001006",
+            "ecid": 1111111111111111,
+            "serialNumber": "TESTSERIAL01"
+          },
+          "software": {
+            "osVersionNumber": {
+              "stringValue": "27.2.1"
+            }
+          },
+          "state": {
+            "bootState": "booted",
+            "developerModeStatus": {
+              "enabled": {
+                "mode": 1
+              }
+            },
+            "name": "Test iPhone"
+          }
+        }
+      },
+      {
+        "identifier": "22220002-0000-4000-8000-000000000002",
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "localNetwork",
+          "tunnelState": "disconnected"
+        },
+        "properties": {
+          "connection": {
+            "pairingState": "paired",
+            "transportType": "localNetwork",
+            "state": "disconnected",
+            "tunnelTransportProtocol": "tcp"
+          },
+          "hardware": {
+            "deviceType": "appleWatch",
+            "marketingName": "Apple Watch Series 11",
+            "platform": "watchOS",
+            "productType": "Watch7,20",
+            "reality": "physical",
+            "udid": "00008301-0000000000002002",
+            "ecid": 2222222222222222,
+            "serialNumber": "TESTSERIAL02"
+          },
+          "software": {
+            "osVersionNumber": {
+              "stringValue": "27.2.1"
+            }
+          },
+          "state": {
+            "bootState": "booted",
+            "developerModeStatus": {
+              "disabled": {}
+            },
+            "name": "Test Watch"
+          }
+        }
+      },
+      {
+        "identifier": "33330003-0000-4000-8000-000000000003",
+        "connectionProperties": {
+          "pairingState": "paired",
+          "transportType": "sameMachine",
+          "tunnelState": "disconnected"
+        },
+        "properties": {
+          "connection": {
+            "pairingState": "paired",
+            "transportType": "sameMachine",
+            "state": "disconnected"
+          },
+          "hardware": {
+            "deviceType": "iPhone",
+            "marketingName": "iPhone 17",
+            "platform": "iOS",
+            "productType": "iPhone18,3",
+            "reality": "simulated",
+            "udid": "33330003-0000-4000-8000-0000000000A3"
+          },
+          "software": {
+            "osVersionNumber": {
+              "stringValue": "27.0"
+            }
+          },
+          "state": {
+            "bootState": "shutdown",
+            "name": "iPhone 17"
+          }
+        }
+      }
+    ]
+  }
+}
