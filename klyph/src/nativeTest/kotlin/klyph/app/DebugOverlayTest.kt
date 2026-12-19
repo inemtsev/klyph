@@ -2,7 +2,12 @@ package klyph.app
 
 import klyph.platform.Color
 import klyph.render.Canvas
+import klyph.render.DesignSize
 import klyph.render.DrawSpace
+import klyph.render.ScaleMode
+import klyph.render.ScreenMapping
+import klyph.math.Rect
+import klyph.render.update
 import klyph.render.SPRITE_RECORD_FLOATS
 import klyph.render.Texture
 import klyph.text.BuiltInFont
@@ -110,6 +115,50 @@ class DebugOverlayTest {
         assertEquals(channelsOf(DebugOverlay.LINE_COLOR), colorOf(canvas, line))
         assertEquals(180f, recordOf(canvas, line, 4))
         assertEquals(1f, recordOf(canvas, line, 5))
+    }
+
+    @Test
+    fun drawKeepsPointsAtTheVisibleCornerWithADesignSize() {
+        // A 320 by 180 design in FIT, in 640 by 400 points: 2 points per unit, the design rectangle 20 points down.
+        val screen = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        screen.update(pixelWidth = 1280, pixelHeight = 800, pixelDensity = 2f)
+        val plain = Canvas(builtIn.whitePixel).apply { open() }
+        val mapped = Canvas(builtIn.whitePixel).apply { open() }
+        val stats = publishedStats()
+        DebugOverlay().draw(plain, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        DebugOverlay(screen).draw(mapped, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        assertEquals(plain.quadCount, mapped.quadCount)
+        for (i in 0 until plain.quadCount) {
+            // Half a design unit per point, from the visible area's corner, design (0, 0).
+            assertEquals(recordOf(plain, i, 0) * 0.5f, recordOf(mapped, i, 0))
+            assertEquals(recordOf(plain, i, 1) * 0.5f, recordOf(mapped, i, 1))
+            assertEquals(recordOf(plain, i, 4) * 0.5f, recordOf(mapped, i, 4))
+            assertEquals(recordOf(plain, i, 5) * 0.5f, recordOf(mapped, i, 5))
+            assertEquals(recordOf(plain, i, 6), recordOf(mapped, i, 6), "The origin stays.")
+        }
+    }
+
+    @Test
+    fun drawStaysInsideTheSafeAreaAndOutOfTheBarsWithADesignSize() {
+        val stats = publishedStats()
+        // EXPAND on the phone, 844 by 390 points with 59 kept clear on the left: the panel starts 8 points inside the safe area.
+        val expand = ScreenMapping(DesignSize(640, 360))
+        expand.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val wide = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay(expand).draw(wide, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f)
+        val panelLeft = recordOf(wide, 0, 0) - 0.5f * recordOf(wide, 0, 4)
+        val panelTop = recordOf(wide, 0, 1) - 0.5f * recordOf(wide, 0, 5)
+        assertTrue(abs(expand.xOf(67f) - panelLeft) < 0.001f, "Panel left $panelLeft.")
+        assertTrue(abs(expand.yOf(8f) - panelTop) < 0.001f, "Panel top $panelTop.")
+        // FIT with bars wider than the inset: the panel starts 8 points inside the bar's edge instead.
+        val fit = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        fit.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val barred = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay(fit).draw(barred, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f)
+        val fitLeft = recordOf(barred, 0, 0) - 0.5f * recordOf(barred, 0, 4)
+        val fitTop = recordOf(barred, 0, 1) - 0.5f * recordOf(barred, 0, 5)
+        assertTrue(abs(fitLeft - 8f * fit.scaleX) < 0.01f, "Panel left $fitLeft, 8 points from the design rectangle's left edge.")
+        assertTrue(abs(fitTop - 8f * fit.scaleY) < 0.01f, "Panel top $fitTop.")
     }
 
     @Test

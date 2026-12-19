@@ -362,6 +362,49 @@ public class Window internal constructor(
     public val swapchainPixelHeight: Int
         get() = swapchainHeight
 
+    /**
+     * Left edge of the part of the window a game sees, in the units it draws its screen space in:
+     * points, or design units when the game sets a design size. The engine sets it, with
+     * [visibleY], [visibleWidth] and [visibleHeight], whenever the window changes size, and the
+     * engine's `Window.visibleArea` returns the four as a rectangle. Each is 0 until the engine
+     * sets it.
+     */
+    @KlyphPlatformApi
+    public var visibleX: Float = 0f
+
+    /** Top edge of the part of the window a game sees, in the units of [visibleX]. */
+    @KlyphPlatformApi
+    public var visibleY: Float = 0f
+
+    /** Width of the part of the window a game sees, in the units of [visibleX]. */
+    @KlyphPlatformApi
+    public var visibleWidth: Float = 0f
+
+    /** Height of the part of the window a game sees, in the units of [visibleX]. */
+    @KlyphPlatformApi
+    public var visibleHeight: Float = 0f
+
+    /**
+     * Units of [visibleX] per window point across: 1 without a design size. The engine sets it,
+     * with [screenScaleY], [screenOffsetX] and [screenOffsetY], whenever it sets the visible area,
+     * and the engine's `Window.safeArea` maps the points of [safeAreaX] and the rest through them,
+     * a screen x being `pointX * screenScaleX + screenOffsetX`.
+     */
+    @KlyphPlatformApi
+    public var screenScaleX: Float = 1f
+
+    /** Units of [visibleY] per window point down; see [screenScaleX]. */
+    @KlyphPlatformApi
+    public var screenScaleY: Float = 1f
+
+    /** The screen x, in the units of [visibleX], of the window's left edge; see [screenScaleX]. */
+    @KlyphPlatformApi
+    public var screenOffsetX: Float = 0f
+
+    /** The screen y, in the units of [visibleY], of the window's top edge; see [screenScaleX]. */
+    @KlyphPlatformApi
+    public var screenOffsetY: Float = 0f
+
     /** Returns the files queued by [capture] and empties the queue, or returns `null` when it is empty. */
     internal fun takeQueuedCapturesOrNull(): List<CaptureFile>? {
         if (queuedCaptures.isEmpty()) return null

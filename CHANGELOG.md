@@ -41,6 +41,10 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `ios { orientation = landscape }` sets which way the app is held, `landscape` (the default), `portrait` or `any`, on iPhone and iPad.
 - On iOS the status bar is hidden and every system swipe from an edge takes two: leaving the game, Control Center and the notifications.
 - The debug overlay is drawn inside the safe area.
+- `AppConfig.designSize`: draw for one screen size, such as `DesignSize(640, 360)`, and klyph scales it to fit the safe area at full resolution; `safeArea` is then in design units.
+- `ScaleMode`: `EXPAND` shows more of the world on a screen of another shape, `FIT` adds black bars, `INTEGER` keeps pixel art at whole pixels and `STRETCH` fills the window.
+- `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art.
+- `DesignSize.visibleAreaOf`: the visible area for a window size, without a window, for layout tests.
 
 ### Changed
 
@@ -50,6 +54,7 @@ All notable changes to klyph are recorded here. The format follows
 - iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
+- Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
 
 ## [1.5.0] - 2026-12-09
 

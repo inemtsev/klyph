@@ -85,7 +85,8 @@ world's sprites at the end of RENDER and empties it. It suits a HUD, menus, debu
 anything else that changes every frame.
 
 Every call draws in `DrawSpace.SCREEN` by default: points from the window's top-left corner, y
-down, unaffected by the camera. A frame draws all `DrawSpace.BACKGROUND` quads first, then all
+down, unaffected by the camera. With a design size these are design units instead; see
+[A design size](#a-design-size). A frame draws all `DrawSpace.BACKGROUND` quads first, then all
 world-space ones, then all screen-space ones, so a HUD always covers the world and a sky always lies
 under it. `BACKGROUND` uses the same points as `SCREEN`. Within a space, quads sort by layer, lowest
 first.
@@ -144,35 +145,6 @@ addSystem(Phase.RENDER) { app ->
 Many parameters share the type `Float`, so pass them by name. Rectangles and the built-in font
 are drawn from the same texture, so a panel and its text in one layer share a draw call.
 
-## Keeping the HUD inside the safe area
-
-A phone's screen is not a clean rectangle. The camera housing, the rounded corners and the home
-indicator cover parts of it, and which parts depends on how the phone is held. `app.window.safeArea`
-is the `Rect` that nothing covers, in the same points as `DrawSpace.SCREEN`. On a desktop it is the
-whole window. `SCREEN` still starts at the window's corner, so add the safe area's `x` and `y` to
-whatever the player must read or touch, and measure from its right and bottom edges for the other
-corners:
-
-<!-- snippet: safe-area -->
-```kotlin
-val font = assets.defaultFont
-val button = Color.WHITE.withAlpha(0.3f)
-addSystem(Phase.RENDER) { app ->
-    // The part of the window that no camera housing, rounded corner or home indicator covers.
-    val safe = app.window.safeArea
-    // The score keeps to the safe area's top-left corner, a pause button to its top-right one.
-    app.canvas.drawText(font, "Score 120", x = safe.x + 12f, y = safe.y + 12f, scale = 3f)
-    app.canvas.drawRect(x = safe.x + safe.width - 56f, y = safe.y + 12f, width = 44f, height = 44f, color = button)
-}
-```
-
-Reading it in the RENDER system keeps the HUD in place as the phone turns. A game that lays out its
-HUD once can wait for `WindowSafeAreaChanged` instead, which carries the new rectangle. Keep the
-world and the background across the whole window, so the covered strips show the game rather than
-an empty band. Which way the phone may be held is set in the Gradle build with
-`ios { orientation = landscape }`; see the plugin's
-[README](https://github.com/inemtsev/klyph/blob/main/klyph-gradle-plugin/README.md#ios-apps).
-
 ## A sky under the world
 
 `DrawSpace.BACKGROUND` is the space for a sky: one canvas call a frame and no entity, drawn under
@@ -195,9 +167,110 @@ addSystem(Phase.RENDER) { app ->
 }
 ```
 
-The call runs every frame and reads the window's size, so the sky follows a resize. Scenery that
+The call runs every frame and reads the window's size, so the sky follows a resize. With a design
+size, cover `app.window.visibleArea` instead, which is in design units. Scenery that
 moves with the camera, only slower than the world, is a sprite with a `ParallaxLayer`; see
 [Scrolling worlds](scrolling.md).
+
+## A design size
+
+By default a screen unit is a point of the window, so a bigger window shows more of the world and a
+HUD keeps its size in points. A game drawn for one screen size gives `AppConfig` a design size
+instead. The engine then scales the drawing to fit the window's safe area at full resolution: screen units become
+design units, the camera at zoom 1 shows the design size, and the mouse and fingers report design
+units too. (0, 0) is the top-left corner of the design rectangle.
+
+<!-- snippet: design-size -->
+```kotlin
+// A game drawn for 640 by 360 design units, scaled to fit the window.
+val config = AppConfig(title = "My game", designSize = DesignSize(640, 360, ScaleMode.EXPAND))
+runApp(config) {
+    addSystem(Phase.RENDER) { app ->
+        // The sky covers all the player sees, which in EXPAND reaches past the design rectangle.
+        val sky = app.window.visibleArea
+        val night = Color(0.1f, 0.1f, 0.2f)
+        app.canvas.drawRect(
+            x = sky.x, y = sky.y, width = sky.width, height = sky.height,
+            color = night, space = DrawSpace.BACKGROUND,
+        )
+        // The camera starts on the design rectangle's center, so world (320, 180) is its middle.
+        app.canvas.drawSprite(app.assets.disc(40), x = 320f, y = 180f, space = DrawSpace.WORLD)
+    }
+}
+```
+
+The `ScaleMode` decides what happens when the window's shape differs from the design size:
+
+| Mode | The window shows | Pick it for |
+|---|---|---|
+| `EXPAND`, the default | The whole design rectangle, scaled to fit, and more of the world along the axis on which the window is relatively longer than the design. No bars. | Most games. Keep what matters inside the design rectangle and let the edges show extra scenery. |
+| `FIT` | The design rectangle, scaled to fit, with black bars on the other sides. | A game whose screen must look the same everywhere, such as a puzzle board. |
+| `INTEGER` | The design rectangle at the largest whole number of physical pixels per unit that fits, with black bars. Below one pixel per unit it scales down as `FIT` does. | Pixel art that must stay crisp. |
+| `STRETCH` | The design rectangle stretched to fill the window's safe area, each axis on its own, with the world past it. Circles become ovals. | Rarely: when bars and extra space are both unwanted. |
+
+Nothing is drawn in the bars. The window's `width` and `height` stay in points whatever the mode,
+and the debug overlay keeps its size in points.
+
+`designSize.visibleAreaOf(width, height)` returns the visible area for a window of that many
+pixels, without opening one, so a test can check a layout for every window shape the game should
+support.
+
+## Placing a HUD
+
+A phone's screen is not a clean rectangle. The camera housing, the rounded corners and the home
+indicator cover parts of it, and which parts depends on how the phone is held. `app.window.safeArea`
+is the `Rect` that nothing covers, in the same units as `DrawSpace.SCREEN`. On a desktop it is the
+whole window. Where the HUD goes depends on whether the game has a design size.
+
+Without a design size, `SCREEN` starts at the window's corner, so add the safe area's `x` and `y` to
+whatever the player must read or touch, and measure from its right and bottom edges for the other
+corners:
+
+<!-- snippet: safe-area -->
+```kotlin
+val font = assets.defaultFont
+val button = Color.WHITE.withAlpha(0.3f)
+addSystem(Phase.RENDER) { app ->
+    // The part of the window that no camera housing, rounded corner or home indicator covers.
+    val safe = app.window.safeArea
+    // The score keeps to the safe area's top-left corner, a pause button to its top-right one.
+    app.canvas.drawText(font, "Score 120", x = safe.x + 12f, y = safe.y + 12f, scale = 3f)
+    app.canvas.drawRect(x = safe.x + safe.width - 56f, y = safe.y + 12f, width = 44f, height = 44f, color = button)
+}
+```
+
+With a design size, the engine fits the design rectangle inside the safe area, so a HUD placed
+inside the design rectangle, from (0, 0) to the design size, is clear of every cover in every mode
+and needs no safe area code. `safeArea` is then in design units and reaches past the design
+rectangle wherever the window leaves room.
+
+What should cover the whole screen, such as a pause dimmer or art along the edges, uses
+`app.window.visibleArea`: all the player sees, in screen units. Without a design size it is the
+window; with one it is the design rectangle in `FIT`, `INTEGER` and `STRETCH`, and larger in
+`EXPAND`, with a negative `x` or `y` where it reaches past the design rectangle's left or top. It
+runs under the camera housing and the rounded corners, so keep text out of it. For a 640 by 360
+design, the HUD and a dimmer look like this:
+
+<!-- snippet: visible-area -->
+```kotlin
+val font = assets.defaultFont
+addSystem(Phase.RENDER) { app ->
+    // The HUD sits inside the 640 by 360 design rectangle, which every mode keeps on screen.
+    app.canvas.drawText(font, "Score 120", x = 8f, y = 8f, scale = 2f)
+    app.canvas.drawText(font, "Lives 3", x = 640f - 8f, y = 8f, scale = 2f, align = TextAlign.RIGHT)
+    // A pause dimmer covers the whole visible area, out to the window's edges.
+    val area = app.window.visibleArea
+    val dim = Color(0f, 0f, 0f, 0.5f)
+    app.canvas.drawRect(x = area.x, y = area.y, width = area.width, height = area.height, color = dim)
+}
+```
+
+Reading these in the RENDER system keeps the HUD in place as the phone turns or the window changes
+size. A game that lays out its HUD once can wait for `WindowSafeAreaChanged` instead, which carries
+the new rectangle, in design units with a design size. Keep the world and the background across the
+whole window, so the covered strips show the game rather than an empty band. Which way the phone
+may be held is set in the Gradle build with `ios { orientation = landscape }`; see the plugin's
+[README](https://github.com/inemtsev/klyph/blob/main/klyph-gradle-plugin/README.md#ios-apps).
 
 ## Drawing in the world
 
@@ -264,6 +337,10 @@ The numbers come from `app.stats`, a `FrameStats` that systems can read too: `to
   [measure](../klyph/klyph.text/measure.html)
 - [Canvas](../klyph/klyph.render/-canvas/index.html) and
   [DrawSpace](../klyph/klyph.render/-draw-space/index.html)
+- [DesignSize](../klyph/klyph.render/-design-size/index.html),
+  [ScaleMode](../klyph/klyph.render/-scale-mode/index.html),
+  [visibleAreaOf](../klyph/klyph.render/visible-area-of.html) and
+  [visibleArea](../klyph/klyph.app/visible-area.html)
 - [DebugOverlay](../klyph/klyph.app/-debug-overlay/index.html) and
   [FrameStats](../klyph/klyph.app/-frame-stats/index.html)
 - [Window.safeArea](../klyph/klyph.app/safe-area.html) and

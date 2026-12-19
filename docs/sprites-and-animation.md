@@ -262,8 +262,8 @@ never lags a frame behind it. [Scrolling worlds](scrolling.md) covers following 
 entity and shaking the view.
 
 `camera.worldToScreen` and `camera.screenToWorld` convert between world units and screen points,
-with (0, 0) at the window's top-left corner. Screen points are also what `app.canvas` draws in by
-default, which makes labels over entities simple:
+with (0, 0) at the window's top-left corner, or design units with a design size. Screen units are
+also what `app.canvas` draws in by default, which makes labels over entities simple:
 
 <!-- snippet: world-to-screen -->
 ```kotlin
