@@ -254,7 +254,8 @@ aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page;
 are checked against `samples/src/nativeTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
 part of `check`. The published javadoc jars hold
 the same Dokka HTML. `.github/workflows/docs.yml` deploys the site to GitHub Pages and
-`.github/workflows/release.yml` publishes to Maven Central, both on `v*` tags.
+`.github/workflows/release.yml` publishes to Maven Central, both on `v*` tags; a pre-release tag
+(one with a `-`, such as `v1.6.0-alpha01`) publishes and leaves the site as it is.
 
 `tools/consumer-test.sh local|central [version]` builds the shooter as a game outside the
 repository would: a fresh project under `$TMPDIR` holding `games/shooter/src`, `games/shooter/assets`, the
