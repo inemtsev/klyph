@@ -51,7 +51,7 @@ klyph {
 | `sdl3Prefix` | Folder holding `include/SDL3/SDL.h` and the SDL3 library (plus `bin/SDL3.dll` on Windows), for the desktop targets. See [Where SDL3 comes from](#where-sdl3-comes-from) for the library folders it tries. |
 | `sdl3Version` | SDL release to download when none is installed. The plugin pins the SHA-256 of 3.4.22; any other version needs `-Pklyph.sdl3.sha256=<hash>`. |
 | `targets` | `host` (default), `all`, or any of `host`, `ios`, `macosArm64`, `linuxX64`, `linuxArm64`, `mingwX64`, `iosArm64`, `iosSimulatorArm64`. See [Targets](#targets). |
-| `ios { }` | The iPhone app: `bundleId`, `displayName`, `icon` and `teamId`. See [iOS apps](#ios-apps). |
+| `ios { }` | The iPhone app: `bundleId`, `displayName`, `icon`, `teamId` and `orientation`. See [iOS apps](#ios-apps). |
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
 tasks of your own; `dependsOn("checkRun")` makes such a task stop on a malformed screenshot value
@@ -246,6 +246,7 @@ klyph {
         displayName = "My Game"                      // default: the project's name
         icon = layout.projectDirectory.file("icon.png") // optional, 1024 by 1024 PNG
         teamId = "ABCDE12345"                        // the klyph.ios.teamId property wins over it
+        orientation = landscape                      // the default; or portrait, or any
     }
 }
 ```
@@ -255,6 +256,7 @@ klyph {
 | `bundleId` | The app's id: letters, digits, hyphens and periods, in at least two parts. An id belongs to the first Apple team that signs it, so pick one under a domain or name of your own. `-Pklyph.ios.bundleId` replaces it for one run, in every game of the build that sets one. |
 | `displayName` | The name under the icon on the home screen. It may not hold a `$`, which Xcode would replace. |
 | `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. |
+| `orientation` | Which way the phone or iPad is held: `landscape`, the default, `portrait` or `any`, written as a bare name inside the block. Landscape allows both ways round; portrait is the right way up on an iPhone and both ways round on an iPad; `any` allows all of these. It goes into the app's `Info.plist`, so the launch screen comes up the right way, and the engine reads nothing about it at run time. A turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or the area changes, as between portrait and landscape, and may publish nothing between the two landscapes. A game locked to an orientation runs full screen on an iPad, with no Split View. |
 | `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` Without an id, `checkIosSetup` and the phone tasks print that line for the team of every Apple Development certificate in the keychain, or say how Xcode makes one; the plugin uses no id you did not set and never writes the file. |
 
 Nothing else needs installing: Xcode builds and signs the app, and `xcrun` and `devicectl` come
@@ -288,8 +290,10 @@ of an earlier build, such as a removed icon's images, do not linger, and the bui
 run take turns, since two `xcodebuild`s in one `derived/` folder fail. The project is written
 again whenever a setting changes, so change the build file, not the project. The app's version
 is the leading numbers of the project's `version` (`1.6.0-alpha01` gives `1.6.0`, no version gives `1.0`), with build number 1.
-The app runs in portrait and both landscapes on an iPhone and in all four orientations on an
-iPad, fills the screen with a generated launch screen, and asks for 120 Hz where the phone has it.
+The app runs in the orientations `orientation` allows, fills the screen with a generated launch
+screen, hides the status bar from the launch on, and asks for 120 Hz where the phone has it.
+Every system swipe from an edge takes two: leaving the app, Control Center and the notifications.
+So a thumb on an on-screen control near an edge does not leave the game.
 Low Power Mode holds the display at 60 Hz, so a game that runs at half its usual frame rate on a
 phone is most often a phone in that mode.
 

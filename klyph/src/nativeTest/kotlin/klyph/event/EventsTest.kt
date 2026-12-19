@@ -1,5 +1,6 @@
 package klyph.event
 
+import klyph.math.Rect
 import klyph.platform.GamepadButton
 import klyph.platform.GamepadId
 import klyph.platform.KeyCode
@@ -142,6 +143,11 @@ class EventsTest {
         assertEquals("WindowResized(pixelWidth=800, pixelHeight=600)", WindowResized(800, 600).toString())
         assertEquals(WindowDensityChanged(2f), WindowDensityChanged(2f))
         assertEquals("WindowDensityChanged(pixelDensity=2.0)", WindowDensityChanged(2f).toString())
+        val safe = WindowSafeAreaChanged(Rect(x = 59f, y = 0f, width = 734f, height = 372f))
+        assertEquals(safe, WindowSafeAreaChanged(Rect(x = 59f, y = 0f, width = 734f, height = 372f)))
+        assertEquals(safe.hashCode(), WindowSafeAreaChanged(Rect(x = 59f, y = 0f, width = 734f, height = 372f)).hashCode())
+        assertNotEquals(safe, WindowSafeAreaChanged(Rect(x = 0f, y = 0f, width = 734f, height = 372f)))
+        assertEquals("WindowSafeAreaChanged(safeArea=Rect(x=59.0, y=0.0, width=734.0, height=372.0))", safe.toString())
         assertEquals("QuitRequested", QuitRequested.toString())
     }
 }

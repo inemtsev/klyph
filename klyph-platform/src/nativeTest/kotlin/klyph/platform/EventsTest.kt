@@ -56,6 +56,10 @@ class EventsTest {
             PlatformEvent.GamepadAxisMoved(GamepadId(3u), GamepadAxis.LEFT_X, 0.5f),
             PlatformEvent.GamepadAxisMoved(GamepadId(3u), GamepadAxis.LEFT_X, 0.5f),
         )
+        val safe = PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372)
+        assertEquals(safe, PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372))
+        assertEquals(safe.hashCode(), PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372).hashCode())
+        assertNotEquals<PlatformEvent>(safe, PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 371))
     }
 
     @Test
@@ -79,6 +83,10 @@ class EventsTest {
             PlatformEvent.GamepadButtonUp(GamepadId(7u), GamepadButton.EAST).toString(),
         )
         assertEquals("WindowFocusLost", PlatformEvent.WindowFocusLost.toString())
+        assertEquals(
+            "WindowSafeAreaChanged(x=59, y=0, width=734, height=372)",
+            PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372).toString(),
+        )
     }
 
     @Test

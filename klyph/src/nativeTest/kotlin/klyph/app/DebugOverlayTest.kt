@@ -131,6 +131,30 @@ class DebugOverlayTest {
     }
 
     @Test
+    fun drawStartsAtTheSafeAreaCorner() {
+        val overlay = DebugOverlay()
+        overlay.record(10.milliseconds)
+        val atCorner = Canvas(builtIn.whitePixel)
+        atCorner.open()
+        val queued = overlay.draw(atCorner, font, FrameStats(), fixedDelta = 16.milliseconds, voices = 0)
+        // A phone in landscape with the camera on the left: the safe area starts 59 points in.
+        val inset = Canvas(builtIn.whitePixel)
+        inset.open()
+        assertEquals(queued, overlay.draw(inset, font, FrameStats(), fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 20f))
+        val panelLeft = recordOf(inset, 0, 0) - 0.5f * recordOf(inset, 0, 4)
+        val panelTop = recordOf(inset, 0, 1) - 0.5f * recordOf(inset, 0, 5)
+        assertEquals(67f, panelLeft)
+        assertEquals(28f, panelTop)
+        // Every quad, text, bars and line, moves by the same amount and keeps its size.
+        for (i in 0 until queued) {
+            assertEquals(recordOf(atCorner, i, 0) + 59f, recordOf(inset, i, 0), "Quad $i moved the wrong way along x.")
+            assertEquals(recordOf(atCorner, i, 1) + 20f, recordOf(inset, i, 1), "Quad $i moved the wrong way along y.")
+            assertEquals(recordOf(atCorner, i, 4), recordOf(inset, i, 4))
+            assertEquals(recordOf(atCorner, i, 5), recordOf(inset, i, 5))
+        }
+    }
+
+    @Test
     fun drawNeedsAnOpenList() {
         val canvas = Canvas(builtIn.whitePixel)
         assertFailsWith<IllegalStateException> { DebugOverlay().draw(canvas, font, FrameStats(), 16.milliseconds, voices = 0) }

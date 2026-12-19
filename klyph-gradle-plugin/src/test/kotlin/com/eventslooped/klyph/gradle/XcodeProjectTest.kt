@@ -34,11 +34,13 @@ class XcodeProjectTest {
         executables: IosExecutables = this.executables,
         xcframework: String = "/Users/someone/.gradle/caches/klyph/sdl3/3.4.22/ios/SDL3.xcframework",
         gradleRoot: String = "/work",
+        orientation: IosOrientation = IosOrientation.LANDSCAPE,
     ) = XcodeProjectSpec(
         name = "game",
         bundleId = "com.example.game",
         displayName = displayName,
         marketingVersion = "1.6.0",
+        orientation = orientation,
         teamId = teamId,
         hasIcon = hasIcon,
         xcframework = xcframework,
@@ -119,6 +121,66 @@ class XcodeProjectTest {
         assertContains(text, "\"KLYPH_KEXE[sdk=iphoneos*]\" = \"$kexe\";")
         assertContains(text, "path = \"/Users/Zoë Müller/.gradle/caches/klyph/sdl3/3.4.22/ios/SDL3.xcframework\";")
         assertContains(text, "KLYPH_GRADLE_ROOT = \"/Users/Zoë Müller/Mes jeux/Jeu été\";")
+    }
+
+    /** Returns the value of the build setting [key] in the project's Debug configuration, which the Release one repeats. */
+    private fun settingOf(text: String, key: String): String =
+        Regex("^\\s*$key = (.*);$", RegexOption.MULTILINE).findAll(text).map { it.groupValues[1] }.distinct().single()
+
+    @Test
+    fun landscapeIsTheDefaultOnIphoneAndIpad() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null))
+        val landscape = "\"UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\""
+        assertEquals(landscape, settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone"))
+        assertEquals(landscape, settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad"))
+    }
+
+    @Test
+    fun portraitIsNeverUpsideDownOnAnIphone() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null, orientation = IosOrientation.PORTRAIT))
+        assertEquals("UIInterfaceOrientationPortrait", settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone"))
+        assertEquals(
+            "\"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown\"",
+            settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad"),
+        )
+    }
+
+    @Test
+    fun anyAllowsEveryOrientationTheDeviceHas() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null, orientation = IosOrientation.ANY))
+        assertEquals(
+            "\"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft UIInterfaceOrientationLandscapeRight\"",
+            settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone"),
+        )
+        assertEquals(
+            "\"UIInterfaceOrientationPortrait UIInterfaceOrientationPortraitUpsideDown UIInterfaceOrientationLandscapeLeft " +
+                "UIInterfaceOrientationLandscapeRight\"",
+            settingOf(text, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPad"),
+        )
+    }
+
+    @Test
+    fun landscapeRunsFullScreenOnAnIpad() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null, orientation = IosOrientation.LANDSCAPE))
+        assertEquals("YES", settingOf(text, "INFOPLIST_KEY_UIRequiresFullScreen"))
+    }
+
+    @Test
+    fun portraitRunsFullScreenOnAnIpad() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null, orientation = IosOrientation.PORTRAIT))
+        assertEquals("YES", settingOf(text, "INFOPLIST_KEY_UIRequiresFullScreen"))
+    }
+
+    @Test
+    fun anyMayShareTheScreenOnAnIpad() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null, orientation = IosOrientation.ANY))
+        assertFalse("UIRequiresFullScreen" in text)
+    }
+
+    @Test
+    fun statusBarIsHiddenFromTheLaunch() {
+        val text = XcodeProject.pbxproj(spec(hasIcon = false, teamId = null))
+        assertEquals("YES", settingOf(text, "INFOPLIST_KEY_UIStatusBarHidden"))
     }
 
     @Test

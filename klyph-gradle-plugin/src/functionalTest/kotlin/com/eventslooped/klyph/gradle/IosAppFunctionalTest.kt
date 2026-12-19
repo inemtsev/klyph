@@ -63,6 +63,7 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
                 bundleId = "com.example.hello"
                 displayName = "Hello World"
                 icon = layout.projectDirectory.file("icon.png")
+                orientation = portrait
                 """.trimIndent(),
             ),
         )
@@ -81,6 +82,7 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         assertContains(project, "PRODUCT_BUNDLE_IDENTIFIER = com.example.hello;")
         assertContains(project, "INFOPLIST_KEY_CFBundleDisplayName = \"Hello World\";")
         assertContains(project, "MARKETING_VERSION = 2.3.4;")
+        assertContains(project, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = UIInterfaceOrientationPortrait;")
         assertContains(project, "ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;")
         assertContains(project, "path = ${fakeXcframework().invariantSeparatorsPath};")
         assertContains(project, "build/bin/iosArm64/releaseExecutable/hello.kexe")
@@ -229,6 +231,15 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         writeProject(block("Hello Again", icon = true))
         assertEquals(TaskOutcome.SUCCESS, generate())
         assertContains(pbxproj.readText(), "INFOPLIST_KEY_CFBundleDisplayName = \"Hello Again\";")
+        assertContains(pbxproj.readText(), "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = \"UIInterfaceOrientationLandscapeLeft")
+
+        // The names are offered inside the block, so `any` needs no import or quotes.
+        val icon = "icon = layout.projectDirectory.file(\"icon.png\")"
+        writeProject(iosBlock("bundleId = \"com.example.hello\"\ndisplayName = \"Hello Again\"\n$icon\norientation = any"))
+        assertEquals(TaskOutcome.SUCCESS, generate())
+        val anyWay = "\"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft"
+        assertContains(pbxproj.readText(), "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = $anyWay")
+        writeProject(block("Hello Again", icon = true))
 
         assertEquals(TaskOutcome.SUCCESS, generate("-Pklyph.ios.teamId=ABCDE12345"))
         assertContains(pbxproj.readText(), "DEVELOPMENT_TEAM = ABCDE12345;")
@@ -242,6 +253,32 @@ class IosAppFunctionalTest : PluginFunctionalTest() {
         assertEquals(TaskOutcome.SUCCESS, generate())
         assertFalse(File(ios, "Assets.xcassets").exists(), "The asset catalog stayed after the icon was removed.")
         assertFalse(pbxproj.readText().contains("ASSETCATALOG_COMPILER_APPICON_NAME"))
+    }
+
+    @Test
+    fun orientationNamesWorkInAGroovyBuildFile() {
+        if (!isMac) return
+        writeProject("")
+        File(projectDir, "build.gradle.kts").delete()
+        // Groovy has a method `any` on every object; the extension's property must still win.
+        File(projectDir, "build.gradle").writeText(
+            """
+            plugins { id 'com.eventslooped.klyph' }
+            klyph {
+                entryPoint = 'hello.main'
+                sdl3Prefix = '${sdl3Prefix.invariantSeparatorsPath}'
+                ios {
+                    bundleId = 'com.example.hello'
+                    orientation = any
+                }
+            }
+            """.trimIndent(),
+        )
+        runner("generateIosProject", *xcframeworkArguments()).build()
+        val project = File(projectDir, "build/klyph/ios/hello.xcodeproj/project.pbxproj").readText()
+        val anyWay = "\"UIInterfaceOrientationPortrait UIInterfaceOrientationLandscapeLeft"
+        assertContains(project, "INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone = $anyWay")
+        assertFalse(project.contains("UIRequiresFullScreen"))
     }
 
     @Test

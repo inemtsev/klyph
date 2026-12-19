@@ -36,6 +36,11 @@ All notable changes to klyph are recorded here. The format follows
 - `app.input.lastUsedDevice`: keyboard and mouse, gamepad or touch, for showing the right prompt.
 - `AppConfig.touchSimulation` and `KLYPH_TOUCH=1`: the mouse acts as one finger, to try touch controls on a desktop.
 - Gradle plugin: `-Pklyph.touch=1` passes `KLYPH_TOUCH` to `run`, `runRelease` and `runIosDevice`.
+- `app.window.safeArea`: the part of the window no camera housing, rounded corner or home indicator covers, for placing a HUD; the whole window on a desktop.
+- `WindowSafeAreaChanged`: published when the safe area changes, as when a phone turns between portrait and landscape.
+- Gradle plugin: `ios { orientation = landscape }` sets which way the app is held, `landscape` (the default), `portrait` or `any`, on iPhone and iPad.
+- On iOS the status bar is hidden and every system swipe from an edge takes two: leaving the game, Control Center and the notifications.
+- The debug overlay is drawn inside the safe area.
 
 ### Changed
 

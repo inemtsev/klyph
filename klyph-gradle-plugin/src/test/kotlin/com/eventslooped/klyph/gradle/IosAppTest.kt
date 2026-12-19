@@ -135,6 +135,7 @@ class IosAppTest {
         bundleId = "com.example.game",
         displayName = displayName,
         marketingVersion = "1.0",
+        orientation = IosOrientation.LANDSCAPE,
         teamId = teamId,
         hasIcon = false,
         xcframework = "/x/SDL3.xcframework",

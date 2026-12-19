@@ -41,15 +41,12 @@ import sdl3.SDL_EVENT_TERMINATING
 import sdl3.SDL_EVENT_USER
 import sdl3.SDL_EVENT_WILL_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_WILL_ENTER_FOREGROUND
-import sdl3.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
 import sdl3.SDL_EVENT_WINDOW_FOCUS_GAINED
 import sdl3.SDL_EVENT_WINDOW_FOCUS_LOST
 import sdl3.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
 import sdl3.SDL_Event
 import sdl3.SDL_EventAction
 import sdl3.SDL_GetGamepadName
-import sdl3.SDL_GetWindowFromID
-import sdl3.SDL_GetWindowPixelDensity
 import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
 import sdl3.SDL_HINT_PEN_TOUCH_EVENTS
 import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
@@ -289,6 +286,32 @@ public sealed class PlatformEvent {
         override fun toString(): String = "WindowDensityChanged(pixelDensity=$pixelDensity)"
     }
 
+    /**
+     * Reports that a window's safe area, the part of it nothing covers, changed to the rectangle
+     * whose top-left corner is at ([x], [y]) and that is [width] by [height], all in window
+     * points. See [Window.safeAreaX].
+     *
+     * A resize changes the safe area too, so a desktop window reports one with every resize; an
+     * iPhone or iPad reports one as it turns.
+     */
+    public class WindowSafeAreaChanged(
+        /** Left edge in points from the window's left edge. */
+        public val x: Int,
+        /** Top edge in points from the window's top edge. */
+        public val y: Int,
+        /** Width in points. */
+        public val width: Int,
+        /** Height in points. */
+        public val height: Int,
+    ) : PlatformEvent() {
+        override fun equals(other: Any?): Boolean =
+            other is WindowSafeAreaChanged && x == other.x && y == other.y && width == other.width && height == other.height
+
+        override fun hashCode(): Int = 31 * (31 * (31 * x + y) + width) + height
+
+        override fun toString(): String = "WindowSafeAreaChanged(x=$x, y=$y, width=$width, height=$height)"
+    }
+
     /** Reports that the finger [id] touched the screen at ([x], [y]) in window points. */
     public class FingerDown(
         /** The finger, identified until it lifts or the touch is cancelled. */
@@ -426,6 +449,8 @@ public enum class PlatformEventKind {
     WINDOW_RESIZED,
     /** Window display scale or pixel density changed. */
     WINDOW_DENSITY_CHANGED,
+    /** Window safe area changed, by a resize or as the device turned. */
+    WINDOW_SAFE_AREA_CHANGED,
 }
 
 /**
@@ -533,11 +558,15 @@ public class EventPump internal constructor(
     /** Reads the finger events, and tells the mouse events SDL made from touches. */
     private val fingers = FingerReader(touchScreens)
 
+    /** Reads the window events whose values SDL leaves out: density and safe area. */
+    private val windows = WindowReader()
+
     init {
         if (watchRef != null && !SDL_AddEventWatch(lifecycleWatch, watchRef.asCPointer())) {
             watchRef.dispose()
             nativeHeap.free(event)
             fingers.close()
+            windows.close()
             sdlFailure("SDL_AddEventWatch")
         }
         // klyph turns fingers into the mouse itself, so SDL must not do it as well, either way, and
@@ -641,8 +670,19 @@ public class EventPump internal constructor(
         private set
 
     /** New pixel density for [PlatformEventKind.WINDOW_DENSITY_CHANGED]. */
-    public var pixelDensity: Float = 0f
-        private set
+    public val pixelDensity: Float get() = windows.pixelDensity
+
+    /** Left edge of the new safe area in window points for [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED]; see [Window.safeAreaX]. */
+    public val safeAreaX: Int get() = windows.safeAreaX
+
+    /** Top edge of the new safe area in window points for [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED]. */
+    public val safeAreaY: Int get() = windows.safeAreaY
+
+    /** Width of the new safe area in points for [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED]. */
+    public val safeAreaWidth: Int get() = windows.safeAreaWidth
+
+    /** Height of the new safe area in points for [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED]. */
+    public val safeAreaHeight: Int get() = windows.safeAreaHeight
 
     /**
      * Advances to the next modeled event in the queue without allocating a [PlatformEvent],
@@ -770,18 +810,7 @@ public class EventPump internal constructor(
             pixelHeight = event.window.data2
             true
         }
-        SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED -> {
-            val window = SDL_GetWindowFromID(event.window.windowID)
-            val density = if (window == null) 0f else SDL_GetWindowPixelDensity(window)
-            if (density > 0f) {
-                eventKind = PlatformEventKind.WINDOW_DENSITY_CHANGED
-                pixelDensity = density
-                true
-            } else {
-                false
-            }
-        }
-        else -> false
+        else -> windows.readOrNull(event)?.let { eventKind = it } != null
     }
 
     private fun openGamepad(id: UInt): Boolean {
@@ -896,13 +925,8 @@ public class EventPump internal constructor(
         SDL_EVENT_WINDOW_FOCUS_LOST -> PlatformEvent.WindowFocusLost
         SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED ->
             PlatformEvent.WindowResized(pixelWidth = event.window.data1, pixelHeight = event.window.data2)
-        SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED -> {
-            // The event carries no value; a window destroyed since it was queued is skipped.
-            val window = SDL_GetWindowFromID(event.window.windowID)
-            val density = if (window == null) 0f else SDL_GetWindowPixelDensity(window)
-            if (density > 0f) PlatformEvent.WindowDensityChanged(density) else null
-        }
-        else -> null
+        // A density or safe area change carries no value: WindowReader reads it from the window.
+        else -> windows.readOrNull(event)?.let { windows.eventOf(it) }
     }
 
     private var isClosed = false
@@ -912,6 +936,7 @@ public class EventPump internal constructor(
         if (isClosed) return
         isClosed = true
         fingers.close()
+        windows.close()
         if (watchRef != null) {
             SDL_RemoveEventWatch(lifecycleWatch, watchRef.asCPointer())
             watchRef.dispose()
