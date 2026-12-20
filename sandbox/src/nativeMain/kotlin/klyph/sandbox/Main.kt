@@ -13,7 +13,6 @@ import klyph.event.GamepadDisconnected
 import klyph.event.FingerPressed
 import klyph.event.FingerReleased
 import klyph.event.KeyPressed
-import klyph.event.MemoryWarningReceived
 import klyph.event.MouseButtonPressed
 import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
@@ -62,7 +61,9 @@ import kotlin.time.Duration.Companion.seconds
  * prints a line for every finger that touches, lifts or is cancelled, the phone check of the
  * fingers; `KLYPH_TOUCH=1` makes the mouse a finger to try it on a desktop. It outlines the
  * window's safe area in green, keeps its screen-space text inside it and prints every change, the
- * phone check of the safe area, which its `ios { }` block lets turn.
+ * phone check of the safe area, which its `ios { }` block lets turn. It prints a line when
+ * `app.isActive` changes and when the `onSave` actions run, and writes `suspended.txt` in an
+ * `onSuspend` action, the phone check of the lifecycle.
  *
  * With `KLYPH_DESIGN=<mode>`, one of `expand`, `fit`, `integer` and `stretch`, it runs the
  * scale-mode scene of [runDesignScene] instead, a 320 by 180 design size in that mode, the check of
@@ -139,14 +140,7 @@ fun main() {
         addSystem(Phase.UPDATE) { app ->
             app.events.forEach<KeyPressed> { if (it.key == KeyCode.ESCAPE) app.quit() }
         }
-        // The phone check of the lifecycle: the file holds the frame count when the app left.
-        onSuspend { app ->
-            app.storage.writeText("suspended.txt", "${app.time.frameCount}\n")
-            println("Suspended after ${app.time.frameCount} frames, wrote suspended.txt to ${app.storage}.")
-        }
-        addSystem(Phase.INPUT) { app ->
-            if (app.events.any<MemoryWarningReceived>()) println("Memory warning at frame ${app.time.frameCount + 1}.")
-        }
+        addLifecycleChecks()
         addSystem(Phase.SHUTDOWN) { app ->
             println(
                 "Ran ${app.time.frameCount} frames, last ${app.stats.spriteCount} quads in ${app.stats.drawCallCount} draw calls, " +

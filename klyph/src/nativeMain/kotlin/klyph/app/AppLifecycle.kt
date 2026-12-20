@@ -9,7 +9,7 @@ internal enum class LifecycleState {
     /** In front of the player and running. */
     ACTIVE,
 
-    /** Covered by Control Center, a notification, a call or the app switcher; it keeps running and drawing. */
+    /** Covered by Control Center, the notification list, the app switcher or the lock screen; it keeps running and drawing. */
     INACTIVE,
 
     /** In the background: no frame runs, nothing is drawn and the audio device is paused. */
@@ -31,33 +31,45 @@ internal interface AudioSwitch {
  *
  * [LifecycleSignal.WILL_ENTER_BACKGROUND] makes an active app [LifecycleState.INACTIVE].
  * [LifecycleSignal.DID_ENTER_BACKGROUND] makes it [LifecycleState.BACKGROUND], counts the trip in
- * [backgroundEntryCount], runs [suspend] and pauses [audio], and
+ * [backgroundEntryCount], runs [save] and then [suspend], and pauses [audio], and
  * [LifecycleSignal.DID_ENTER_FOREGROUND] makes it active again from either, resuming [audio] if it
- * was paused. [LifecycleSignal.TERMINATING] runs [suspend] when it has not
+ * was paused. [LifecycleSignal.TERMINATING] runs [save] and [suspend] when they have not
  * run since the app was last active and then calls [endProcess], which in an app on iOS prints
  * that no SHUTDOWN system ran and ends the process with status 2, so that UIKit's own exit with
  * status 0 does not pass for a run that reached its end. [LifecycleSignal.LOW_MEMORY] marks a warning that
  * [takeMemoryWarning] hands out once. [LifecycleSignal.WILL_ENTER_FOREGROUND] changes nothing:
- * the app is back only when it is active again.
+ * the app is back only when it is active again. [saveAtEnd], called by the loop after the last
+ * frame of a run that ended by itself, runs [save] alone unless it has run and no frame has begun
+ * since.
+ *
+ * [isActive], which `App.isActive` reads, is `false` whenever the state is not
+ * [LifecycleState.ACTIVE], and also in the first frame that runs its systems after the app left
+ * that state with no such frame in between, so a system that reads it every frame sees every
+ * departure, even a trip to the background and back that no frame ran during. [beginFrame], which
+ * the frame intake calls as a frame goes on to its systems, moves that frame along.
  *
  * iOS sends every signal twice, so a signal that would not change the state does nothing: a
- * repeat runs [suspend] once and pauses or resumes [audio] once. [endProcess] is called for every
+ * repeat runs [save] and [suspend] once and pauses or resumes [audio] once. [endProcess] is called for every
  * [LifecycleSignal.TERMINATING], the repeat included; the real one never returns from the first,
  * and a test's fake that returns sees two calls.
  *
  * "Since the app was last active" holds in every order: leaving [LifecycleState.ACTIVE] and
- * becoming active again both forget that [suspend] ran. In an app the process ends at
+ * becoming active again both forget that [save] and [suspend] ran. In an app the process ends at
  * [LifecycleSignal.TERMINATING], so that matters only where [endProcess] returns, on a desktop,
  * which sends no signal, and in the tests, where a termination followed by more signals still
- * lets the next trip to the background run [suspend].
+ * lets the next trip to the background run them. A quit in the background, or one that comes with
+ * the return, ends the run with no frame after they ran on the way there, so [saveAtEnd] then runs
+ * nothing.
  *
- * If [suspend] throws, the audio is paused all the same and the exception propagates, and a later
- * [LifecycleSignal.TERMINATING] does not run [suspend] again. At [LifecycleSignal.TERMINATING]
+ * [save] and [suspend] run as one sequence: if [save] throws, [suspend] does not run. If either
+ * throws, the audio is paused all the same and the exception propagates, and a later
+ * [LifecycleSignal.TERMINATING] or [saveAtEnd] does not run them again. At [LifecycleSignal.TERMINATING]
  * the exception is given to [report] at once, because the process ends before the poll that
  * would throw it returns, and then [endProcess] is called; when it returns, the exception
  * propagates.
  */
 internal class AppLifecycle(
+    private val save: () -> Unit,
     private val suspend: () -> Unit,
     private val audio: AudioSwitch,
     private val report: (Throwable) -> Unit = ::reportTerminationFailure,
@@ -67,8 +79,8 @@ internal class AppLifecycle(
     var state: LifecycleState = LifecycleState.ACTIVE
         private set
 
-    /** Whether [suspend] has run since the app was last active. */
-    private var hasSuspended = false
+    /** Whether [save], and [suspend] after it, have run since the app was last active. */
+    private var hasLeft = false
 
     /** Whether a low memory warning came that [takeMemoryWarning] has not handed out yet. */
     private var hasMemoryWarning = false
@@ -76,6 +88,39 @@ internal class AppLifecycle(
     /** Whether the app is in the background, where no frame runs. */
     val isInBackground: Boolean
         get() = state == LifecycleState.BACKGROUND
+
+    /** How many times the app has left [LifecycleState.ACTIVE]. */
+    private var departureCount = 0
+
+    /** [departureCount] as the frame before the current one went on to its systems. */
+    private var departuresSeen = 0
+
+    /** [departureCount] as the current frame, the last to go on to its systems, did so. */
+    private var departuresAtFrame = 0
+
+    /** How many frames have gone on to their systems, counted by [beginFrame]. */
+    private var frameCount = 0L
+
+    /** [frameCount] when [save] last began, or -1 before it first did. */
+    private var frameCountAtSave = -1L
+
+    /**
+     * Whether a frame's systems should treat the app as the active one: `false` whenever the state
+     * is not [LifecycleState.ACTIVE], and in the first frame after a departure that no frame saw.
+     */
+    val isActive: Boolean
+        get() = state == LifecycleState.ACTIVE && departureCount == departuresSeen
+
+    /**
+     * Marks the start of a frame's systems: from here [isActive] answers for this frame, so a
+     * departure that the frame before did not see reads as inactive now and is seen from the next
+     * frame on.
+     */
+    fun beginFrame() {
+        departuresSeen = departuresAtFrame
+        departuresAtFrame = departureCount
+        frameCount++
+    }
 
     /**
      * How many times the app has gone to the background, counting each trip once however often
@@ -97,15 +142,16 @@ internal class AppLifecycle(
         }
     }
 
-    /** Moves an active app to [next], forgetting a [suspend] run while it was still active. */
+    /** Moves an active app to [next], forgetting a [save] and [suspend] run while it was still active. */
     private fun leaveActive(next: LifecycleState) {
-        hasSuspended = false
+        hasLeft = false
+        departureCount++
         state = next
     }
 
     private fun terminate() {
         try {
-            suspendOnce()
+            leaveOnce()
         } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
             report(e)
             endProcess()
@@ -125,7 +171,7 @@ internal class AppLifecycle(
         if (state == LifecycleState.ACTIVE) leaveActive(LifecycleState.BACKGROUND) else state = LifecycleState.BACKGROUND
         backgroundEntryCount++
         try {
-            suspendOnce()
+            leaveOnce()
         } finally {
             audio.pause()
         }
@@ -134,20 +180,35 @@ internal class AppLifecycle(
     private fun becomeActive() {
         val wasInBackground = state == LifecycleState.BACKGROUND
         state = LifecycleState.ACTIVE
-        hasSuspended = false
+        hasLeft = false
         if (wasInBackground) audio.resume()
     }
 
-    private fun suspendOnce() {
-        if (hasSuspended) return
-        hasSuspended = true
+    /** Runs [save] and then [suspend], unless they have run since the app was last active. */
+    private fun leaveOnce() {
+        if (hasLeft) return
+        hasLeft = true
+        frameCountAtSave = frameCount
+        save()
         suspend()
+    }
+
+    /**
+     * Runs [save], and not [suspend], unless it has run and no frame has gone on to its systems
+     * since, as the loop does once after the last frame of a run that ended by itself. An
+     * exception from [save] propagates.
+     */
+    fun saveAtEnd() {
+        if (frameCountAtSave == frameCount) return
+        hasLeft = true
+        frameCountAtSave = frameCount
+        save()
     }
 
     override fun toString(): String = "AppLifecycle(state=$state)"
 }
 
-/** Prints [failure], which an `onSuspend` action threw as the system ends the app, with its stack trace. */
+/** Prints [failure], which an `onSave` or `onSuspend` action threw as the system ends the app, with its stack trace. */
 private fun reportTerminationFailure(failure: Throwable) {
-    printError("klyph: an onSuspend action threw as the app was ending: " + failure.stackTraceToString().trimEnd())
+    printError("klyph: an onSave or onSuspend action threw as the app was ending: " + failure.stackTraceToString().trimEnd())
 }

@@ -24,13 +24,16 @@ import kotlin.time.TestTimeSource
 class FrameDriverTest {
     private val clock = TestTimeSource()
     private val log = mutableListOf<String>()
-    private val lifecycle = AppLifecycle(suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log))
+    private val lifecycle = AppLifecycle(save = { log += "save" }, suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log))
     private val time = Time(fixedRate = 60)
     private val intake = FrameIntake(time, Events(), Input(), SceneStack(), lifecycle)
     private val camera = Camera(viewportWidth = 800f, viewportHeight = 600f)
 
     /** The delta of each frame that went on past its intake, in order. */
     private val deltas = mutableListOf<Duration>()
+
+    /** What `App.isActive` read in each frame that went on past its intake, in order. */
+    private val activeInFrames = mutableListOf<Boolean>()
 
     /** Signals sent during the event intake of call number `key` of the frame, counted from 1. */
     private val duringFrame = mutableMapOf<Int, List<LifecycleSignal>>()
@@ -53,8 +56,9 @@ class FrameDriverTest {
     }
 
     /**
-     * Runs frames until [frames] have gone on past their intake or a quit is requested, then logs
-     * `after`. A positive [quitDuring] asks to quit during that background poll, a negative one
+     * Runs frames until [frames] have gone on past their intake or a quit is requested, then ends
+     * the run as `FrameLoop` does, through [endRun], logging `save` for the save actions, `exit`
+     * for the scenes' exits and `shutdown` for SHUTDOWN. A positive [quitDuring] asks to quit during that background poll, a negative one
      * during the intake of that frame call.
      */
     private fun run(frames: Int, config: AppConfig = AppConfig(), quitDuring: Int? = null) {
@@ -84,14 +88,15 @@ class FrameDriverTest {
             }
             if (goesOn) {
                 deltas += delta
+                activeInFrames += lifecycle.isActive
                 log += "frame"
                 duringSystems[frameCalls]?.invoke()
                 time.endFrame()
             }
             clock += FRAME
         }
-        // Where FrameLoop makes the scenes leave and runs SHUTDOWN.
-        log += "after"
+        // What FrameLoop does after the loop: the save actions, the scenes' exits and SHUTDOWN.
+        endRun(lifecycle, exitScenes = { log += "exit" }, shutdown = { log += "shutdown" })
     }
 
     @Test
@@ -100,7 +105,7 @@ class FrameDriverTest {
         run(frames = 10)
         assertEquals(ordinaryDeltas(10), deltas)
         assertEquals(LifecycleState.INACTIVE, lifecycle.state)
-        assertEquals(List(10) { "frame" } + "after", log)
+        assertEquals(List(10) { "frame" } + END, log)
     }
 
     @Test
@@ -108,9 +113,9 @@ class FrameDriverTest {
         duringFrame[3] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND)
         duringPoll[60] = listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
         run(frames = 5)
-        val expected = listOf("frame", "frame", "suspend", "pause") +
+        val expected = listOf("frame", "frame", "save", "suspend", "pause") +
             List(59) { listOf("poll", "sleep") }.flatten() +
-            listOf("poll", "resume", "frame", "frame", "frame", "after")
+            listOf("poll", "resume", "frame", "frame", "frame") + END
         assertEquals(expected, log)
     }
 
@@ -136,7 +141,7 @@ class FrameDriverTest {
         duringIntake[3] = ::tripToTheBackground
         run(frames = 6)
         assertOrdinaryFrames(6)
-        assertEquals(listOf("frame", "frame", "suspend", "pause", "resume", "frame", "frame", "frame", "frame", "after"), log)
+        assertEquals(listOf("frame", "frame", "save", "suspend", "pause", "resume", "frame", "frame", "frame", "frame") + END, log)
     }
 
     @Test
@@ -191,7 +196,8 @@ class FrameDriverTest {
     fun aQuitInTheBackgroundEndsTheLoopAndReachesTheCodeAfterIt() {
         duringFrame[2] = listOf(LifecycleSignal.DID_ENTER_BACKGROUND)
         run(frames = 100, quitDuring = 3)
-        assertEquals(listOf("frame", "suspend", "pause", "poll", "sleep", "poll", "sleep", "poll", "after"), log)
+        // The save actions ran on the way to the background and no frame ran since, so the end runs them no second time.
+        assertEquals(listOf("frame", "save", "suspend", "pause", "poll", "sleep", "poll", "sleep", "poll", "exit", "shutdown"), log)
         assertTrue(lifecycle.isInBackground)
     }
 
@@ -199,8 +205,66 @@ class FrameDriverTest {
     fun aQuitInTheCutFrameEndsTheLoopWithNoPoll() {
         duringFrame[2] = listOf(LifecycleSignal.DID_ENTER_BACKGROUND)
         run(frames = 100, quitDuring = -2)
-        assertEquals(listOf("frame", "suspend", "pause", "after"), log)
+        assertEquals(listOf("frame", "save", "suspend", "pause", "exit", "shutdown"), log)
         assertEquals(1L, time.frameCount)
+    }
+
+    @Test
+    fun aDesktopReadsActiveInEveryFrame() {
+        // A desktop sends no lifecycle signal, so a window without the focus still reads active.
+        run(frames = 5)
+        assertEquals(List(5) { true }, activeInFrames)
+    }
+
+    @Test
+    fun aLockReadsInactiveForBothOfItsDepartures() {
+        duringFrame[3] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND)
+        duringFrame[5] = listOf(LifecycleSignal.DID_ENTER_FOREGROUND)
+        // The second departure goes straight to the background, cutting frame call 7.
+        duringFrame[7] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND)
+        duringPoll[3] = listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
+        run(frames = 8)
+        // The first frame back has not seen that departure, so it reads inactive; the next reads active.
+        assertEquals(listOf(true, true, false, false, true, true, false, true), activeInFrames)
+    }
+
+    @Test
+    fun aTripInOneIntakeReadsInactiveInTheFirstFrameBackOnly() {
+        duringFrame[3] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND)
+        duringPoll[2] = listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
+        run(frames = 5)
+        assertEquals(listOf(true, true, false, true, true), activeInFrames)
+    }
+
+    @Test
+    fun aWholeTripInsideOneIntakeReadsInactiveInThatFrame() {
+        duringIntake[3] = ::tripToTheBackground
+        run(frames = 5)
+        assertEquals(listOf(true, true, false, true, true), activeInFrames)
+    }
+
+    @Test
+    fun aWholeTripDuringTheSystemsReadsInactiveInTheNextFrame() {
+        duringSystems[3] = ::tripToTheBackground
+        run(frames = 5)
+        // Frame 3 read before the trip; frame 4 is the first to run after it.
+        assertEquals(listOf(true, true, true, false, true), activeInFrames)
+    }
+
+    @Test
+    fun controlCenterReadsInactiveWhileOpenAndNoFrameLonger() {
+        duringFrame[3] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND)
+        duringFrame[5] = listOf(LifecycleSignal.DID_ENTER_FOREGROUND)
+        run(frames = 7)
+        assertEquals(listOf(true, true, false, false, true, true, true), activeInFrames)
+    }
+
+    @Test
+    fun aQuitThatComesWithTheReturnSavesNoSecondTime() {
+        duringFrame[2] = listOf(LifecycleSignal.WILL_ENTER_BACKGROUND, LifecycleSignal.DID_ENTER_BACKGROUND)
+        duringPoll[2] = listOf(LifecycleSignal.WILL_ENTER_FOREGROUND, LifecycleSignal.DID_ENTER_FOREGROUND)
+        run(frames = 100, quitDuring = 2)
+        assertEquals(listOf("frame", "save", "suspend", "pause", "poll", "sleep", "poll", "resume", "exit", "shutdown"), log)
     }
 
     /** The deltas of [count] frames that each take [FRAME]: the first starts as the loop does, after no time. */
@@ -208,5 +272,8 @@ class FrameDriverTest {
 
     private companion object {
         val FRAME: Duration = 16.milliseconds
+
+        /** What the end of a run logs when the save actions have not run since the app was last active. */
+        val END: List<String> = listOf("save", "exit", "shutdown")
     }
 }

@@ -99,11 +99,21 @@ path only, a `require` refusing an absolute path, a `\`, a `.` or `..` part and 
 `Files.userDirectoryOf(name)`, SDL's `SDL_GetPrefPath` with no organization, asked for at the first
 read, write or delete (a `FileException` when the system has none, `null` from the two `OrNull` reads), its name `AppConfig.storageName` or the title with the characters a folder name
 cannot hold replaced, and `AppConfig.storageRoot` or the public `Storage(root)` puts it elsewhere
-for tests, samples and games that carry their saves), `app.onSuspend { app -> }`, actions run in the
-order added, commands applied after each, when an iPhone or iPad sends the app to the background
-(and at `SDL_EVENT_TERMINATING` unless they ran since the app was last active, after which the
-process ends with status 2), never on a desktop,
-the place a phone game saves, and the event `MemoryWarningReceived`, published in the next frame
+for tests, samples and games that carry their saves), `app.onSave { app -> }`, the one place a
+game saves, actions run in the order added, commands applied after each, when an iPhone or iPad
+sends the app to the background (and at `SDL_EVENT_TERMINATING`), just before the `onSuspend`
+actions and under their once-since-active rule, and on every system after the last frame of a run
+that ended by itself, frame and time limits included (so autopilots skip their own saving),
+before the scenes leave and SHUTDOWN (not when they ran and no frame has run its systems since, as
+after a quit in the background or one that comes with the return, and not at all after a system
+threw), `app.onSuspend { app -> }`, actions run in the
+same way when an iPhone or iPad sends the app to the background (and at `SDL_EVENT_TERMINATING`
+unless they ran since the app was last active, after which the process ends with status 2), never
+on a desktop, for phone-only work, `app.isActive`, `false` while the internal `AppLifecycle` is
+not ACTIVE (Control Center, the notification list, the app switcher, the lock screen, the
+background) and in the first frame whose systems run after a departure from ACTIVE that no such
+frame saw, `true` otherwise, so always on a desktop, following the signals with no debounce (a
+lock reads `false`, `true` for about a second, then the background), and the event `MemoryWarningReceived`, published in the next frame
 after a low memory warning (the engine frees nothing),
 `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
 (a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each, with `onPrepare`
@@ -259,7 +269,9 @@ both-sides rule, and each thing's `SolidCollision` (`setSolidCollision`), not a 
 level; `docs/physics.md` is its guide page and `docs/physics/` the explainers, read on GitHub),
 `sandbox` (executable; a smoke test that opens a window and clears it each frame, drawing a dot under
 every finger and printing a line per finger press, release and cancel, and outlining the safe area
-in green with its screen text inside it; `KLYPH_DESIGN=expand|fit|integer|stretch` runs its
+in green with its screen text inside it and printing a line for every safe-area change, for every
+change of `app.isActive` and for the `onSave` actions, and writing `suspended.txt` in an `onSuspend`
+action; `KLYPH_DESIGN=expand|fit|integer|stretch` runs its
 scale-mode scene instead, a 320 by 180 design size in that mode with the visible area outlined in magenta, the safe area in
 green and the design rectangle in yellow, each thinner than the one around it and labelled, and `KLYPH_WINDOW=<w>x<h>` sets the window size in points,
 both read by the sandbox itself and passed like the engine's variables, as shell variables or `-Pklyph.design`/`-Pklyph.window`,
@@ -607,7 +619,10 @@ to zero for every push and replace and restores the old value if `onEnter` throw
 keeps its last value until it enters again. The engine steps ask the internal
 `SceneStack.isFrozen(owner)` for an entity's owner id, and entities of no scene are never frozen;
 games cannot ask, so a game keeps its game logic in scene systems, which leaves frozen entities
-untouched. After the last frame every scene leaves the stack, top first, and SHUTDOWN runs.
+untouched. After the last frame the internal `endRun` runs the `onSave` actions (`AppLifecycle.saveAtEnd`,
+skipped when they ran and no frame has run its systems since), then every scene leaves the stack, top first,
+and SHUTDOWN runs; an exception from any of the three skips the rest, and a system that threw
+reaches none of them.
 
 Lifecycle (iOS only; a desktop sends no signal). `EventPump(lifecycleListener)` adds an SDL event
 watch (`SDL_AddEventWatch`, a `staticCFunction` with a `StableRef` to the pump's private relay, removed in `close`; SDL holds its watch lock while the listener runs),
@@ -619,8 +634,14 @@ was running, and the relay queues an `SDL_EVENT_USER` with `SDL_PeepEvents` (no 
 `waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
 INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
-`DID_ENTER_BACKGROUND` makes it BACKGROUND, runs the `onSuspend` actions and pauses the audio device
-inside the watch; `DID_ENTER_FOREGROUND` ends either and resumes the device. The frame that learns
+`DID_ENTER_BACKGROUND` makes it BACKGROUND, runs the `onSave` actions, then the `onSuspend` actions
+(one sequence: a save action that throws keeps the suspend actions from running), and pauses the
+audio device inside the watch; `App.isActive` reads `AppLifecycle.isActive` through the internal
+`App.lifecycle` that `runApp` sets right after making the `App`: `state == ACTIVE` and no departure
+unseen, `leaveActive` counting departures and `AppLifecycle.beginFrame`, which `FrameIntake.begin`
+calls as a frame goes on to its systems, keeping the count the frame before saw (the engine itself
+reads `state` and `isInBackground`), and `saveAtEnd` comparing the frames begun with the count at
+the last save; `DID_ENTER_FOREGROUND` ends either and resumes the device. The frame that learns
 of the background stops right after its events: no system runs, `Time` and the scene clocks do not
 advance and it counts as no frame, and its events and input edges carry over to the first frame
 back, which drops nothing first. While in the background `FrameDriver` polls (translating events
@@ -629,18 +650,20 @@ of the last frame before, so nothing jumps and no catch-up step runs (`FrameDriv
 `AppLifecycle.backgroundEntryCount` with the count it saw at the last frame, so a trip that begins
 and ends inside one frame's intake or systems gives the next frame that delta too); `AppConfig.frameDelta` runs
 are untouched. A quit in the cut frame or in the background ends the loop with no further frame
-(no system sees `QuitRequested`; scene exits and SHUTDOWN still run). At most one
+(no system sees `QuitRequested`; the save actions, which ran on the way there, do not run again,
+nor after a quit that comes in the poll of the return, and scene exits and SHUTDOWN still run). At most one
 `MemoryWarningReceived` reaches a frame, carried or not. `TERMINATING` (iOS's
 `applicationWillTerminate`, as when the player closes the app from the app switcher while it is on
-screen; UIKit would then `exit(0)` itself) runs the actions if they have not run since the app was
+screen; UIKit would then `exit(0)` itself) runs the save and suspend actions if they have not run since the app was
 last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by default, also after
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
 actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
-a desktop event never enters Kotlin. The `onSuspend` actions live in the internal `ActionList`.
-`FrameDriverTest` (over the real `FrameIntake`), `FrameIntakeTest`, `AppLifecycleTest` and
-`ActionListTest` script the signals over a `TestTimeSource` with no window.
+a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
+`ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
+`AppLifecycleTest`, `ActionListTest` and `RunEndTest` (`endRun` over the scene tests'
+`SceneHarness`) script the signals over a `TestTimeSource` with no window.
 
 `runApp` runs all of this inside `Sdl.runMain` (`@KlyphPlatformApi`, the internal `MainRunner` in
 `klyph-platform`). On a desktop that calls the body, so `runApp` returns after SHUTDOWN and an

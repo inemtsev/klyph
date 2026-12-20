@@ -7,12 +7,13 @@ import klyph.app.AppConfig
 import klyph.app.Phase
 import klyph.app.Screenshot
 import klyph.app.runApp
-import klyph.event.WindowFocusLost
 import klyph.platform.Color
 import klyph.platform.CursorMode
 import klyph.platform.Image
+import klyph.platform.MouseButton
 import klyph.platform.Scancode
 import klyph.platform.WindowMode
+import klyph.scene.buildScene
 
 class Shipping {
     // Needs a window: never called.
@@ -60,12 +61,25 @@ class Shipping {
         // end snippet
     }
 
-    fun App.phoneLifecycle(best: Int) {
-        // snippet: suspend
-        var paused = false
-        onSuspend { app -> app.storage.writeText("best.txt", best.toString()) }
-        addSystem(Phase.INPUT) { app ->
-            if (app.events.any<WindowFocusLost>()) paused = true
+    fun App.saveProgress() {
+        // snippet: on-save
+        // Systems move it on as the player gets further.
+        var level = storage.readTextOrNull("level.txt")?.toIntOrNull() ?: 1
+        onSave { app -> app.storage.writeText("level.txt", level.toString()) }
+        // end snippet
+    }
+
+    fun pauseWhenInactive() {
+        // snippet: pause-when-inactive
+        val pause = buildScene("pause") {
+            addSystem(Phase.INPUT) { app ->
+                // A tap presses the mouse's left button. The pop applies at the end of the frame, and
+                // the play scene stays frozen until then, so the tap does not also reach its systems.
+                if (app.isActive && app.input.mouse.isJustPressed(MouseButton.LEFT)) app.scenes.pop()
+            }
+        }
+        val play = buildScene("play") {
+            addSystem(Phase.INPUT) { app -> if (!app.isActive) app.scenes.push(pause) }
         }
         // end snippet
     }

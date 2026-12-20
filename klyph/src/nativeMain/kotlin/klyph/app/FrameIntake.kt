@@ -9,7 +9,8 @@ import kotlin.time.Duration
 
 /**
  * Opens a frame: drops the last frame's events and input edges, takes in the platform's events,
- * then starts the frame's clocks, unless the app went to the background while the events came in.
+ * then starts the frame's clocks and tells [lifecycle] that a frame's systems begin, unless the app
+ * went to the background while the events came in.
  *
  * A frame the background cuts short ends right after its events. It advances neither [time] nor
  * the scene clocks and counts as no frame, so [time] still reads as the last frame left it. What
@@ -50,6 +51,8 @@ internal class FrameIntake(
             return false
         }
         isCarrying = false
+        // From here App.isActive answers for this frame's systems.
+        lifecycle.beginFrame()
         time.beginFrame(delta)
         // Outside a fixed step, so delta is the frame's duration and the scene clock counts frames, not steps.
         scenes.advanceClock(time.delta)

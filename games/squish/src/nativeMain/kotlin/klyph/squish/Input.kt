@@ -81,11 +81,13 @@ fun isEscapePressed(input: Input): Boolean = input.keyboard.isJustPressed(Scanco
 fun isStartPressed(input: Input): Boolean = input.gamepads.isJustPressed(GamepadButton.START)
 
 /**
- * Returns `true` if the play scene should pause: Escape, P, Start, or the window going to the
- * background. The autopilot never pauses, so smoke runs play on in the background.
+ * Returns `true` if the play scene should pause: Escape, P, Start, the window losing the focus, or
+ * the app not being the active one on a phone, which `app.isActive` reads in every frame, so a round
+ * that starts under Control Center pauses too. The autopilot never pauses, so smoke runs play on in
+ * the background.
  */
 fun isPauseRequested(app: App): Boolean =
-    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>())
+    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>() || !app.isActive)
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {

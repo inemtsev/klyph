@@ -142,39 +142,74 @@ fun record(score: Int) {
 Save at the moment the thing worth keeping changes. A write replaces the whole file in one step,
 so a game stopped in the middle of one finds the old file on its next run.
 
+What changes all the time, such as how far the player has got, is saved in `onSave`, the one
+place to save on every system. Its actions run as an iPhone or iPad sends the game to the
+background, and on every system after the last frame of a run that ends by itself, as when the
+player closes the window. They run before the scenes leave and before SHUTDOWN, so the scenes'
+entities are still there to read:
+
+<!-- snippet: on-save -->
+```kotlin
+// Systems move it on as the player gets further.
+var level = storage.readTextOrNull("level.txt")?.toIntOrNull() ?: 1
+onSave { app -> app.storage.writeText("level.txt", level.toString()) }
+```
+
+Each call adds one more action, and they run in the order added. A run that ends because a system
+threw runs none of them, so a broken state is not saved. A run that ends at a frame or time limit,
+such as one with `KLYPH_FRAMES` or `KLYPH_SECONDS`, saves too, into the player's real folder, so a
+game's autopilot or test mode skips its own saving, as squish's does. The engine runs them at no
+other moment: a game that wants a save on a timer or between levels writes it itself.
+
 On an iPhone or iPad the system suspends a game whenever the player goes to the home screen,
 switches to another app, locks the screen or takes a call, and may end it later without another
-word, so SHUTDOWN systems may never run there. `onSuspend` runs as the app goes to the
-background: write what must survive there. `WindowFocusLost` comes earlier, as soon as Control
-Center, a notification or the app switcher covers the game, and is the place to pause:
+word, so SHUTDOWN systems may never run there; `onSave` has run by then. Before that, as soon as
+Control Center, the notification list, the app switcher or the lock screen covers the game,
+`app.isActive` reads `false`. That is the moment to push a pause scene, which a tap pops:
 
-<!-- snippet: suspend -->
+<!-- snippet: pause-when-inactive -->
 ```kotlin
-var paused = false
-onSuspend { app -> app.storage.writeText("best.txt", best.toString()) }
-addSystem(Phase.INPUT) { app ->
-    if (app.events.any<WindowFocusLost>()) paused = true
+val pause = buildScene("pause") {
+    addSystem(Phase.INPUT) { app ->
+        // A tap presses the mouse's left button. The pop applies at the end of the frame, and
+        // the play scene stays frozen until then, so the tap does not also reach its systems.
+        if (app.isActive && app.input.mouse.isJustPressed(MouseButton.LEFT)) app.scenes.pop()
+    }
+}
+val play = buildScene("play") {
+    addSystem(Phase.INPUT) { app -> if (!app.isActive) app.scenes.push(pause) }
 }
 ```
 
-The action has about five seconds, enough to write a few files. It cannot draw: a draw call
-throws there, as it does everywhere outside RENDER, so set a flag and draw the pause screen in a
-RENDER system after the return. While the app is in the background the engine draws nothing and pauses the sound. When the player
-comes back, the game goes on from the frame it stopped at, with no jump in `app.time`, and
-`WindowFocusGained` arrives. Keep the game paused until the player taps instead of resuming on
-`WindowFocusGained`: when the screen is locked, the phone gives the game its focus back for a
-frame or two before sending it to the background. `WindowFocusGained` is the same after the
-background and after Control Center: to tell them apart, set a flag in `onSuspend`, and read and
-clear it when `WindowFocusGained` arrives. When the phone runs low on memory, the engine publishes
-`MemoryWarningReceived`, and a game can drop what it can make again.
+Keep the game paused until the player taps, as above, instead of resuming when `app.isActive` turns
+`true` again: when the screen is locked, the phone makes the game active again for a frame or two
+about a second later, then sends it to the background. `app.isActive` is state, not an event, so a
+scene that starts while the game is inactive can read it as well as one that was running. No trip
+goes unseen: the first frame that runs after the game stopped being active reads `false`, even
+when the game went to the background and came back between two frames.
 
-A game the player closes from the app switcher while it is on screen runs its `onSuspend`
-actions and no SHUTDOWN system. The engine then prints
+On the way to the background the save actions have about five seconds, enough to write a few
+files, and read `app.isActive` as `false`. They cannot draw: a draw call throws there, as it does
+everywhere outside RENDER, so draw the pause screen in a RENDER system after the return. While the app is in the background the
+engine draws nothing and pauses the sound. When the player comes back, the game goes on from the
+frame it stopped at, with no jump in `app.time`, and `WindowFocusGained` arrives. When the phone
+runs low on memory, the engine publishes `MemoryWarningReceived`, and a game can drop what it can
+make again.
+
+`onSuspend` runs right after the `onSave` actions as the app goes to the background, and never on
+a desktop. It is for work only a phone needs, such as stopping a download, or setting a flag that
+tells the return from the background apart from Control Center closing, since `WindowFocusGained`
+arrives after both: set the flag in `onSuspend`, and read and clear it when `WindowFocusGained`
+arrives.
+
+A game the player closes from the app switcher while it is on screen runs its `onSave` and
+`onSuspend` actions and no SHUTDOWN system. The engine then prints
 `klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.` and exits with
 status 2, so a run that did not reach its end does not pass for one that did.
 
-`onSuspend` never runs on a desktop, where an app is never suspended. A desktop game saves as it
-goes or in a SHUTDOWN system, and gets `WindowFocusLost` when another window takes the keyboard.
+On a desktop `app.isActive` is always `true`, so a run whose window never gets the focus, such as
+one on a build machine, plays on. A desktop game that pauses when another window takes the
+keyboard does it on `WindowFocusLost`.
 
 The folder lies in a different place on each system:
 
