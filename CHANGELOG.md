@@ -55,6 +55,7 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
 - Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
+- On an iPhone or iPad Silent mode now mutes the game, which `1.6.0-alpha01` did not; `AudioConfig(category = AudioCategory.PLAYBACK)` keeps it heard.
 
 ## [1.5.0] - 2026-12-09
 

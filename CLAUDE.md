@@ -684,6 +684,21 @@ samples and the `benchmarkMixer` task use. `SDL_AUDIO_DRIVER=dummy` gives a devi
 its output; environment variables that are not `KLYPH_*` reach a Gradle run task only with
 `--no-configuration-cache`, because the cached task keeps the environment it was configured with.
 
+`AudioConfig.category` (`AudioCategory` in `klyph.platform`, no opt-in, like `SamplerFilter`:
+`AMBIENT`, the default, muted by Silent mode with the player's music mixed under it, or
+`PLAYBACK`, heard in Silent mode with other apps' audio ducked) reaches `AudioDevice.open`, which
+on iOS only sets `SDL_HINT_AUDIO_CATEGORY` to `ambient` or `playback` (the internal pure
+`audioCategoryHintOrNull`) next to the buffer-size hint, before `SDL_OpenAudioDeviceStream`. SDL
+3.4.22 reads the hint only in `UpdateAudioSession` (`SDL_coreaudio.m`, iOS section), which the
+device open calls, and with no hint uses the playback category mixed with others, which Silent
+mode does not mute, so klyph always sets it. SDL handles the rest itself and klyph adds nothing:
+an interruption (a call, an alarm, Siri) pauses SDL's AudioQueue, so the callback and the mixer
+stop where they are, and the queue restarts at the interruption's end or, as iOS may send no end,
+at `UIApplicationWillEnterForeground` and `DidBecomeActive`; a route change (headphones out) is
+followed by the AudioQueue on its own. Frames still run during an interruption while the app is
+on screen, so `Audio` commands sent then wait in the ring (256) and apply together on the return,
+the overflow dropped and counted in `AudioStats`.
+
 ## Shaders
 
 Shaders are written once in HLSL under `klyph/src/shaders/` as `<name>.vert.hlsl` or
