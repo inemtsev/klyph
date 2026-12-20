@@ -8,25 +8,28 @@ import kotlin.test.assertNull
 
 class SafeAreaStateTest {
     @Test
-    fun aReportThatChangesNothingPublishesNothing() {
-        val state = SafeAreaState(0, 0, 852, 393)
-        assertNull(state.changedOrNull(0, 0, 852, 393))
+    fun theFirstAreaIsKeptButNotNews() {
+        val state = SafeAreaState()
+        assertNull(state.changedOrNull(0f, 0f, 852f, 393f))
+        assertNull(state.changedOrNull(0f, 0f, 852f, 393f))
     }
 
     @Test
     fun aChangeIsKeptAndReturned() {
-        val state = SafeAreaState(0, 0, 852, 393)
-        assertEquals(Rect(x = 59f, y = 0f, width = 734f, height = 372f), state.changedOrNull(59, 0, 734, 372))
-        assertEquals("SafeAreaState(left=59, top=0, width=734, height=372)", state.toString())
-        assertNull(state.changedOrNull(59, 0, 734, 372))
+        val state = SafeAreaState()
+        state.changedOrNull(0f, 0f, 852f, 393f)
+        assertEquals(Rect(x = 59f, y = 0f, width = 734f, height = 372f), state.changedOrNull(59f, 0f, 734f, 372f))
+        assertEquals("SafeAreaState(x=59.0, y=0.0, width=734.0, height=372.0)", state.toString())
+        assertNull(state.changedOrNull(59f, 0f, 734f, 372f))
     }
 
     @Test
     fun aChangeOfOneSideAloneIsAChange() {
-        val state = SafeAreaState(59, 0, 734, 372)
-        assertNotNull(state.changedOrNull(60, 0, 734, 372))
-        assertNotNull(state.changedOrNull(60, 1, 734, 372))
-        assertNotNull(state.changedOrNull(60, 1, 735, 372))
-        assertEquals(Rect(x = 60f, y = 1f, width = 735f, height = 393f), state.changedOrNull(60, 1, 735, 393))
+        val state = SafeAreaState()
+        state.changedOrNull(59f, 0f, 734f, 372f)
+        assertNotNull(state.changedOrNull(60f, 0f, 734f, 372f))
+        assertNotNull(state.changedOrNull(60f, 1f, 734f, 372f))
+        assertNotNull(state.changedOrNull(60f, 1f, 735f, 372f))
+        assertEquals(Rect(x = 60f, y = 1f, width = 735f, height = 393f), state.changedOrNull(60f, 1f, 735f, 393f))
     }
 }

@@ -187,7 +187,8 @@ internal class ScreenMapping(
 
     /**
      * Gives [window] the visible area of the current mapping, which `Window.visibleArea` returns,
-     * and the scale and offset through which `Window.safeArea` maps the points the system reports.
+     * and the scale and offset through which `Window.safeArea` maps the points the system reports,
+     * cut to the visible area with a design size.
      */
     fun applyTo(window: Window) {
         val visible = visibleArea
@@ -199,6 +200,7 @@ internal class ScreenMapping(
         window.screenScaleY = scaleY
         window.screenOffsetX = offsetX
         window.screenOffsetY = offsetY
+        window.isSafeAreaClipped = designSize != null
     }
 
     override fun toString(): String = "ScreenMapping(designSize=$designSize, visibleArea=$visibleArea, fit=$fit)"

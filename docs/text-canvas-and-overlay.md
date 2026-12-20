@@ -211,9 +211,10 @@ The `ScaleMode` decides what happens when the window's shape differs from the de
 Nothing is drawn in the bars. The window's `width` and `height` stay in points whatever the mode,
 and the debug overlay keeps its size in points.
 
-`designSize.visibleAreaOf(width, height)` returns the visible area for a window of that many
-pixels, without opening one, so a test can check a layout for every window shape the game should
-support.
+`designSize.visibleAreaOf(width, height)` returns the visible area for a whole window of that
+many pixels, without opening one, so a test can check a layout for every window shape the game
+should support. It assumes nothing covers the window, as on a desktop; a phone's insets move the
+design rectangle, which it does not show.
 
 ## Placing a HUD
 
@@ -241,13 +242,17 @@ addSystem(Phase.RENDER) { app ->
 
 With a design size, the engine fits the design rectangle inside the safe area, so a HUD placed
 inside the design rectangle, from (0, 0) to the design size, is clear of every cover in every mode
-and needs no safe area code. `safeArea` is then in design units and reaches past the design
-rectangle wherever the window leaves room.
+and needs no safe area code. `safeArea` is then in design units and cut to the visible area, so
+it is always a place the game can draw: in `EXPAND` and `STRETCH` it reaches past the design
+rectangle wherever the window leaves room, and in `FIT` and `INTEGER` it is the design rectangle,
+since nothing shows in the bars.
 
 What should cover the whole screen, such as a pause dimmer or art along the edges, uses
 `app.window.visibleArea`: all the player sees, in screen units. Without a design size it is the
-window; with one it is the design rectangle in `FIT`, `INTEGER` and `STRETCH`, and larger in
-`EXPAND`, with a negative `x` or `y` where it reaches past the design rectangle's left or top. It
+window; with one it is the design rectangle in `FIT` and `INTEGER`, and in `STRETCH` too where
+nothing covers the window, as on a desktop. It is larger in `EXPAND`, and in `STRETCH` on a phone,
+whose covered strips lie outside the stretched design rectangle, with a negative `x` or `y` where
+it reaches past the design rectangle's left or top. It
 runs under the camera housing and the rounded corners, so keep text out of it. For a 640 by 360
 design, the HUD and a dimmer look like this:
 
@@ -302,7 +307,7 @@ addSystem(Phase.RENDER) { app ->
 F3 shows and hides the debug overlay in the top-left corner of the safe area: the frame rate, the frame
 time and the time of each phase and engine step, the counts of entities, sprites, draw calls,
 audio voices and fixed steps, and a graph of the last 60 frame times with a line at
-the fixed step. Every number describes the previous frame. It draws on the canvas in screen space
+the fixed step. On a narrow screen, such as a phone held upright, the counts go under the times. Every number describes the previous frame. It draws on the canvas in screen space
 at the highest layer with the built-in font, so it covers the game's own drawing, and drawing it
 allocates nothing once its buffers have grown.
 

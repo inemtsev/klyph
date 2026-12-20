@@ -162,6 +162,77 @@ class DebugOverlayTest {
     }
 
     @Test
+    fun drawStacksTheColumnsInANarrowSafeArea() {
+        val stats = publishedStats()
+        val glyphs = { overlay: DebugOverlay -> overlay.timings.count { it != ' ' && it != '\n' } }
+        // A wide safe area, with room for both columns, is drawn as with no width given.
+        val unbounded = DebugOverlay()
+        val open = Canvas(builtIn.whitePixel).apply { open() }
+        unbounded.draw(open, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        val wide = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay().draw(wide, font, stats, fixedDelta = 16.milliseconds, voices = 0, width = 1280f)
+        assertEquals(open.quadCount, wide.quadCount)
+        for (i in 0 until open.quadCount * SPRITE_RECORD_FLOATS) assertEquals(open.quads.records[i], wide.quads.records[i])
+
+        // An iPhone held upright: 402 points wide, too narrow for 608 points of columns.
+        val overlay = DebugOverlay()
+        val narrow = Canvas(builtIn.whitePixel).apply { open() }
+        overlay.draw(narrow, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 0f, top = 62f, width = 402f)
+        assertEquals(open.quadCount, narrow.quadCount)
+        val panelLeft = recordOf(narrow, 0, 0) - 0.5f * recordOf(narrow, 0, 4)
+        val panelRight = recordOf(narrow, 0, 0) + 0.5f * recordOf(narrow, 0, 4)
+        assertEquals(8f, panelLeft)
+        assertTrue(panelRight <= 402f - 8f, "Panel right $panelRight.")
+        // The bars and the line stay inside the panel, and the counts start at the timings' left edge, below them.
+        val panelBottom = recordOf(narrow, 0, 1) + 0.5f * recordOf(narrow, 0, 5)
+        val allGlyphs = (overlay.timings.toString() + overlay.counts).count { it != ' ' && it != '\n' }
+        for (i in 1 + allGlyphs until narrow.quadCount) {
+            val right = recordOf(narrow, i, 0) + 0.5f * recordOf(narrow, i, 4)
+            val bottom = recordOf(narrow, i, 1) + 0.5f * recordOf(narrow, i, 5)
+            assertTrue(right <= panelRight && bottom <= panelBottom, "Quad $i ends at ($right, $bottom).")
+        }
+        val firstTiming = 1
+        val firstCount = 1 + glyphs(overlay)
+        val lineHeight = font.lineHeight * DebugOverlay.TEXT_SCALE
+        assertEquals(recordOf(narrow, firstTiming, 0), recordOf(narrow, firstCount, 0), "The 'e' of entities sits under the 'f' of fps.")
+        assertEquals(recordOf(narrow, firstTiming, 1) + 11 * lineHeight, recordOf(narrow, firstCount, 1))
+        // The graph moves down by the five rows of counts.
+        val line = narrow.quadCount - 1
+        assertEquals(recordOf(open, line, 1) + 62f + 5 * lineHeight, recordOf(narrow, line, 1))
+    }
+
+    @Test
+    fun drawStacksTheColumnsWhereTheVisibleAreaIsNarrowWithADesignSize() {
+        // A 180 by 320 FIT design on the upright phone: 402 by 874 points, the design rectangle 402 points wide.
+        val screen = ScreenMapping(DesignSize(180, 320, ScaleMode.FIT))
+        screen.update(pixelWidth = 1206, pixelHeight = 2622, pixelDensity = 3f, area = Rect(0f, 62f, 402f, 778f))
+        val canvas = Canvas(builtIn.whitePixel).apply { open() }
+        val overlay = DebugOverlay(screen)
+        overlay.draw(canvas, font, publishedStats(), fixedDelta = 16.milliseconds, voices = 0, left = 0f, top = 62f, width = 402f)
+        val panelRight = recordOf(canvas, 0, 0) + 0.5f * recordOf(canvas, 0, 4)
+        val visible = screen.visibleArea
+        assertTrue(panelRight <= visible.x + visible.width, "Panel right $panelRight inside $visible.")
+    }
+
+    @Test
+    fun drawStaysInsideTheSafeAreaUnderStretch() {
+        // STRETCH on the landscape phone: 59 points kept clear left and right, 21 at the bottom.
+        val screen = ScreenMapping(DesignSize(640, 360, ScaleMode.STRETCH))
+        screen.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val canvas = Canvas(builtIn.whitePixel).apply { open() }
+        val overlay = DebugOverlay(screen)
+        overlay.draw(canvas, font, publishedStats(), fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f, width = 726f)
+        val panelLeft = recordOf(canvas, 0, 0) - 0.5f * recordOf(canvas, 0, 4)
+        val panelTop = recordOf(canvas, 0, 1) - 0.5f * recordOf(canvas, 0, 5)
+        val panelWidth = recordOf(canvas, 0, 4)
+        // 8 points in from the safe area's corner, which is the design rectangle's, keeping its size in points.
+        assertTrue(abs(panelLeft - 8f * screen.scaleX) < 0.01f, "Panel left $panelLeft.")
+        assertTrue(abs(panelTop - 8f * screen.scaleY) < 0.01f, "Panel top $panelTop.")
+        assertTrue(abs(panelWidth - 624f * screen.scaleX) < 0.01f, "Panel width $panelWidth, side by side.")
+        assertTrue(screen.scaleX != screen.scaleY, "STRETCH scales the axes apart here.")
+    }
+
+    @Test
     fun drawShowsOnlyRecordedFramesAlignedRight() {
         val overlay = DebugOverlay()
         overlay.record(5.milliseconds)

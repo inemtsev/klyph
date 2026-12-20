@@ -84,7 +84,7 @@ internal fun sandboxConfig(): AppConfig {
 /**
  * Runs the scale-mode scene with [config], whose design size [designSizeOf] made, drawn so that a
  * screenshot shows the mapping. The visible area is filled teal and outlined in magenta, 3 units
- * thick, the safe area is outlined in green, 2 units thick, and the design rectangle is navy with a
+ * thick, the safe area, which is cut to the visible area, is outlined in green, 2 units thick, and the design rectangle is navy with a
  * yellow outline 1 unit thick and its corners labelled in screen space, a world
  * grid every 20 units and a disc of 80 units, round unless the mode stretches, are drawn through
  * the camera, which sits on the design rectangle's center at zoom 1, so the grid's lines meet the

@@ -108,6 +108,20 @@ class DesignInputTest {
         assertEquals(1, published<MouseButtonPressed>().single().clicks)
     }
 
+    @Test
+    fun aDoubleTapAcrossAResizeComparesTheSameUnits() {
+        frame(PlatformEvent.FingerDown(FingerId(1u), x = 320f, y = 200f))
+        frame(PlatformEvent.FingerUp(FingerId(1u), x = 320f, y = 200f))
+        // The window doubles to 1280 by 800 points: 4 points per unit, so window point (320, 200) is design (80, 40).
+        screen.update(pixelWidth = 2560, pixelHeight = 1600, pixelDensity = 2f)
+        screen.applyTo(camera)
+        now += 100.milliseconds
+        frame(PlatformEvent.FingerDown(FingerId(2u), x = 320f, y = 200f))
+        val press = published<MouseButtonPressed>().single()
+        assertEquals(Vec2(80f, 40f), Vec2(press.x, press.y))
+        assertEquals(2, press.clicks, "The second tap lands where the first did, in the window.")
+    }
+
     /** Returns an input that converts through [screen], and a camera centered on the design rectangle of [width] by [height]. */
     private fun inputOver(screen: ScreenMapping, width: Float, height: Float): Pair<Input, Camera> {
         val camera = Camera().also {

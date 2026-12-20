@@ -50,9 +50,10 @@ systems get `app.assets`, which loads from `assets/` next to the executable unle
 the projections at full resolution with no render texture by the internal `ScreenMapping`, which fits an internal `DesignFit`
 (pure, pixel-based, the origin on whole pixels except in STRETCH, INTEGER in physical pixels and FIT's scale below 1) into the
 area `ScreenMapping.update` takes in window points, kept as insets for `refit` and always cut to the window, which every
-caller gives as the safe area read live (`Window.areaToFitInto`), on a resize, a density change and a safe area change alike;
+caller gives as the safe area read live (`Window.areaToFitInto` at startup, then the internal `WindowState` through a
+`SafeAreaSource`), on a resize, a density change and a safe area change alike;
 the public `DesignSize.visibleAreaOf(pixelWidth, pixelHeight)` returns a whole
-window's visible area without one; (0, 0) is the design rectangle's corner, the camera starts on its center, its viewport
+window's visible area without one, with no insets and no density, which the visible area does not depend on; (0, 0) is the design rectangle's corner, the camera starts on its center, its viewport
 (`Camera.viewportX`/`Y`, internal) is exactly `app.window.visibleArea` and `Camera.centerShiftX`/`Y` (internal) put its center
 at the design center, so conversions, `visibleWidth`, the bounds clamp (each side's own reach) and the parallax and tile culling
 (around `Camera.viewCenterX`/`Y`) use the uneven view; the visible rectangle in design units is kept in the `@KlyphPlatformApi`
@@ -60,7 +61,8 @@ at the design center, so conversions, `visibleWidth`, the bounds clamp (each sid
 intake, and `Input` converts the held positions again, with no event, when `ScreenMapping.version` moves; the sprite pass refits
 when the swapchain it acquired is not the size the last resize gave, so a frame draws with one size; FIT and INTEGER clear to
 black and draw the clear color as a `VisibleFill` quad under a scissor, so nothing reaches the bars; `Window.width`/`height` stay
-points and the debug overlay stays point-sized at the safe area's corner, moved inside the visible area out of any bar), `app.input`, the
+points and the debug overlay stays point-sized at the safe area's corner, moved inside the visible area out of any bar, its
+counts under its timings when the safe area, cut to the visible area, is too narrow for both side by side), `app.input`, the
 keyboard, mouse, finger and gamepad state updated at the start of INPUT (`input.fingers`, a
 read-only `List<Finger>` oldest touch first, one new `Finger` object per touch, safe to keep,
 with `position`, `worldPosition`, `delta`, `isDown`, `isJustPressed`, `isJustReleased`, counting
@@ -167,13 +169,15 @@ through the vendored `stb_image_write.h`, offscreen too, and `safeArea` (a `Rect
 points or design units, the `klyph.app` extension `Window.safeArea` over the `@KlyphPlatformApi`
 `safeAreaX`/`Y`/`Width`/`Height` that read `SDL_GetWindowSafeArea`, mapped through the
 `@KlyphPlatformApi` `Window.screenScaleX`/`Y` and `screenOffsetX`/`Y` that `ScreenMapping.applyTo` sets, 1 and 0
-without a design size; the whole window on a desktop, `DrawSpace.SCREEN` unchanged, so a HUD without a
-design size adds it itself; the event `WindowSafeAreaChanged`, published by `FrameLoop` through the
-internal `SafeAreaState.publishedChangeOrNull` only when the rectangle a game reads, in screen units,
-differs from the one last published: after `WINDOW_SAFE_AREA_CHANGED` (which first refits when the
-points changed), a resize, a density change, and at the end of the intake for the sprite pass's refit,
-so with a design size a resize that changes the scale publishes it too; a desktop resize changes the
-area; a turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or
+without a design size, and with one cut to the visible area (`Window.isSafeAreaClipped`, the internal `mapSafeArea`
+that the getter and the event share), so in FIT and INTEGER it is the design rectangle; the whole window on a desktop, `DrawSpace.SCREEN` unchanged, so a HUD without a
+design size adds it itself; the event `WindowSafeAreaChanged`, published by `FrameLoop` at most once a
+frame, right after the intake and so after every window event of the frame in whatever order SDL sent
+them (`WINDOW_SAFE_AREA_CHANGED` refits, as a resize and a density change do), through the internal
+`WindowState.safeAreaChangeOrNull`, which maps the live safe area as `Window.safeArea` does and returns it
+only when it differs from the one last published (`SafeAreaState`), so with a design size a resize that
+changes the scale publishes it too, and so does the sprite pass's refit, in the next frame; a desktop
+resize changes the area; a turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or
 the area changes, as between portrait and landscape, and may publish nothing between the two
 landscapes); on iOS the `Window` factory always adds `SDL_WINDOW_BORDERLESS`, which SDL
 reads as hiding the status bar and deferring the system's edge gestures (every system swipe from

@@ -25,7 +25,8 @@ import kotlin.time.Duration
  * [DrawSpace.SCREEN] at layer [Int.MAX_VALUE] with the built-in font at scale 2, so it covers the
  * game's own screen-space drawing. With `AppConfig.designSize` it keeps its size in points and sits
  * at the corner of the part of the safe area that `Window.visibleArea` covers, so never in a bar,
- * whatever the design units are. Its
+ * whatever the design units are. Where that part is too narrow for its two columns side by side,
+ * as on a phone held upright, the counts go under the timings. Its
  * quads count in [FrameStats.spriteCount] and its time in the duration of [Phase.RENDER]. Every
  * number describes the previous frame, as [FrameStats] does; the frame rate and the graph cover
  * the last 60 frames, which the overlay records also while it is hidden. Drawing it allocates nothing once its buffers have grown.
@@ -97,9 +98,11 @@ public class DebugOverlay internal constructor(
      * Queues the overlay on [canvas], which must be open, with [font] at scale 2: a translucent
      * panel, the two text columns [writeText] fills, one bar per recorded frame and a line at
      * [fixedDelta] across the graph. The panel keeps [MARGIN] from the point ([left], [top]) in
-     * window points, the corner of the window's safe area. With a design size that corner is first
-     * moved inside the visible area, out of any bar, and the quads, laid out in window points, are
-     * then mapped into design units. Returns the number of quads queued.
+     * window points, the corner of the window's safe area, and when the safe area's [width], in
+     * points, leaves too little room for the columns side by side, with [MARGIN] on the right too,
+     * the second column goes under the first. With a design size the safe area is first cut to the
+     * visible area, out of any bar, and the quads, laid out in window points, are then mapped into
+     * design units. Returns the number of quads queued.
      */
     internal fun draw(
         canvas: Canvas,
@@ -109,22 +112,32 @@ public class DebugOverlay internal constructor(
         voices: Int,
         left: Float = 0f,
         top: Float = 0f,
+        width: Float = Float.POSITIVE_INFINITY,
     ): Int {
         val before = canvas.quadCount
         writeText(stats, voices)
         val lineHeight = font.lineHeight * TEXT_SCALE
         val mapping = screen?.takeIf { it.designSize != null }
-        val panelX = cornerOf(left, mapping?.visibleArea?.x, mapping?.offsetX, mapping?.scaleX) + MARGIN
-        val panelY = cornerOf(top, mapping?.visibleArea?.y, mapping?.offsetY, mapping?.scaleY) + MARGIN
+        val visible = mapping?.visibleArea
+        val cornerX = cornerOf(left, visible?.x, mapping?.offsetX, mapping?.scaleX)
+        val cornerY = cornerOf(top, visible?.y, mapping?.offsetY, mapping?.scaleY)
+        val right = rightEdgeOf(left + width, visible?.let { it.x + it.width }, mapping?.offsetX, mapping?.scaleX)
+        val panelX = cornerX + MARGIN
+        val panelY = cornerY + MARGIN
         val textLeft = panelX + PADDING
         val textTop = panelY + PADDING
         val timingsWidth = font.widestLine(timings) * TEXT_SCALE
         val countsWidth = font.widestLine(counts) * TEXT_SCALE
-        val rows = maxOf(timings.lineCount(), counts.lineCount())
+        val graphWidth = FRAME_COUNT * BAR_WIDTH
+        val sideBySideWidth = 2f * PADDING + maxOf(timingsWidth + COLUMN_GAP + countsWidth, graphWidth)
+        // The counts go under the timings when the columns side by side would cross the safe area's right edge.
+        val isStacked = panelX + sideBySideWidth + MARGIN > right
+        val timingsRows = timings.lineCount()
+        val countsRows = counts.lineCount()
+        val rows = if (isStacked) timingsRows + countsRows else maxOf(timingsRows, countsRows)
         val graphTop = textTop + rows * lineHeight + GRAPH_GAP
         val graphBottom = graphTop + GRAPH_HEIGHT
-        val graphWidth = FRAME_COUNT * BAR_WIDTH
-        val panelWidth = 2f * PADDING + maxOf(timingsWidth + COLUMN_GAP + countsWidth, graphWidth)
+        val panelWidth = if (isStacked) 2f * PADDING + maxOf(timingsWidth, countsWidth, graphWidth) else sideBySideWidth
         val panelHeight = graphBottom + PADDING - panelY
 
         val screen = DrawSpace.SCREEN
@@ -133,8 +146,9 @@ public class DebugOverlay internal constructor(
             color = PANEL_COLOR, layer = LAYER, space = screen,
         )
         canvas.drawText(font, timings, x = textLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
-        val countsLeft = textLeft + timingsWidth + COLUMN_GAP
-        canvas.drawText(font, counts, x = countsLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
+        val countsLeft = if (isStacked) textLeft else textLeft + timingsWidth + COLUMN_GAP
+        val countsTop = if (isStacked) textTop + timingsRows * lineHeight else textTop
+        canvas.drawText(font, counts, x = countsLeft, y = countsTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
 
         val fixedNanos = fixedDelta.inWholeNanoseconds
         val frames = frameTimes.count
@@ -170,6 +184,17 @@ public class DebugOverlay internal constructor(
     private fun cornerOf(safe: Float, visible: Float?, offset: Float?, scale: Float?): Float {
         if (visible == null || offset == null || scale == null) return safe
         return maxOf(safe, (visible - offset) / scale)
+    }
+
+    /**
+     * Returns the window point at which the panel's right edge, margin included, may end: [safe],
+     * the safe area's right edge in window points, or, with a design size, the visible area's right
+     * edge [visible] in screen units turned into window points through [offset] and [scale] when
+     * that lies further in.
+     */
+    private fun rightEdgeOf(safe: Float, visible: Float?, offset: Float?, scale: Float?): Float {
+        if (visible == null || offset == null || scale == null) return safe
+        return minOf(safe, (visible - offset) / scale)
     }
 
     /** Returns `DebugOverlay(isVisible=false)`. The format may change. */

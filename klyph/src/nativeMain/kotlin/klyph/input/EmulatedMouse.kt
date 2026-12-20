@@ -114,6 +114,17 @@ internal class EmulatedMouse(
         tapCount = 0
     }
 
+    /**
+     * Converts where the last touch put the mouse, held in screen units of a mapping with
+     * [scaleX], [scaleY], [offsetX] and [offsetY], into the current units of [screen], as [Input]
+     * converts the positions it holds, so a double tap across a resize compares two positions in
+     * the same units.
+     */
+    fun followScreen(scaleX: Float, scaleY: Float, offsetX: Float, offsetY: Float) {
+        lastTapX = screen.xOf((lastTapX - offsetX) / scaleX)
+        lastTapY = screen.yOf((lastTapY - offsetY) / scaleY)
+    }
+
     /** Stops naming the lifted finger in [Mouse.fingerOrNull] once a frame and a fixed step have seen its release. */
     fun beginFrame() {
         if (mouse.fingerOrNull?.isLiftSeen == true) mouse.fingerOrNull = null

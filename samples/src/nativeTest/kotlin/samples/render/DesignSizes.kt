@@ -16,9 +16,9 @@ class DesignSizes {
         // A 16:9 screen shows the design size and nothing more.
         assertPrints(design.visibleAreaOf(1920, 1080), "Rect(x=0.0, y=0.0, width=640.0, height=360.0)")
         // A 4:3 tablet is relatively taller, so it shows 60 more units above and below.
-        assertPrints(design.visibleAreaOf(2048, 1536, pixelDensity = 2f), "Rect(x=0.0, y=-60.0, width=640.0, height=480.0)")
+        assertPrints(design.visibleAreaOf(2048, 1536), "Rect(x=0.0, y=-60.0, width=640.0, height=480.0)")
         // A 19.5:9 phone is relatively wider, so it shows 70 more units left and right.
-        assertPrints(design.visibleAreaOf(2340, 1080, pixelDensity = 3f), "Rect(x=-70.0, y=0.0, width=780.0, height=360.0)")
+        assertPrints(design.visibleAreaOf(2340, 1080), "Rect(x=-70.0, y=0.0, width=780.0, height=360.0)")
     }
 
     @Sample
@@ -40,6 +40,7 @@ class DesignSizes {
         val design = DesignSize(320, 180)
 
         // A layout test: the design rectangle is inside the visible area in every window shape.
+        // Each is a whole window, with no safe-area insets, as on a desktop.
         for ((width, height) in listOf(1920 to 1080, 1024 to 768, 2532 to 1170, 640 to 640)) {
             val area = design.visibleAreaOf(width, height)
             assertTrue(area.x <= 0f && area.y <= 0f && area.x + area.width >= 320f && area.y + area.height >= 180f)

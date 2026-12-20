@@ -405,6 +405,14 @@ public class Window internal constructor(
     @KlyphPlatformApi
     public var screenOffsetY: Float = 0f
 
+    /**
+     * Whether the engine's `Window.safeArea` cuts the mapped safe area to the visible area, which
+     * it does when the game sets a design size, so the area never reaches into a bar. The engine
+     * sets it with [screenScaleX]; `false` until then.
+     */
+    @KlyphPlatformApi
+    public var isSafeAreaClipped: Boolean = false
+
     /** Returns the files queued by [capture] and empties the queue, or returns `null` when it is empty. */
     internal fun takeQueuedCapturesOrNull(): List<CaptureFile>? {
         if (queuedCaptures.isEmpty()) return null

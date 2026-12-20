@@ -60,14 +60,16 @@ public class WindowDensityChanged(
 /**
  * Published when the window's safe area changes: [safeArea] is the new `app.window.safeArea`, the
  * part of the window nothing covers, in points from the window's top-left corner, or in design
- * units with `AppConfig.designSize`. With a design size it is also published when a resize or a
- * density change gives the same area another place in design units, since that is the rectangle a
- * game reads.
+ * units with `AppConfig.designSize`, cut to `app.window.visibleArea`. With a design size it is
+ * also published when a resize or a density change gives the same area another place in design
+ * units, since that is the rectangle a game reads.
  *
+ * The engine publishes it at most once a frame, after all of the frame's window events, with the
+ * area `app.window.safeArea` returns then, and only when that differs from the area last published.
  * On an iPhone or iPad a turn publishes [WindowResized] and this event when the size or the area
- * changes, as between portrait and landscape, and may publish nothing between the two
- * landscapes. The first frame may publish it once as the system lays the window out. On a
- * desktop the safe area is the whole window, so a resize publishes it in the same frame as [WindowResized].
+ * changes, as between portrait and landscape, and may publish nothing between the
+ * two landscapes. The first frame may publish it once as the system lays the window out. On a
+ * desktop the safe area is the whole window, so every resize publishes it after [WindowResized].
  *
  * @sample samples.event.EventBus.windowSafeAreaChanged
  */

@@ -1,10 +1,10 @@
 package klyph.app
 
-import klyph.event.Events
-import klyph.event.WindowSafeAreaChanged
 import klyph.math.Rect
 import klyph.platform.Window
 import klyph.render.ScreenMapping
+import kotlin.math.max
+import kotlin.math.min
 
 /**
  * The part of the window that nothing covers, in the coordinates of `DrawSpace.SCREEN` and of the
@@ -22,11 +22,14 @@ import klyph.render.ScreenMapping
  * or touch, such as the score and on-screen buttons, inside this rectangle. Without a design size
  * `DrawSpace.SCREEN` still starts at the window's corner, so a HUD adds [Rect.x] and [Rect.y] to
  * its positions itself. With a design size the engine fits the design rectangle inside the safe
- * area, so a HUD inside the design rectangle needs nothing from it; the safe area then reaches
- * past the design rectangle wherever the window leaves room, as `Window.visibleArea` does. Each
- * read asks the system for the current area and returns a new [Rect], so read it once per frame,
- * in the system that draws the HUD. [klyph.event.WindowSafeAreaChanged] is
- * published when it changes, for a game that lays out its HUD once per change instead.
+ * area, so a HUD inside the design rectangle needs nothing from it, and this rectangle is the safe
+ * area cut to `Window.visibleArea`, so it is always a place the game can draw: in
+ * `ScaleMode.EXPAND` and `ScaleMode.STRETCH` it reaches past the design rectangle wherever the
+ * window leaves room, and in `ScaleMode.FIT` and `ScaleMode.INTEGER`, whose bars show nothing, it
+ * is the design rectangle. Each read asks the system for the current area and returns a new
+ * [Rect], so read it once per frame, in the system that draws the HUD.
+ * [klyph.event.WindowSafeAreaChanged] is published when it changes, for a game that lays out its
+ * HUD once per change instead.
  *
  * Reading it throws after the window has closed, and when the platform cannot report the area,
  * which does not happen for an open window.
@@ -40,76 +43,102 @@ import klyph.render.ScreenMapping
  * @sample samples.guide.TextCanvasAndOverlay.safeAreaHud
  */
 public val Window.safeArea: Rect
-    get() = Rect(
-        x = safeAreaX * screenScaleX + screenOffsetX,
-        y = safeAreaY * screenScaleY + screenOffsetY,
-        width = safeAreaWidth * screenScaleX,
-        height = safeAreaHeight * screenScaleY,
-    )
+    get() = mapSafeArea(
+        left = safeAreaX, top = safeAreaY, width = safeAreaWidth, height = safeAreaHeight,
+        scaleX = screenScaleX, scaleY = screenScaleY, offsetX = screenOffsetX, offsetY = screenOffsetY,
+        isClipped = isSafeAreaClipped,
+        clipX = visibleX, clipY = visibleY, clipWidth = visibleWidth, clipHeight = visibleHeight,
+    ) { x, y, width, height -> Rect(x = x, y = y, width = width, height = height) }
 
 /**
- * The window's safe area as the platform last reported it, in whole points: [left], [top],
- * [width] and [height]. It starts as the area the window had when the loop began, and
- * [changedOrNull] moves it on when a platform event reports another one. It also keeps the
- * rectangle last published in screen units, which [publishedChangeOrNull] moves on.
+ * Calls [block] with the safe area of [left], [top], [width] by [height] window points in screen
+ * units through this mapping, as `Window.safeArea` returns it once the engine has given the window
+ * this mapping, and returns its result. Allocates nothing itself.
  */
-internal class SafeAreaState(left: Int, top: Int, width: Int, height: Int) {
-    // The rectangle last published, in screen units; NaN until the first [publishedChangeOrNull].
-    private var publishedX = Float.NaN
-    private var publishedY = Float.NaN
-    private var publishedWidth = Float.NaN
-    private var publishedHeight = Float.NaN
+internal inline fun <R> ScreenMapping.mapSafeArea(
+    left: Int,
+    top: Int,
+    width: Int,
+    height: Int,
+    block: (x: Float, y: Float, width: Float, height: Float) -> R,
+): R {
+    val visible = visibleArea
+    return mapSafeArea(
+        left = left, top = top, width = width, height = height,
+        scaleX = scaleX, scaleY = scaleY, offsetX = offsetX, offsetY = offsetY,
+        isClipped = designSize != null,
+        clipX = visible.x, clipY = visible.y, clipWidth = visible.width, clipHeight = visible.height,
+        block = block,
+    )
+}
 
-    var left: Int = left
-        private set
-    var top: Int = top
-        private set
-    var width: Int = width
-        private set
-    var height: Int = height
-        private set
+/**
+ * Calls [block] with the safe area of [left], [top], [width] by [height] window points mapped into
+ * screen units, a screen x being `pointX * scaleX + offsetX`, and, when [isClipped], cut to the
+ * rectangle at ([clipX], [clipY]) of [clipWidth] by [clipHeight], and returns its result. A cut
+ * that leaves nothing gives a rectangle of no width or height at the clip's nearest edge. The one
+ * computation behind `Window.safeArea` and the published [klyph.event.WindowSafeAreaChanged], so
+ * the two always agree.
+ */
+@Suppress("LongParameterList")
+internal inline fun <R> mapSafeArea(
+    left: Int,
+    top: Int,
+    width: Int,
+    height: Int,
+    scaleX: Float,
+    scaleY: Float,
+    offsetX: Float,
+    offsetY: Float,
+    isClipped: Boolean,
+    clipX: Float,
+    clipY: Float,
+    clipWidth: Float,
+    clipHeight: Float,
+    block: (x: Float, y: Float, width: Float, height: Float) -> R,
+): R {
+    val x = left * scaleX + offsetX
+    val y = top * scaleY + offsetY
+    val mappedWidth = width * scaleX
+    val mappedHeight = height * scaleY
+    if (!isClipped) return block(x, y, mappedWidth, mappedHeight)
+    val clipRight = clipX + clipWidth
+    val clipBottom = clipY + clipHeight
+    val cutLeft = min(max(x, clipX), clipRight)
+    val cutTop = min(max(y, clipY), clipBottom)
+    val cutRight = min(max(x + mappedWidth, cutLeft), clipRight)
+    val cutBottom = min(max(y + mappedHeight, cutTop), clipBottom)
+    return block(cutLeft, cutTop, cutRight - cutLeft, cutBottom - cutTop)
+}
+
+/**
+ * The safe area last published, in screen units, so the engine publishes
+ * [klyph.event.WindowSafeAreaChanged] only when the rectangle a game reads moved. Nothing is kept
+ * before the first [changedOrNull].
+ */
+internal class SafeAreaState {
+    // The rectangle last kept; NaN until the first [changedOrNull].
+    private var keptX = Float.NaN
+    private var keptY = Float.NaN
+    private var keptWidth = Float.NaN
+    private var keptHeight = Float.NaN
 
     /**
-     * Keeps the area at ([x], [y]), [width] by [height] points and returns it as a [Rect], or
-     * returns `null` when it equals the area already kept, so a report that changes nothing
-     * publishes nothing.
+     * Keeps the rectangle at ([x], [y]), [width] by [height] screen units and returns it as a
+     * [Rect] when it differs from the one kept, or returns `null` when it is the same. The first
+     * call only keeps the rectangle, as the area at startup is not news. Allocates only when the
+     * rectangle changed.
      */
-    fun changedOrNull(x: Int, y: Int, width: Int, height: Int): Rect? {
-        val same = x == left && y == top
-        if (same && width == this.width && height == this.height) return null
-        left = x
-        top = y
-        this.width = width
-        this.height = height
-        return Rect(x = x.toFloat(), y = y.toFloat(), width = width.toFloat(), height = height.toFloat())
-    }
-
-    /**
-     * Returns the kept area in screen units through [screen] when it differs from the rectangle
-     * last published, keeping it as published, or returns `null` when it is the same, so a game
-     * hears of every change of the rectangle it reads, a new scale included, and of nothing else.
-     * The first call only keeps the rectangle, as the area at startup is not news. Allocates only
-     * when the rectangle changed.
-     */
-    fun publishedChangeOrNull(screen: ScreenMapping): Rect? {
-        val x = screen.xOf(left.toFloat())
-        val y = screen.yOf(top.toFloat())
-        val width = width * screen.scaleX
-        val height = height * screen.scaleY
-        val isFirst = publishedX.isNaN()
-        val isSameCorner = x == publishedX && y == publishedY
-        if (isSameCorner && width == publishedWidth && height == publishedHeight) return null
-        publishedX = x
-        publishedY = y
-        publishedWidth = width
-        publishedHeight = height
+    fun changedOrNull(x: Float, y: Float, width: Float, height: Float): Rect? {
+        val isFirst = keptX.isNaN()
+        val isSameCorner = x == keptX && y == keptY
+        if (isSameCorner && width == keptWidth && height == keptHeight) return null
+        keptX = x
+        keptY = y
+        keptWidth = width
+        keptHeight = height
         return if (isFirst) null else Rect(x = x, y = y, width = width, height = height)
     }
 
-    /** Publishes [WindowSafeAreaChanged] into [events] when [publishedChangeOrNull] through [screen] returns a change. */
-    fun publishChange(screen: ScreenMapping, events: Events) {
-        publishedChangeOrNull(screen)?.let { events.publish(WindowSafeAreaChanged(it)) }
-    }
-
-    override fun toString(): String = "SafeAreaState(left=$left, top=$top, width=$width, height=$height)"
+    override fun toString(): String = "SafeAreaState(x=$keptX, y=$keptY, width=$keptWidth, height=$keptHeight)"
 }

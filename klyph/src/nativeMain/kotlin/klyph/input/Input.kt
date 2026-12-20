@@ -416,6 +416,7 @@ public class Input internal constructor(
         if (mouse.hasPosition) {
             mouse.moveTo(screen.xOf((mouse.x - offsetX) / scaleX), screen.yOf((mouse.y - offsetY) / scaleY))
         }
+        emulated.followScreen(scaleX, scaleY, offsetX, offsetY)
         val fingers = touches.list
         for (i in 0 until fingers.size) {
             val finger = fingers[i]

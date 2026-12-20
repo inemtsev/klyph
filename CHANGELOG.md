@@ -40,11 +40,11 @@ All notable changes to klyph are recorded here. The format follows
 - `WindowSafeAreaChanged`: published when the safe area changes, as when a phone turns between portrait and landscape.
 - Gradle plugin: `ios { orientation = landscape }` sets which way the app is held, `landscape` (the default), `portrait` or `any`, on iPhone and iPad.
 - On iOS the status bar is hidden and every system swipe from an edge takes two: leaving the game, Control Center and the notifications.
-- The debug overlay is drawn inside the safe area.
-- `AppConfig.designSize`: draw for one screen size, such as `DesignSize(640, 360)`, and klyph scales it to fit the safe area at full resolution; `safeArea` is then in design units.
+- The debug overlay is drawn inside the safe area, with its two columns one under the other on a narrow screen.
+- `AppConfig.designSize`: draw for one screen size, such as `DesignSize(640, 360)`, and klyph scales it to fit the safe area at full resolution; `safeArea` is then in design units and never reaches into a bar.
 - `ScaleMode`: `EXPAND` shows more of the world on a screen of another shape, `FIT` adds black bars, `INTEGER` keeps pixel art at whole pixels and `STRETCH` fills the window.
 - `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art.
-- `DesignSize.visibleAreaOf`: the visible area for a window size, without a window, for layout tests.
+- `DesignSize.visibleAreaOf`: the visible area for a window of a given pixel size with nothing covering it, for layout tests.
 
 ### Changed
 

@@ -51,7 +51,7 @@ public class DesignSize(
  * Names how a [DesignSize] is scaled to the window.
  *
  * Every mode but [STRETCH] keeps the design units square and puts the design rectangle in the
- * middle of the window.
+ * middle of the window's safe area, which is the middle of the window wherever nothing covers it.
  *
  * @sample samples.render.DesignSizes.modes
  */
@@ -92,21 +92,21 @@ public enum class ScaleMode {
 }
 
 /**
- * Returns the part of a window of [pixelWidth] by [pixelHeight] physical pixels at [pixelDensity]
- * pixels per point that a game with this design size sees, in design units, as `Window.visibleArea`
- * gives it when nothing covers the window: the design rectangle in [ScaleMode.FIT],
- * [ScaleMode.INTEGER] and [ScaleMode.STRETCH], and in [ScaleMode.EXPAND] a rectangle that reaches
- * past it on the axis along which the window is relatively longer. [pixelDensity], 1 by default,
- * matters only where whole pixels do: for [ScaleMode.INTEGER] and for the rounding of the design
- * rectangle's corner to a whole pixel. Use it to test a layout for window shapes without a window.
+ * Returns the part of a window of [pixelWidth] by [pixelHeight] physical pixels that a game with
+ * this design size sees, in design units, as `Window.visibleArea` gives it when nothing covers the
+ * window, so for a whole window with no safe-area insets: the design rectangle in
+ * [ScaleMode.FIT], [ScaleMode.INTEGER] and [ScaleMode.STRETCH], and in [ScaleMode.EXPAND] a
+ * rectangle that reaches past it on the axis along which the window is relatively longer. Only the
+ * pixel size counts, not the pixel density. Use it to test a layout for window shapes without a
+ * window; a phone's insets move the design rectangle, which this does not show.
  *
- * @throws IllegalArgumentException if [pixelWidth] or [pixelHeight] is not positive, or
- *   [pixelDensity] is not a positive finite number.
+ * @throws IllegalArgumentException if [pixelWidth] or [pixelHeight] is not positive.
  *
  * @sample samples.render.DesignSizes.visibleAreaOf
  */
-public fun DesignSize.visibleAreaOf(pixelWidth: Int, pixelHeight: Int, pixelDensity: Float = 1f): Rect {
+public fun DesignSize.visibleAreaOf(pixelWidth: Int, pixelHeight: Int): Rect {
     require(pixelWidth > 0 && pixelHeight > 0) { "Window size ${pixelWidth}x$pixelHeight pixels is not positive." }
     val area = Rect(0f, 0f, pixelWidth.toFloat(), pixelHeight.toFloat())
-    return DesignFit(this, pixelWidth, pixelHeight, pixelDensity, area).visibleArea
+    // The visible area is worked out in pixels alone; the density only turns points into design units.
+    return DesignFit(this, pixelWidth, pixelHeight, pixelDensity = 1f, fitArea = area).visibleArea
 }
