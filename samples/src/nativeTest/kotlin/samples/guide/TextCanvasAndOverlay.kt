@@ -7,6 +7,7 @@ import klyph.app.AppConfig
 import klyph.app.OverlayStart
 import klyph.app.Phase
 import klyph.app.runApp
+import klyph.app.safeArea
 import klyph.collision.Collider
 import klyph.collision.Shape
 import klyph.entity.Transform
@@ -97,6 +98,20 @@ class TextCanvasAndOverlay {
                 // Centered on (x, y) like an entity's sprite.
                 app.canvas.drawSprite(heart, x = app.window.width - 24f - 28f * i, y = 24f, color = Color(1f, 0.2f, 0.3f))
             }
+        }
+        // end snippet
+    }
+
+    fun App.safeAreaHud() {
+        // snippet: safe-area
+        val font = assets.defaultFont
+        val button = Color.WHITE.withAlpha(0.3f)
+        addSystem(Phase.RENDER) { app ->
+            // The part of the window that no camera housing, rounded corner or home indicator covers.
+            val safe = app.window.safeArea
+            // The score keeps to the safe area's top-left corner, a pause button to its top-right one.
+            app.canvas.drawText(font, "Score 120", x = safe.x + 12f, y = safe.y + 12f, scale = 3f)
+            app.canvas.drawRect(x = safe.x + safe.width - 56f, y = safe.y + 12f, width = 44f, height = 44f, color = button)
         }
         // end snippet
     }

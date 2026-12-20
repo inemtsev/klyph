@@ -13,6 +13,8 @@ klyph {
         // in ~/.gradle/gradle.properties.
         bundleId = providers.gradleProperty("klyph.ios.bundleIdPrefix").orElse("com.eventslooped.klyph").map { "$it.sandbox" }
         displayName = "klyph sandbox"
+        // Turns with the phone, so the safe area outline can be checked upright and in both landscapes.
+        orientation = any
     }
 }
 

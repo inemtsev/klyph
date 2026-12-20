@@ -1,6 +1,8 @@
 package samples.event
 
 import klyph.event.Events
+import klyph.event.WindowSafeAreaChanged
+import klyph.math.Rect
 import samples.Sample
 import samples.assertPrints
 import kotlin.test.assertFalse
@@ -28,5 +30,17 @@ class EventBus {
         assertFalse(events.any<ScoreChanged>())
         events.publish(ScoreChanged(10))
         assertTrue(events.any<ScoreChanged>())
+    }
+
+    @Sample
+    fun windowSafeAreaChanged() {
+        val events = Events()
+        // The engine publishes this as an iPhone turns into landscape, the camera on the left.
+        events.publish(WindowSafeAreaChanged(Rect(x = 59f, y = 0f, width = 734f, height = 372f)))
+
+        // A HUD that keeps its corner 8 points inside the safe area moves with it.
+        var scoreX = 8f
+        events.forEach<WindowSafeAreaChanged> { scoreX = it.safeArea.x + 8f }
+        assertPrints(scoreX, "67.0")
     }
 }

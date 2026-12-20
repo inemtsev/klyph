@@ -122,7 +122,7 @@ are now (a thick-ray Amanatides and Woo walk shared with the body move), `floorB
 for a floor under a line, and `slideBox`/`slideCollider` make the body's move into a reusable
 `BoxSlide` through the same internal `SolidGrid.slide` the body uses (gravity, coyote time and
 jump buffers stay game code), `app.canvas`, immediate quads and text in `BACKGROUND` (points, drawn under the
-whole world, for a sky), `WORLD` or `SCREEN` space queued during RENDER, and `app.overlay`, the debug overlay toggled with F3; the
+whole world, for a sky), `WORLD` or `SCREEN` space queued during RENDER, and `app.overlay`, the debug overlay toggled with F3 and drawn at the safe area's top-left corner; the
 `Text` and `ParticleEmitter` components draw with the sprites, fonts load through
 `app.assets.font` or come built in as `app.assets.defaultFont`, a texture's `SamplerFilter`,
 chosen when it loads (`AppConfig.textureFilter`, LINEAR unless set and read back as `Assets.textureFilter`, is what every
@@ -147,8 +147,18 @@ picture mirrors about the origin, and a non-finite origin is a `check` failure n
 sprite is drawn), and `app.window` has `cursor` (`CursorMode`,
 hidden only while over the window), `setCursor(image, hotspotX, hotspotY)`, `mode` (`WindowMode`,
 fullscreen is borderless desktop fullscreen; `AppConfig.windowMode` and `AppConfig.cursor` set
-both at startup) and `capture(path)`, which reads the next drawn frame back and writes it as a PNG
-through the vendored `stb_image_write.h`, offscreen too; the gameplay kit: `Velocity(dx, dy)`
+both at startup), `capture(path)`, which reads the next drawn frame back and writes it as a PNG
+through the vendored `stb_image_write.h`, offscreen too, and `safeArea` (a `Rect` in points, the
+`klyph.app` extension `Window.safeArea` over the `@KlyphPlatformApi` `safeAreaX`/`Y`/`Width`/`Height`
+that read `SDL_GetWindowSafeArea`; the whole window on a desktop, `DrawSpace.SCREEN` unchanged, so a
+HUD adds it itself; the event `WindowSafeAreaChanged`, published by `FrameLoop` from the pump's
+`WINDOW_SAFE_AREA_CHANGED` only when the area differs from the one it last kept, which a desktop
+resize also changes; a turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or
+the area changes, as between portrait and landscape, and may publish nothing between the two
+landscapes); on iOS the `Window` factory always adds `SDL_WINDOW_BORDERLESS`, which SDL
+reads as hiding the status bar and deferring the system's edge gestures (every system swipe from
+an edge takes two: leaving the app, Control Center, notifications), with
+no setting; the gameplay kit: `Velocity(dx, dy)`
 moves its entity's `Transform` in units per second, applied by the engine in every fixed step
 after the FIXED_UPDATE systems; `Lifetime` destroys its
 entity when its time runs out and `Fade` blends the alpha of its `Sprite` and `Text` to a target
@@ -224,8 +234,9 @@ building a body from a klyph `Collider` (its offset, its layers and, once, the t
 both-sides rule, and each thing's `SolidCollision` (`setSolidCollision`), not a layer, keeps it in the
 level; `docs/physics.md` is its guide page and `docs/physics/` the explainers, read on GitHub),
 `sandbox` (executable; a smoke test that opens a window and clears it each frame, drawing a dot under
-every finger and printing a line per finger press, release and cancel; its `ios { }`
-block, like squish's, takes the bundle id `<klyph.ios.bundleIdPrefix>.sandbox`, prefix
+every finger and printing a line per finger press, release and cancel, and outlining the safe area
+in green with its screen text inside it; its `ios { }` block takes `orientation = any`, so a phone
+check can turn it, and, like squish's, takes the bundle id `<klyph.ios.bundleIdPrefix>.sandbox`, prefix
 `com.eventslooped.klyph` by default, since an id belongs to the first team that signs it), `games:shooter`
 (executable in `games/shooter`; the reference game sample, keyboard with mouse aim or gamepad, its art and sounds in
 `games/shooter/assets/` synced next to the binary after every link; enemies come in waves kept in a
@@ -410,7 +421,13 @@ targets leave the host out, such as `-Pklyph.target=mingwX64 -Psdl3.prefix=<MinG
 with no `run`, `runRelease`, `distribute` or `prepareDistribution`. Every iOS executable is linked
 with `-Xoverride-konan-properties=sdkVersion.ios=<installed iPhone SDK>`, since Kotlin's own stamp
 is older and makes new phones letterbox the app (check with `vtool -show-build`).
-The iOS app (`klyph { ios { bundleId, displayName, icon, teamId } }`, `KlyphIosExtension`; team
+The iOS app (`klyph { ios { bundleId, displayName, icon, teamId, orientation } }`, `KlyphIosExtension`;
+`orientation` is an `IosOrientation`, `landscape` by default, `portrait` or `any` offered as names
+inside the block, written as `INFOPLIST_KEY_UISupportedInterfaceOrientations_iPhone`/`_iPad`
+(landscape both ways on both; portrait never upside down on an iPhone; `any` everything the device
+has) next to `INFOPLIST_KEY_UIStatusBarHidden = YES`, with `INFOPLIST_KEY_UIRequiresFullScreen = YES`
+unless it is `any`, since iOS refuses an iPad app that may share the screen without every orientation,
+and read by nothing at run time; team
 from the `klyph.ios.teamId` property, which wins over `ios { teamId }` as `-P` properties win over
 the build file, blank counting as not set, and checked for its ten-character shape, a phone build
 printing `Signing with team <id>, from <source>.`; bundle id replaced by a non-blank

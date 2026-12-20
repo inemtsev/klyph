@@ -79,6 +79,9 @@ internal abstract class GenerateIosProject @Inject constructor(private val objec
     abstract val marketingVersion: Property<String>
 
     @get:Input
+    abstract val orientation: Property<IosOrientation>
+
+    @get:Input
     @get:Optional
     abstract val teamId: Property<String>
 
@@ -175,6 +178,7 @@ internal abstract class GenerateIosProject @Inject constructor(private val objec
             bundleId = bundleId.get(),
             displayName = displayName.get(),
             marketingVersion = marketingVersion.get(),
+            orientation = orientation.get(),
             teamId = teamId.orNull,
             hasIcon = iconFile != null,
             xcframework = xcframework.get(),

@@ -34,7 +34,7 @@ public abstract class KlyphExtension @Inject constructor(
     public abstract val entryPoint: Property<String>
 
     /**
-     * The game's iOS app: its bundle id, name, icon and signing team. Setting
+     * The game's iOS app: its bundle id, name, icon, orientation and signing team. Setting
      * [KlyphIosExtension.bundleId] on a Mac with Xcode adds the iOS targets and tasks; see
      * [KlyphIosExtension]. A library ignores it.
      */

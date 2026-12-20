@@ -1,6 +1,7 @@
 package klyph.event
 
 import klyph.input.Finger
+import klyph.math.Rect
 import klyph.platform.GamepadButton
 import klyph.platform.GamepadId
 import klyph.platform.KeyCode
@@ -54,6 +55,28 @@ public class WindowDensityChanged(
     override fun hashCode(): Int = pixelDensity.hashCode()
 
     override fun toString(): String = "WindowDensityChanged(pixelDensity=$pixelDensity)"
+}
+
+/**
+ * Published when the window's safe area changes: [safeArea] is the new `app.window.safeArea`, the
+ * part of the window nothing covers, in points from the window's top-left corner.
+ *
+ * On an iPhone or iPad a turn publishes [WindowResized] and this event when the size or the area
+ * changes, as between portrait and landscape, and may publish nothing between the two
+ * landscapes. The first frame may publish it once as the system lays the window out. On a
+ * desktop the safe area is the whole window, so a resize publishes it in the same frame as [WindowResized].
+ *
+ * @sample samples.event.EventBus.windowSafeAreaChanged
+ */
+public class WindowSafeAreaChanged(
+    /** The new safe area, in points from the window's top-left corner. */
+    public val safeArea: Rect,
+) {
+    override fun equals(other: Any?): Boolean = other is WindowSafeAreaChanged && other.safeArea == safeArea
+
+    override fun hashCode(): Int = safeArea.hashCode()
+
+    override fun toString(): String = "WindowSafeAreaChanged(safeArea=$safeArea)"
 }
 
 /**

@@ -8,6 +8,8 @@ import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.memScoped
+import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.free
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
@@ -21,18 +23,22 @@ import sdl3.SDL_DestroyWindow
 import sdl3.SDL_GetDefaultCursor
 import sdl3.SDL_GetWindowFlags
 import sdl3.SDL_GetWindowPixelDensity
+import sdl3.SDL_GetWindowSafeArea
 import sdl3.SDL_GetWindowSize
 import sdl3.SDL_GetWindowSizeInPixels
 import sdl3.SDL_HideCursor
 import sdl3.SDL_PIXELFORMAT_RGBA32
+import sdl3.SDL_Rect
 import sdl3.SDL_SetCursor
 import sdl3.SDL_SetWindowFullscreen
 import sdl3.SDL_SetWindowFullscreenMode
 import sdl3.SDL_ShowCursor
+import sdl3.SDL_WINDOW_BORDERLESS
 import sdl3.SDL_WINDOW_FULLSCREEN
 import sdl3.SDL_WINDOW_HIDDEN
 import sdl3.SDL_WINDOW_HIGH_PIXEL_DENSITY
 import sdl3.SDL_WINDOW_RESIZABLE
+import kotlin.experimental.ExperimentalNativeApi
 
 /**
  * Options a [Window] is created with.
@@ -140,6 +146,70 @@ public class Window internal constructor(
      */
     public val pixelDensity: Float
         get() = SDL_GetWindowPixelDensity(handle).takeIf { it > 0f } ?: 1f
+
+    /** The native rectangle [readSafeArea] fills, so reading the safe area allocates nothing. */
+    private val safeArea = nativeHeap.alloc<SDL_Rect>()
+
+    /**
+     * Left edge of the window's safe area, in points from the client area's left edge.
+     *
+     * The safe area is the part of the client area that nothing covers: on an iPhone or iPad it
+     * leaves out the camera housing, the rounded corners and the home indicator, so it changes
+     * between portrait and landscape. On a desktop it is the whole client area, except where the system reports
+     * a covered strip, such as beside the camera of a Mac with a notch while the window is in
+     * fullscreen. [EventPump] reports a change as [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED],
+     * and a resize changes it too.
+     *
+     * Reading it throws after the window has closed, and when the platform cannot report the
+     * area, which does not happen for an open window.
+     *
+     * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
+     */
+    @KlyphPlatformApi
+    public val safeAreaX: Int
+        get() = readSafeArea().x
+
+    /**
+     * Top edge of the window's safe area, in points from the client area's top edge; see [safeAreaX].
+     *
+     * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
+     */
+    @KlyphPlatformApi
+    public val safeAreaY: Int
+        get() = readSafeArea().y
+
+    /**
+     * Width of the window's safe area in points; see [safeAreaX].
+     *
+     * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
+     */
+    @KlyphPlatformApi
+    public val safeAreaWidth: Int
+        get() = readSafeArea().w
+
+    /**
+     * Height of the window's safe area in points; see [safeAreaX].
+     *
+     * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
+     */
+    @KlyphPlatformApi
+    public val safeAreaHeight: Int
+        get() = readSafeArea().h
+
+    /**
+     * Returns [safeArea] filled with the window's safe area, which is the whole client area when
+     * nothing is covered. SDL fails only for a window it does not know, which an open window
+     * never is, and then this throws [SdlException] rather than return the last read's values.
+     */
+    private fun readSafeArea(): SDL_Rect {
+        check(!isClosed) { "Window $title is closed." }
+        if (!SDL_GetWindowSafeArea(handle, safeArea.ptr)) sdlFailure("SDL_GetWindowSafeArea")
+        return safeArea
+    }
 
     /**
      * Whether the mouse cursor is drawn while it is over the window. Starts as
@@ -308,6 +378,7 @@ public class Window internal constructor(
         isClosed = true
         resetCursor()
         SDL_DestroyWindow(handle)
+        nativeHeap.free(safeArea)
     }
 
     override fun toString(): String = "Window(title=$title)"
@@ -317,6 +388,12 @@ public class Window internal constructor(
  * Creates a window titled [title] with a client area of [width] by [height] points. Both sizes
  * must be positive.
  *
+ * On an iPhone or iPad the window is always borderless, which SDL reads as a game's window: the
+ * status bar is hidden and the system defers its gestures at every edge of the screen. Leaving
+ * the app takes two swipes up from the bottom edge, the first of which only shows the home
+ * indicator, so a thumb resting on an on-screen control there does not leave the game; Control
+ * Center and the notifications take two swipes down in the same way.
+ *
  * @throws IllegalArgumentException if [width] or [height] is not positive.
  * @throws SdlException if the window cannot be created.
  */
@@ -324,8 +401,18 @@ public class Window internal constructor(
 public fun Window(title: String, width: Int, height: Int, flags: Set<WindowFlag> = emptySet()): Window {
     require(width > 0) { "Window width $width is not positive." }
     require(height > 0) { "Window height $height is not positive." }
-    var bits = 0uL
-    for (flag in flags) bits = bits or flag.bit
+    val bits = windowFlagBits(flags, isIos = isIos)
     val handle = SDL_CreateWindow(title, width, height, bits) ?: sdlFailure("SDL_CreateWindow")
     return Window(handle, title)
 }
+
+/** Returns the SDL window flags for [flags], with the borderless bit added on iOS ([isIos]). */
+internal fun windowFlagBits(flags: Set<WindowFlag>, isIos: Boolean): ULong {
+    var bits = if (isIos) SDL_WINDOW_BORDERLESS else 0uL
+    for (flag in flags) bits = bits or flag.bit
+    return bits
+}
+
+/** Whether this program was built for an iPhone or iPad, where every [Window] is borderless. */
+@OptIn(ExperimentalNativeApi::class)
+private val isIos: Boolean = Platform.osFamily == OsFamily.IOS

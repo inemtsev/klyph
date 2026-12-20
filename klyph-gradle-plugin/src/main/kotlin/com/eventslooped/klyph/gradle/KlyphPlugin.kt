@@ -547,6 +547,7 @@ private class KlyphBuild(
             extension.sdl3Version.convention(Sdl3Release.DEFAULT_VERSION)
             extension.targets.convention(listOf("host"))
             extension.ios.displayName.convention(project.name)
+            extension.ios.orientation.convention(IosOrientation.LANDSCAPE)
             extension.buildsIos = { iosSupportOf(project, extension.hostTarget.get()) is IosSupport.Available }
             // A game adds the iOS targets for its app. A library adds them only when its
             // targets name them, as with listOf("host", "ios").

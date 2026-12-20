@@ -223,7 +223,8 @@ public class Input internal constructor(
             PlatformEvent.Quit,
             PlatformEvent.WindowFocusGained,
             is PlatformEvent.WindowResized,
-            is PlatformEvent.WindowDensityChanged -> {}
+            is PlatformEvent.WindowDensityChanged,
+            is PlatformEvent.WindowSafeAreaChanged -> {}
         }
     }
 

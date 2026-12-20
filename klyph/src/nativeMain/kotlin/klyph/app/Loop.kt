@@ -19,6 +19,7 @@ import klyph.event.WindowFocusGained
 import klyph.event.WindowFocusLost
 import klyph.event.WindowDensityChanged
 import klyph.event.WindowResized
+import klyph.event.WindowSafeAreaChanged
 import klyph.platform.AudioDevice
 import klyph.platform.EventPump
 import klyph.platform.Files
@@ -85,7 +86,8 @@ import kotlin.time.TimeSource
  *
  * Right after it updates [App.input], the engine shows or hides [App.overlay] if
  * [AppConfig.overlayKey] went down this frame. While the overlay is visible, the engine queues it
- * on [App.canvas] after the last RENDER system, so it is drawn over everything else.
+ * on [App.canvas] after the last RENDER system, so it is drawn over everything else, at the
+ * top-left corner of the window's safe area.
  *
  * In every phase but STARTUP and SHUTDOWN, the systems of the scene on top of [App.scenes] run
  * after the App-level systems. A pushed scene freezes the one below: its systems do not run, its
@@ -124,7 +126,9 @@ import kotlin.time.TimeSource
  * corner. When the window is resized the engine updates the viewport and leaves the camera where
  * it is. When the window's pixel density changes, for example because it moved to another display,
  * the view keeps its framing without any change to the zoom, because the renderer turns points
- * into pixels, and the engine publishes `WindowDensityChanged`.
+ * into pixels, and the engine publishes `WindowDensityChanged`. When the window's safe area
+ * changes, as when a phone turns, the engine publishes `WindowSafeAreaChanged`, once for each area
+ * that differs from the one before; the area at startup is `App.window.safeArea`.
  *
  * The window opens in [AppConfig.windowMode] with [AppConfig.cursor] applied. When
  * [AppConfig.screenshot] names a frame, the engine calls `App.window.capture` during that frame,
@@ -350,6 +354,9 @@ private class FrameLoop(
     /** The window's drawable height in pixels, as the last resize reported it. */
     private var pixelHeight = app.window.pixelHeight
 
+    /** The window's safe area as last published, or as read at the start; see [Window.safeArea]. */
+    private val safeArea = app.window.run { SafeAreaState(safeAreaX, safeAreaY, safeAreaWidth, safeAreaHeight) }
+
     fun run() {
         val startup = clock.markNow()
         app.run(Phase.STARTUP)
@@ -429,7 +436,13 @@ private class FrameLoop(
         // The canvas accepts calls from the first RENDER system until the pass has read it.
         app.canvas.open()
         app.run(Phase.RENDER)
-        if (app.overlay.isVisible) app.overlay.draw(app.canvas, app.assets.defaultFont, stats, time.fixedDelta, app.audio.stats.activeVoiceCount)
+        if (app.overlay.isVisible) {
+            // Inside the safe area, so a phone's camera housing and rounded corners leave it readable.
+            app.overlay.draw(
+                app.canvas, app.assets.defaultFont, stats, time.fixedDelta, app.audio.stats.activeVoiceCount,
+                left = safeArea.left.toFloat(), top = safeArea.top.toFloat(),
+            )
+        }
         app.camera.clampToBounds()
         pass.render(app.world, app.camera, app.canvas, app.clearColor, time.fixedStepAlpha, stats)
         lap(Phase.RENDER.ordinal, mark)
@@ -540,6 +553,9 @@ private class FrameLoop(
                     events.publish(WindowDensityChanged(pixelDensity))
                 }
             }
+            PlatformEventKind.WINDOW_SAFE_AREA_CHANGED ->
+                safeArea.changedOrNull(pump.safeAreaX, pump.safeAreaY, pump.safeAreaWidth, pump.safeAreaHeight)
+                    ?.let { events.publish(WindowSafeAreaChanged(it)) }
             else -> Unit
         }
     }

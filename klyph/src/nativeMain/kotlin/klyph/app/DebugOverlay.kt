@@ -11,7 +11,8 @@ import kotlin.math.floor
 import kotlin.time.Duration
 
 /**
- * Shows the engine's frame statistics in the window's top-left corner: frame rate, frame and
+ * Shows the engine's frame statistics in the top-left corner of the window's safe area
+ * (`Window.safeArea`), clear of a phone's camera housing and rounded corners: frame rate, frame and
  * phase times, entity, sprite, draw call, voice and fixed step counts, and a graph of the last 60
  * frame times. `App.overlay` is the one instance.
  *
@@ -85,41 +86,57 @@ public class DebugOverlay internal constructor() {
     /**
      * Queues the overlay on [canvas], which must be open, with [font] at scale 2: a translucent
      * panel, the two text columns [writeText] fills, one bar per recorded frame and a line at
-     * [fixedDelta] across the graph. Returns the number of quads queued.
+     * [fixedDelta] across the graph. The panel keeps [MARGIN] from the point ([left], [top]) in
+     * screen points, the corner of the window's safe area. Returns the number of quads queued.
      */
-    internal fun draw(canvas: Canvas, font: Font, stats: FrameStats, fixedDelta: Duration, voices: Int): Int {
+    internal fun draw(
+        canvas: Canvas,
+        font: Font,
+        stats: FrameStats,
+        fixedDelta: Duration,
+        voices: Int,
+        left: Float = 0f,
+        top: Float = 0f,
+    ): Int {
         val before = canvas.quadCount
         writeText(stats, voices)
         val lineHeight = font.lineHeight * TEXT_SCALE
-        val left = MARGIN + PADDING
-        val top = MARGIN + PADDING
+        val panelX = left + MARGIN
+        val panelY = top + MARGIN
+        val textLeft = panelX + PADDING
+        val textTop = panelY + PADDING
         val timingsWidth = font.widestLine(timings) * TEXT_SCALE
         val countsWidth = font.widestLine(counts) * TEXT_SCALE
         val rows = maxOf(timings.lineCount(), counts.lineCount())
-        val graphTop = top + rows * lineHeight + GRAPH_GAP
+        val graphTop = textTop + rows * lineHeight + GRAPH_GAP
         val graphBottom = graphTop + GRAPH_HEIGHT
         val graphWidth = FRAME_COUNT * BAR_WIDTH
         val panelWidth = 2f * PADDING + maxOf(timingsWidth + COLUMN_GAP + countsWidth, graphWidth)
-        val panelHeight = graphBottom + PADDING - MARGIN
+        val panelHeight = graphBottom + PADDING - panelY
 
-        canvas.drawRect(x = MARGIN, y = MARGIN, width = panelWidth, height = panelHeight, color = PANEL_COLOR, layer = LAYER, space = DrawSpace.SCREEN)
-        canvas.drawText(font, timings, x = left, y = top, scale = TEXT_SCALE, layer = LAYER, space = DrawSpace.SCREEN)
-        canvas.drawText(font, counts, x = left + timingsWidth + COLUMN_GAP, y = top, scale = TEXT_SCALE, layer = LAYER, space = DrawSpace.SCREEN)
+        val screen = DrawSpace.SCREEN
+        canvas.drawRect(
+            x = panelX, y = panelY, width = panelWidth, height = panelHeight,
+            color = PANEL_COLOR, layer = LAYER, space = screen,
+        )
+        canvas.drawText(font, timings, x = textLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
+        val countsLeft = textLeft + timingsWidth + COLUMN_GAP
+        canvas.drawText(font, counts, x = countsLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
 
         val fixedNanos = fixedDelta.inWholeNanoseconds
         val frames = frameTimes.count
-        val firstX = left + (FRAME_COUNT - frames) * BAR_WIDTH
+        val firstX = textLeft + (FRAME_COUNT - frames) * BAR_WIDTH
         for (i in 0 until frames) {
             val nanos = frameTimes[i]
             val height = barHeight(nanos)
             val color = if (nanos > fixedNanos) SLOW_BAR_COLOR else BAR_COLOR
             canvas.drawRect(
                 x = firstX + i * BAR_WIDTH, y = graphBottom - height, width = BAR_WIDTH, height = height,
-                color = color, layer = LAYER, space = DrawSpace.SCREEN,
+                color = color, layer = LAYER, space = screen,
             )
         }
         val lineY = graphBottom - barHeight(fixedNanos)
-        canvas.drawRect(x = left, y = lineY, width = graphWidth, height = 1f, color = LINE_COLOR, layer = LAYER, space = DrawSpace.SCREEN)
+        canvas.drawRect(x = textLeft, y = lineY, width = graphWidth, height = 1f, color = LINE_COLOR, layer = LAYER, space = screen)
         return canvas.quadCount - before
     }
 
@@ -136,7 +153,7 @@ public class DebugOverlay internal constructor() {
         /** Text scale: the built-in font's 8 point glyphs drawn 16 points tall. */
         const val TEXT_SCALE: Float = 2f
 
-        /** Distance from the window's top-left corner to the panel, in points. */
+        /** Distance from the safe area's top-left corner to the panel, in points. */
         const val MARGIN: Float = 8f
 
         /** Space between the panel's edge and its contents, in points. */
