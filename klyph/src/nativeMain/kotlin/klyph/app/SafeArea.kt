@@ -21,10 +21,14 @@ import klyph.platform.Window
  * once per frame, in the system that draws the HUD. [klyph.event.WindowSafeAreaChanged] is
  * published when it changes, for a game that lays out its HUD once per change instead.
  *
+ * Reading it throws after the window has closed, and when the platform cannot report the area,
+ * which does not happen for an open window.
+ *
  * Has no sample that runs, because it needs a window. The sample is the guide's snippet from
  * "Keeping the HUD inside the safe area", which is compiled but not run.
  *
  * @throws IllegalStateException if the window is closed.
+ * @throws klyph.platform.SdlException if the platform cannot report the area.
  *
  * @sample samples.guide.TextCanvasAndOverlay.safeAreaHud
  */

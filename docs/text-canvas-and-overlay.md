@@ -266,4 +266,6 @@ The numbers come from `app.stats`, a `FrameStats` that systems can read too: `to
   [DrawSpace](../klyph/klyph.render/-draw-space/index.html)
 - [DebugOverlay](../klyph/klyph.app/-debug-overlay/index.html) and
   [FrameStats](../klyph/klyph.app/-frame-stats/index.html)
+- [Window.safeArea](../klyph/klyph.app/safe-area.html) and
+  [WindowSafeAreaChanged](../klyph/klyph.event/-window-safe-area-changed/index.html)
 - Next: [Shipping](shipping.md)

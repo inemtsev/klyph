@@ -64,7 +64,7 @@ public class WindowDensityChanged(
  * On an iPhone or iPad a turn publishes [WindowResized] and this event when the size or the area
  * changes, as between portrait and landscape, and may publish nothing between the two
  * landscapes. The first frame may publish it once as the system lays the window out. On a
- * desktop the safe area is the whole window, so every resize publishes it after [WindowResized].
+ * desktop the safe area is the whole window, so a resize publishes it in the same frame as [WindowResized].
  *
  * @sample samples.event.EventBus.windowSafeAreaChanged
  */

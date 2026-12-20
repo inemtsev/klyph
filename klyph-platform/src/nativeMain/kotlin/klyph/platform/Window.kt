@@ -160,7 +160,11 @@ public class Window internal constructor(
      * fullscreen. [EventPump] reports a change as [PlatformEventKind.WINDOW_SAFE_AREA_CHANGED],
      * and a resize changes it too.
      *
+     * Reading it throws after the window has closed, and when the platform cannot report the
+     * area, which does not happen for an open window.
+     *
      * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
      */
     @KlyphPlatformApi
     public val safeAreaX: Int
@@ -170,6 +174,7 @@ public class Window internal constructor(
      * Top edge of the window's safe area, in points from the client area's top edge; see [safeAreaX].
      *
      * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
      */
     @KlyphPlatformApi
     public val safeAreaY: Int
@@ -179,6 +184,7 @@ public class Window internal constructor(
      * Width of the window's safe area in points; see [safeAreaX].
      *
      * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
      */
     @KlyphPlatformApi
     public val safeAreaWidth: Int
@@ -188,19 +194,20 @@ public class Window internal constructor(
      * Height of the window's safe area in points; see [safeAreaX].
      *
      * @throws IllegalStateException if the window is closed.
+     * @throws SdlException if the platform cannot report the area.
      */
     @KlyphPlatformApi
     public val safeAreaHeight: Int
         get() = readSafeArea().h
 
     /**
-     * Returns [safeArea] filled with the window's safe area. SDL fails only for a window it does
-     * not know, which an open window never is, and gives the whole client area when nothing is
-     * covered.
+     * Returns [safeArea] filled with the window's safe area, which is the whole client area when
+     * nothing is covered. SDL fails only for a window it does not know, which an open window
+     * never is, and then this throws [SdlException] rather than return the last read's values.
      */
     private fun readSafeArea(): SDL_Rect {
         check(!isClosed) { "Window $title is closed." }
-        SDL_GetWindowSafeArea(handle, safeArea.ptr)
+        if (!SDL_GetWindowSafeArea(handle, safeArea.ptr)) sdlFailure("SDL_GetWindowSafeArea")
         return safeArea
     }
 
