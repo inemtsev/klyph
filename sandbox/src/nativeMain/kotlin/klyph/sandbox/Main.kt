@@ -64,6 +64,12 @@ import kotlin.time.Duration.Companion.seconds
  * window's safe area in green, keeps its screen-space text inside it and prints every change, the
  * phone check of the safe area, which its `ios { }` block lets turn.
  *
+ * With `KLYPH_DESIGN=<mode>`, one of `expand`, `fit`, `integer` and `stretch`, it runs the
+ * scale-mode scene of [runDesignScene] instead, a 320 by 180 design size in that mode, the check of
+ * the design mapping. `KLYPH_WINDOW=<width>x<height>` opens the window at that size in points, such
+ * as `1105x510` for the shape of a 19.5:9 phone, with or without a design size. Through Gradle
+ * they are `-Pklyph.design` and `-Pklyph.window`, which `run` and `runIosDevice` pass on.
+ *
  * With `KLYPH_EVENTS=1` it skips the engine and runs [printPlatformEvents] instead: a window with
  * no GPU work that prints every platform event, the manual check for keyboard, mouse, gamepad and
  * focus input.
@@ -86,9 +92,13 @@ import kotlin.time.Duration.Companion.seconds
  * of the window features.
  */
 fun main() {
-    val config = AppConfig.fromEnvironment(AppConfig(title = "klyph sandbox"))
+    val config = AppConfig.fromEnvironment(sandboxConfig())
     if (Sdl.environmentVariable("KLYPH_EVENTS") == "1") {
         printPlatformEvents(config.frameLimit, config.timeLimit)
+        return
+    }
+    if (config.designSize != null) {
+        runDesignScene(config)
         return
     }
 

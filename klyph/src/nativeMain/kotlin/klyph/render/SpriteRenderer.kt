@@ -60,8 +60,8 @@ import klyph.render.generated.SpriteVertexShader
  *
  * Inside `runApp` the engine also feeds it the glyphs of `Text` components and the quads of
  * `App.canvas`, some of them in [DrawSpace.BACKGROUND] or [DrawSpace.SCREEN]; the first sort
- * before every [DrawSpace.WORLD] record, the second after it, and both are drawn with a
- * projection in points. Entity sprites are always in [DrawSpace.WORLD], and a sprite with a
+ * before every [DrawSpace.WORLD] record, the second after it, and both are drawn with the screen
+ * projection, in screen units. Entity sprites are always in [DrawSpace.WORLD], and a sprite with a
  * [ParallaxLayer] is drawn once for each copy the view needs.
  *
  * Each texture is sampled with its own [Texture.filter] and [Texture.address]. The renderer holds
@@ -98,8 +98,6 @@ internal class SpriteRenderer(
     private val linearRepeatSampler: Sampler = device.createSampler(SamplerFilter.LINEAR, SamplerAddress.REPEAT)
     private val nearestRepeatSampler: Sampler = device.createSampler(SamplerFilter.NEAREST, SamplerAddress.REPEAT)
 
-    /** The 4x4 view-projection matrix pushed to vertex uniform slot 0 once per active [DrawSpace]. */
-    private val uniforms = FloatArray(PROJECTION_FLOATS)
     private val order = SpriteOrder()
 
     /** The copies of the [ParallaxLayer] sprites of the frame being extracted, planned before any record is written. */
@@ -701,11 +699,15 @@ internal class SpriteRenderer(
     @Suppress("UNCHECKED_CAST", "NOTHING_TO_INLINE")
     private inline fun <T> Array<Any?>.itemAt(slot: Int): T = this[slot] as T
 
-    /** Records the copy of the extracted records into GPU memory. Call before any render pass. */
-    public fun upload(commands: CommandBuffer) {
-        if (spriteCount == 0) return
+    /**
+     * Records the copy of the extracted records into GPU memory, and of [fill]'s record when it
+     * changed. Call before any render pass. Records no copy pass when there is nothing to copy.
+     */
+    public fun upload(commands: CommandBuffer, fill: VisibleFill? = null) {
+        if (spriteCount == 0 && (fill == null || !fill.hasChanges)) return
         val pass = commands.beginCopyPass()
-        pass.uploadToBuffer(staging, storage, spriteCount * SPRITE_RECORD_BYTES, Cycle.CYCLE)
+        if (spriteCount > 0) pass.uploadToBuffer(staging, storage, spriteCount * SPRITE_RECORD_BYTES, Cycle.CYCLE)
+        fill?.upload(pass)
         pass.end()
     }
 
@@ -713,38 +715,51 @@ internal class SpriteRenderer(
      * Draws the uploaded records into the current [pass]: one draw call per run of sprites that
      * share a texture, each with that texture bound with the sampler for its [Texture.filter] and
      * [Texture.address].
-     * The [DrawSpace.BACKGROUND] runs come first, through a projection that maps [screenWidth] by
-     * [screenHeight] points onto the target, origin top-left, then the [DrawSpace.WORLD] runs
-     * through [camera], then the [DrawSpace.SCREEN] runs through the screen projection again. All
-     * projections end in clip space, so the pass's viewport, the whole target in pixels, turns
-     * points into pixels. Returns the number of draw calls issued, one per run, and draws nothing
-     * if the last [extract] found no sprites.
+     * [fill], when given, is drawn first, through [screenProjection]. Then the
+     * [DrawSpace.BACKGROUND] runs come, through [screenProjection], which maps screen units onto
+     * the target, then the [DrawSpace.WORLD] runs through [worldProjection], the camera's, then the
+     * [DrawSpace.SCREEN] runs through [screenProjection] again. All projections end in clip space,
+     * so the pass's viewport, the whole target in pixels, turns them into pixels. Returns the number
+     * of draw calls issued, one per run and one for [fill], and draws nothing if the last [extract]
+     * found no sprites and there is no [fill].
      */
-    internal fun draw(commands: CommandBuffer, pass: RenderPass, camera: Camera, screenWidth: Float, screenHeight: Float): Int {
-        if (spriteCount == 0) return 0
+    internal fun draw(
+        commands: CommandBuffer,
+        pass: RenderPass,
+        screenProjection: FloatArray,
+        worldProjection: FloatArray,
+        fill: VisibleFill?,
+    ): Int {
+        if (spriteCount == 0 && fill == null) return 0
         val order = order
-        val uniforms = uniforms
         pass.bind(pipeline)
-        pass.bindVertexStorageBuffer(0, storage)
-        val firstWorld = order.firstWorldRun
-        val firstScreen = order.firstScreenRun
-        var boundTexture: Texture? = null
-        if (firstWorld > 0) {
-            writeScreenProjection(uniforms, screenWidth, screenHeight)
-            commands.pushVertexUniforms(0, uniforms)
-            boundTexture = drawRuns(commands, pass, 0, firstWorld, boundTexture)
+        var calls = 0
+        val fillTexture = fill?.texture
+        if (fill != null && fillTexture != null) {
+            commands.pushVertexUniforms(0, screenProjection)
+            fill.draw(commands, pass, samplerFor(fillTexture))
+            calls = 1
         }
-        if (firstWorld < firstScreen) {
-            camera.writeProjection(uniforms)
-            commands.pushVertexUniforms(0, uniforms)
-            boundTexture = drawRuns(commands, pass, firstWorld, firstScreen, boundTexture)
+        if (spriteCount > 0) {
+            pass.bindVertexStorageBuffer(0, storage)
+            val firstWorld = order.firstWorldRun
+            val firstScreen = order.firstScreenRun
+            var boundTexture: Texture? = null
+            if (firstWorld > 0) {
+                commands.pushVertexUniforms(0, screenProjection)
+                boundTexture = drawRuns(commands, pass, 0, firstWorld, boundTexture)
+            }
+            if (firstWorld < firstScreen) {
+                commands.pushVertexUniforms(0, worldProjection)
+                boundTexture = drawRuns(commands, pass, firstWorld, firstScreen, boundTexture)
+            }
+            if (firstScreen < order.runCount) {
+                commands.pushVertexUniforms(0, screenProjection)
+                drawRuns(commands, pass, firstScreen, order.runCount, boundTexture)
+            }
+            calls += order.runCount
         }
-        if (firstScreen < order.runCount) {
-            writeScreenProjection(uniforms, screenWidth, screenHeight)
-            commands.pushVertexUniforms(0, uniforms)
-            drawRuns(commands, pass, firstScreen, order.runCount, boundTexture)
-        }
-        return order.runCount
+        return calls
     }
 
     /** Issues one draw call for each run from [from] until [until] with the matrix already pushed to slot 0. */
@@ -796,9 +811,6 @@ internal class SpriteRenderer(
     public companion object {
         /** The largest [capacity] a renderer supports: the most records whose bytes fit in an `Int`. */
         public const val MAX_CAPACITY: Int = Int.MAX_VALUE / SPRITE_RECORD_BYTES
-
-        /** Floats in the projection uniform block (slot 0): a 4x4 matrix. */
-        private const val PROJECTION_FLOATS = 16
     }
 }
 

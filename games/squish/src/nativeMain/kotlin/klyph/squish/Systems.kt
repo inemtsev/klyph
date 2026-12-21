@@ -2,6 +2,7 @@ package klyph.squish
 
 import klyph.app.App
 import klyph.app.deltaSeconds
+import klyph.app.visibleArea
 import klyph.collision.Collider
 import klyph.collision.Overlap
 import klyph.collision.Shape
@@ -12,10 +13,9 @@ import klyph.entity.World
 import klyph.math.Vec2
 import klyph.math.degrees
 import klyph.render.Sprite
-import klyph.render.lookAt
+import klyph.render.screenToWorld
 import klyph.render.visibleWidth
 import kotlin.math.cos
-import kotlin.math.min
 import kotlin.math.sin
 
 // The game's systems. GameScenes adds them to its scenes in the order they appear here. Spawns
@@ -30,17 +30,6 @@ fun startGame(app: App, isAutopilot: Boolean) {
     // The autopilot runs as a test, so it neither reads nor writes the player's saved score.
     if (!isAutopilot) game.bestScore = app.storage.readBestScore()
     app.resources.insert(game)
-    fitCamera(app)
-}
-
-/**
- * Fits the whole world into the window, centered, so the blanket fills the same share of the window
- * at any size. The camera's viewport is in points, so the zoom is points per world unit.
- */
-fun fitCamera(app: App) {
-    val camera = app.camera
-    camera.zoom = min(camera.viewportWidth / Tuning.WORLD_WIDTH, camera.viewportHeight / Tuning.WORLD_HEIGHT)
-    camera.lookAt(Tuning.WORLD_WIDTH / 2, Tuning.WORLD_HEIGHT / 2)
 }
 
 /** Counts down the swatter's slap. */
@@ -268,10 +257,15 @@ fun Round.finishIfOver(app: App): Boolean {
     return true
 }
 
-/** Returns the pan, from -1 to 1, of a sound at world [x], by where it is across the view. */
+/**
+ * Returns the pan, from -1 to 1, of a sound at world [x], by where it is across the view: about the
+ * visible area's middle, which is not the camera's center where a phone keeps one side clear.
+ */
 private fun panOf(app: App, x: Float): Float {
     val camera = app.camera
-    return ((x - camera.x) / (camera.visibleWidth / 2)).coerceIn(-1f, 1f)
+    val visible = app.window.visibleArea
+    val middle = camera.screenToWorld(Vec2(visible.x + visible.width / 2, visible.y + visible.height / 2))
+    return ((x - middle.x) / (camera.visibleWidth / 2)).coerceIn(-1f, 1f)
 }
 
 /** Returns the value [t] of the way from [from] to [to]. */

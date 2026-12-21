@@ -96,7 +96,9 @@ carries the `scancode`, the `key` code and `isRepeat`, and they arrive in order.
 ## Mouse
 
 `mouse.position` is the cursor in window points, with (0, 0) at the window's top-left corner and
-y pointing down, the same unit as `window.width` and the canvas's screen space. It is (0, 0)
+y pointing down, the same unit as `window.width` and the canvas's screen space. With a design size
+it is in design units from the design rectangle's corner instead, as the canvas is; see
+[A design size](text-canvas-and-overlay.md#a-design-size). It is (0, 0)
 until the mouse first moves over the window. `mouse.delta` is how far it moved this frame and
 `mouse.wheel` how far the wheel or touchpad scrolled: positive y scrolls up, one notch of a wheel
 is usually 1, and touchpads report fractions.
@@ -147,7 +149,7 @@ image, see [Shipping](shipping.md).
 ## Fingers
 
 `input.fingers` lists the fingers on a touch screen this frame, oldest touch first. Each is a
-`Finger` with the same reads as the mouse: `position` in window points, `worldPosition` through the
+`Finger` with the same reads as the mouse: `position` in screen units, `worldPosition` through the
 camera, `delta`, the movement this frame, and `isDown`, `isJustPressed` and `isJustReleased`, which
 count fixed steps in FIXED_UPDATE as keys do. Every touch is a new `Finger` object, so two
 references are the same finger when they are the same object, and a game can keep one, such as

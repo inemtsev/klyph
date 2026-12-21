@@ -13,6 +13,8 @@ import klyph.platform.FingerId
 import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.render.Camera
+import klyph.render.ScreenMapping
+import klyph.render.update
 import klyph.render.lookAt
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +32,9 @@ import kotlin.time.Duration.Companion.milliseconds
 class MouseEmulationTest {
     private val events = Events()
     private val camera = Camera(zoom = 1f, viewportWidth = 800f, viewportHeight = 600f).apply { lookAt(400f, 300f) }
-    private var input = Input(events, camera = camera)
+    /** The window, 800 by 600 points at density 1, mapped onto screen units that are points. */
+    private val screen = ScreenMapping().apply { update(pixelWidth = 800, pixelHeight = 600, pixelDensity = 1f) }
+    private var input = Input(events, screen = screen)
 
     /** The platform's clock for the events of the next [frame], which counts the clicks of the mouse a finger drives. */
     private var now = Duration.ZERO
@@ -111,7 +115,7 @@ class MouseEmulationTest {
 
     @Test
     fun noEmulationLeavesTheMouseAlone() {
-        input = Input(events, mouseEmulation = MouseEmulation.NONE, camera = camera)
+        input = Input(events, mouseEmulation = MouseEmulation.NONE, screen = screen)
         frame(down(1, 100f, 100f), move(1, 120f, 100f, 20f, 0f))
         assertEquals(1, input.fingers.size)
         assertNull(input.mouse.fingerOrNull)
@@ -369,7 +373,7 @@ class MouseEmulationTest {
 
     @Test
     fun losingFocusCancelsTheSimulatedFinger() {
-        input = Input(events, touchSimulation = TouchSimulation.MOUSE, camera = camera)
+        input = Input(events, touchSimulation = TouchSimulation.MOUSE, screen = screen)
         frame(PlatformEvent.MouseButtonDown(MouseButton.LEFT, 50f, 50f, clicks = 1))
         val finger = input.fingers.single()
         frame(PlatformEvent.WindowFocusLost)
@@ -389,7 +393,7 @@ class MouseEmulationTest {
 
     @Test
     fun underTouchSimulationTheMouseIsOneFinger() {
-        input = Input(events, touchSimulation = TouchSimulation.MOUSE, camera = camera)
+        input = Input(events, touchSimulation = TouchSimulation.MOUSE, screen = screen)
         val mouse = input.mouse
         frame(PlatformEvent.MouseMoved(50f, 50f, 50f, 50f))
         assertTrue(input.fingers.isEmpty())

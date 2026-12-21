@@ -119,7 +119,8 @@ camera would glide across the level after the hero. Snapping does nothing for an
 
 `DrawSpace.BACKGROUND` puts a canvas quad under the whole world, so a sky takes one call a frame and
 no entity. It works in points from the window's top-left corner, like `SCREEN`, so the camera has no
-effect on it. A frame draws every `BACKGROUND` quad before any world quad, whatever their layers.
+effect on it. With a design size it works in design units, and `app.window.visibleArea` is what to
+cover. A frame draws every `BACKGROUND` quad before any world quad, whatever their layers.
 
 <!-- snippet: sky -->
 ```kotlin

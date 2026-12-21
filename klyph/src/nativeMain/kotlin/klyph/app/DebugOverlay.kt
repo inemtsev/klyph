@@ -3,6 +3,7 @@ package klyph.app
 import klyph.platform.Color
 import klyph.render.Canvas
 import klyph.render.DrawSpace
+import klyph.render.ScreenMapping
 import klyph.text.Font
 import klyph.text.forEachLine
 import klyph.text.lineWidth
@@ -22,14 +23,24 @@ import kotlin.time.Duration
  *
  * While visible, the engine draws it on `App.canvas` after the last [Phase.RENDER] system, in
  * [DrawSpace.SCREEN] at layer [Int.MAX_VALUE] with the built-in font at scale 2, so it covers the
- * game's own screen-space drawing. Its quads count in [FrameStats.spriteCount] and its time in
- * the duration of [Phase.RENDER]. Every number describes the previous frame, as [FrameStats]
- * does; the frame rate and the graph cover the last 60 frames, which the overlay records also
- * while it is hidden. Drawing it allocates nothing once its buffers have grown.
+ * game's own screen-space drawing. With `AppConfig.designSize` it keeps its size in points and sits
+ * at the corner of the part of the safe area that `Window.visibleArea` covers, so never in a bar,
+ * whatever the design units are. Where that part is too narrow for its two columns side by side,
+ * as on a phone held upright, the counts go under the timings. Its
+ * quads count in [FrameStats.spriteCount] and its time in the duration of [Phase.RENDER]. Every
+ * number describes the previous frame, as [FrameStats] does; the frame rate and the graph cover
+ * the last 60 frames, which the overlay records also while it is hidden. Drawing it allocates nothing once its buffers have grown.
  *
  * Not thread-safe; use it from systems only. Has no sample because it needs a running app.
  */
-public class DebugOverlay internal constructor() {
+public class DebugOverlay internal constructor(
+    /**
+     * The app's mapping onto screen units, through which the overlay keeps its size in points and
+     * its place at the visible area's corner when a design size changes the units; `null` draws
+     * it in screen units as they are.
+     */
+    private val screen: ScreenMapping? = null,
+) {
     /**
      * Whether the engine draws the overlay at the end of each frame's [Phase.RENDER]. Starts as
      * `false`; [AppConfig.overlayKey] flips it.
@@ -87,7 +98,11 @@ public class DebugOverlay internal constructor() {
      * Queues the overlay on [canvas], which must be open, with [font] at scale 2: a translucent
      * panel, the two text columns [writeText] fills, one bar per recorded frame and a line at
      * [fixedDelta] across the graph. The panel keeps [MARGIN] from the point ([left], [top]) in
-     * screen points, the corner of the window's safe area. Returns the number of quads queued.
+     * window points, the corner of the window's safe area, and when the safe area's [width], in
+     * points, leaves too little room for the columns side by side, with [MARGIN] on the right too,
+     * the second column goes under the first. With a design size the safe area is first cut to the
+     * visible area, out of any bar, and the quads, laid out in window points, are then mapped into
+     * design units. Returns the number of quads queued.
      */
     internal fun draw(
         canvas: Canvas,
@@ -97,21 +112,40 @@ public class DebugOverlay internal constructor() {
         voices: Int,
         left: Float = 0f,
         top: Float = 0f,
+        width: Float = Float.POSITIVE_INFINITY,
     ): Int {
         val before = canvas.quadCount
         writeText(stats, voices)
         val lineHeight = font.lineHeight * TEXT_SCALE
-        val panelX = left + MARGIN
-        val panelY = top + MARGIN
+        val mapping = screen?.takeIf { it.designSize != null }
+        // The panel's corner and right edge, in window points: the safe area's, or with a design
+        // size the visible area's edge, in screen units, turned into window points through the
+        // mapping's offset and scale when that lies further in. Primitives only, so nothing is boxed.
+        var cornerX = left
+        var cornerY = top
+        var right = left + width
+        if (mapping != null) {
+            val visible = mapping.visibleArea
+            cornerX = maxOf(cornerX, (visible.x - mapping.offsetX) / mapping.scaleX)
+            cornerY = maxOf(cornerY, (visible.y - mapping.offsetY) / mapping.scaleY)
+            right = minOf(right, (visible.x + visible.width - mapping.offsetX) / mapping.scaleX)
+        }
+        val panelX = cornerX + MARGIN
+        val panelY = cornerY + MARGIN
         val textLeft = panelX + PADDING
         val textTop = panelY + PADDING
         val timingsWidth = font.widestLine(timings) * TEXT_SCALE
         val countsWidth = font.widestLine(counts) * TEXT_SCALE
-        val rows = maxOf(timings.lineCount(), counts.lineCount())
+        val graphWidth = FRAME_COUNT * BAR_WIDTH
+        val sideBySideWidth = 2f * PADDING + maxOf(timingsWidth + COLUMN_GAP + countsWidth, graphWidth)
+        // The counts go under the timings when the columns side by side would cross the safe area's right edge.
+        val isStacked = panelX + sideBySideWidth + MARGIN > right
+        val timingsRows = timings.lineCount()
+        val countsRows = counts.lineCount()
+        val rows = if (isStacked) timingsRows + countsRows else maxOf(timingsRows, countsRows)
         val graphTop = textTop + rows * lineHeight + GRAPH_GAP
         val graphBottom = graphTop + GRAPH_HEIGHT
-        val graphWidth = FRAME_COUNT * BAR_WIDTH
-        val panelWidth = 2f * PADDING + maxOf(timingsWidth + COLUMN_GAP + countsWidth, graphWidth)
+        val panelWidth = if (isStacked) 2f * PADDING + maxOf(timingsWidth, countsWidth, graphWidth) else sideBySideWidth
         val panelHeight = graphBottom + PADDING - panelY
 
         val screen = DrawSpace.SCREEN
@@ -120,8 +154,9 @@ public class DebugOverlay internal constructor() {
             color = PANEL_COLOR, layer = LAYER, space = screen,
         )
         canvas.drawText(font, timings, x = textLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
-        val countsLeft = textLeft + timingsWidth + COLUMN_GAP
-        canvas.drawText(font, counts, x = countsLeft, y = textTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
+        val countsLeft = if (isStacked) textLeft else textLeft + timingsWidth + COLUMN_GAP
+        val countsTop = if (isStacked) textTop + timingsRows * lineHeight else textTop
+        canvas.drawText(font, counts, x = countsLeft, y = countsTop, scale = TEXT_SCALE, layer = LAYER, space = screen)
 
         val fixedNanos = fixedDelta.inWholeNanoseconds
         val frames = frameTimes.count
@@ -137,7 +172,19 @@ public class DebugOverlay internal constructor() {
         }
         val lineY = graphBottom - barHeight(fixedNanos)
         canvas.drawRect(x = textLeft, y = lineY, width = graphWidth, height = 1f, color = LINE_COLOR, layer = LAYER, space = screen)
+        mapping?.let { mapQuads(canvas, from = before, it) }
         return canvas.quadCount - before
+    }
+
+    /** Maps the quads of [canvas] from number [from] on, laid out in window points, into screen units through [mapping]. */
+    private fun mapQuads(canvas: Canvas, from: Int, mapping: ScreenMapping) {
+        canvas.quads.mapUnrotated(
+            from = from,
+            scaleX = mapping.scaleX,
+            offsetX = mapping.offsetX,
+            scaleY = mapping.scaleY,
+            offsetY = mapping.offsetY,
+        )
     }
 
     /** Returns `DebugOverlay(isVisible=false)`. The format may change. */

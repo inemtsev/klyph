@@ -2,16 +2,24 @@ package klyph.app
 
 import klyph.platform.Color
 import klyph.render.Canvas
+import klyph.render.DesignSize
 import klyph.render.DrawSpace
+import klyph.render.ScaleMode
+import klyph.render.ScreenMapping
+import klyph.math.Rect
+import klyph.render.update
 import klyph.render.SPRITE_RECORD_FLOATS
 import klyph.render.Texture
 import klyph.text.BuiltInFont
 import kotlin.math.abs
+import kotlin.native.runtime.GC
+import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -110,6 +118,174 @@ class DebugOverlayTest {
         assertEquals(channelsOf(DebugOverlay.LINE_COLOR), colorOf(canvas, line))
         assertEquals(180f, recordOf(canvas, line, 4))
         assertEquals(1f, recordOf(canvas, line, 5))
+    }
+
+    @Test
+    fun drawKeepsPointsAtTheVisibleCornerWithADesignSize() {
+        // A 320 by 180 design in FIT, in 640 by 400 points: 2 points per unit, the design rectangle 20 points down.
+        val screen = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        screen.update(pixelWidth = 1280, pixelHeight = 800, pixelDensity = 2f)
+        val plain = Canvas(builtIn.whitePixel).apply { open() }
+        val mapped = Canvas(builtIn.whitePixel).apply { open() }
+        val stats = publishedStats()
+        DebugOverlay().draw(plain, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        DebugOverlay(screen).draw(mapped, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        assertEquals(plain.quadCount, mapped.quadCount)
+        for (i in 0 until plain.quadCount) {
+            // Half a design unit per point, from the visible area's corner, design (0, 0).
+            assertEquals(recordOf(plain, i, 0) * 0.5f, recordOf(mapped, i, 0))
+            assertEquals(recordOf(plain, i, 1) * 0.5f, recordOf(mapped, i, 1))
+            assertEquals(recordOf(plain, i, 4) * 0.5f, recordOf(mapped, i, 4))
+            assertEquals(recordOf(plain, i, 5) * 0.5f, recordOf(mapped, i, 5))
+            assertEquals(recordOf(plain, i, 6), recordOf(mapped, i, 6), "The origin stays.")
+        }
+    }
+
+    @Test
+    fun drawStaysInsideTheSafeAreaAndOutOfTheBarsWithADesignSize() {
+        val stats = publishedStats()
+        // EXPAND on the phone, 844 by 390 points with 59 kept clear on the left: the panel starts 8 points inside the safe area.
+        val expand = ScreenMapping(DesignSize(640, 360))
+        expand.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val wide = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay(expand).draw(wide, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f)
+        val panelLeft = recordOf(wide, 0, 0) - 0.5f * recordOf(wide, 0, 4)
+        val panelTop = recordOf(wide, 0, 1) - 0.5f * recordOf(wide, 0, 5)
+        assertTrue(abs(expand.xOf(67f) - panelLeft) < 0.001f, "Panel left $panelLeft.")
+        assertTrue(abs(expand.yOf(8f) - panelTop) < 0.001f, "Panel top $panelTop.")
+        // FIT with bars wider than the inset: the panel starts 8 points inside the bar's edge instead.
+        val fit = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        fit.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val barred = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay(fit).draw(barred, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f)
+        val fitLeft = recordOf(barred, 0, 0) - 0.5f * recordOf(barred, 0, 4)
+        val fitTop = recordOf(barred, 0, 1) - 0.5f * recordOf(barred, 0, 5)
+        assertTrue(abs(fitLeft - 8f * fit.scaleX) < 0.01f, "Panel left $fitLeft, 8 points from the design rectangle's left edge.")
+        assertTrue(abs(fitTop - 8f * fit.scaleY) < 0.01f, "Panel top $fitTop.")
+    }
+
+    @Test
+    fun drawStacksTheColumnsInANarrowSafeArea() {
+        val stats = publishedStats()
+        val glyphs = { overlay: DebugOverlay -> overlay.timings.count { it != ' ' && it != '\n' } }
+        // A wide safe area, with room for both columns, is drawn as with no width given.
+        val unbounded = DebugOverlay()
+        val open = Canvas(builtIn.whitePixel).apply { open() }
+        unbounded.draw(open, font, stats, fixedDelta = 16.milliseconds, voices = 0)
+        val wide = Canvas(builtIn.whitePixel).apply { open() }
+        DebugOverlay().draw(wide, font, stats, fixedDelta = 16.milliseconds, voices = 0, width = 1280f)
+        assertEquals(open.quadCount, wide.quadCount)
+        for (i in 0 until open.quadCount * SPRITE_RECORD_FLOATS) assertEquals(open.quads.records[i], wide.quads.records[i])
+
+        // An iPhone held upright: 402 points wide, too narrow for 608 points of columns.
+        val overlay = DebugOverlay()
+        val narrow = Canvas(builtIn.whitePixel).apply { open() }
+        overlay.draw(narrow, font, stats, fixedDelta = 16.milliseconds, voices = 0, left = 0f, top = 62f, width = 402f)
+        assertEquals(open.quadCount, narrow.quadCount)
+        val panelLeft = recordOf(narrow, 0, 0) - 0.5f * recordOf(narrow, 0, 4)
+        val panelRight = recordOf(narrow, 0, 0) + 0.5f * recordOf(narrow, 0, 4)
+        assertEquals(8f, panelLeft)
+        assertTrue(panelRight <= 402f - 8f, "Panel right $panelRight.")
+        // The bars and the line stay inside the panel, and the counts start at the timings' left edge, below them.
+        val panelBottom = recordOf(narrow, 0, 1) + 0.5f * recordOf(narrow, 0, 5)
+        val allGlyphs = (overlay.timings.toString() + overlay.counts).count { it != ' ' && it != '\n' }
+        for (i in 1 + allGlyphs until narrow.quadCount) {
+            val right = recordOf(narrow, i, 0) + 0.5f * recordOf(narrow, i, 4)
+            val bottom = recordOf(narrow, i, 1) + 0.5f * recordOf(narrow, i, 5)
+            assertTrue(right <= panelRight && bottom <= panelBottom, "Quad $i ends at ($right, $bottom).")
+        }
+        val firstTiming = 1
+        val firstCount = 1 + glyphs(overlay)
+        val lineHeight = font.lineHeight * DebugOverlay.TEXT_SCALE
+        assertEquals(recordOf(narrow, firstTiming, 0), recordOf(narrow, firstCount, 0), "The 'e' of entities sits under the 'f' of fps.")
+        assertEquals(recordOf(narrow, firstTiming, 1) + 11 * lineHeight, recordOf(narrow, firstCount, 1))
+        // The graph moves down by the five rows of counts.
+        val line = narrow.quadCount - 1
+        assertEquals(recordOf(open, line, 1) + 62f + 5 * lineHeight, recordOf(narrow, line, 1))
+    }
+
+    @Test
+    fun drawStacksTheColumnsWhereTheVisibleAreaIsNarrowWithADesignSize() {
+        // A 180 by 320 FIT design on the upright phone: 402 by 874 points, the design rectangle 402 points wide.
+        val screen = ScreenMapping(DesignSize(180, 320, ScaleMode.FIT))
+        screen.update(pixelWidth = 1206, pixelHeight = 2622, pixelDensity = 3f, area = Rect(0f, 62f, 402f, 778f))
+        val canvas = Canvas(builtIn.whitePixel).apply { open() }
+        val overlay = DebugOverlay(screen)
+        overlay.draw(canvas, font, publishedStats(), fixedDelta = 16.milliseconds, voices = 0, left = 0f, top = 62f, width = 402f)
+        val panelRight = recordOf(canvas, 0, 0) + 0.5f * recordOf(canvas, 0, 4)
+        val visible = screen.visibleArea
+        assertTrue(panelRight <= visible.x + visible.width, "Panel right $panelRight inside $visible.")
+    }
+
+    @Test
+    fun drawStaysInsideTheSafeAreaUnderStretch() {
+        // STRETCH on the landscape phone: 59 points kept clear left and right, 21 at the bottom.
+        val screen = ScreenMapping(DesignSize(640, 360, ScaleMode.STRETCH))
+        screen.update(pixelWidth = 2532, pixelHeight = 1170, pixelDensity = 3f, area = Rect(59f, 0f, 726f, 369f))
+        val canvas = Canvas(builtIn.whitePixel).apply { open() }
+        val overlay = DebugOverlay(screen)
+        overlay.draw(canvas, font, publishedStats(), fixedDelta = 16.milliseconds, voices = 0, left = 59f, top = 0f, width = 726f)
+        val panelLeft = recordOf(canvas, 0, 0) - 0.5f * recordOf(canvas, 0, 4)
+        val panelTop = recordOf(canvas, 0, 1) - 0.5f * recordOf(canvas, 0, 5)
+        val panelWidth = recordOf(canvas, 0, 4)
+        // 8 points in from the safe area's corner, which is the design rectangle's, keeping its size in points.
+        assertTrue(abs(panelLeft - 8f * screen.scaleX) < 0.01f, "Panel left $panelLeft.")
+        assertTrue(abs(panelTop - 8f * screen.scaleY) < 0.01f, "Panel top $panelTop.")
+        assertTrue(abs(panelWidth - 624f * screen.scaleX) < 0.01f, "Panel width $panelWidth, side by side.")
+        assertTrue(screen.scaleX != screen.scaleY, "STRETCH scales the axes apart here.")
+    }
+
+    /**
+     * Drawing the overlay, with and without a design size, makes no object once its buffers have
+     * grown. The count is the garbage collector's, as in klyph-physics' `AllocationTest`; the
+     * drawing needs no window, only the quads it queues.
+     */
+    @Test
+    fun drawAllocatesNothingOnceTheBuffersHaveGrown() {
+        val screen = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        screen.update(pixelWidth = 1280, pixelHeight = 800, pixelDensity = 2f)
+        val stats = publishedStats()
+        val canvas = Canvas(builtIn.whitePixel)
+        val frames = 2_000
+        for (overlay in listOf(DebugOverlay(), DebugOverlay(screen))) {
+            overlay.record(10.milliseconds)
+            fun drawFrames() {
+                repeat(frames) {
+                    canvas.open()
+                    overlay.draw(canvas, font, stats, fixedDelta = 16.milliseconds, voices = 3, left = 4f, top = 2f, width = 500f)
+                    canvas.finish()
+                }
+            }
+            drawFrames()
+            val count = allocationsOf { drawFrames() }
+            assertTrue(count < frames / 10, "$frames frames of $overlay made $count objects.")
+        }
+    }
+
+    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
+    private fun allocationsOf(block: () -> Unit): Long {
+        val interval = GC.regularGCInterval
+        val target = GC.targetHeapBytes
+        val autotune = GC.autotune
+        GC.autotune = false
+        GC.regularGCInterval = 24.hours
+        GC.targetHeapBytes = 1L shl 34
+        try {
+            GC.collect()
+            val before = checkNotNull(GC.lastGCInfo)
+            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
+            block()
+            GC.collect()
+            val after = checkNotNull(GC.lastGCInfo)
+            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
+            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
+            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
+            return swept + (keptAfter - keptBefore)
+        } finally {
+            GC.regularGCInterval = interval
+            GC.targetHeapBytes = target
+            GC.autotune = autotune
+        }
     }
 
     @Test

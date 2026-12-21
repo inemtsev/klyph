@@ -18,6 +18,7 @@ import klyph.platform.PlatformEvent
 import klyph.platform.PlatformEventKind
 import klyph.platform.Scancode
 import klyph.render.Camera
+import klyph.render.ScreenMapping
 import kotlin.experimental.ExperimentalNativeApi
 import kotlin.time.Duration
 
@@ -47,10 +48,11 @@ public class Input internal constructor(
     /** Whether the mouse acts as a finger, from `AppConfig.touchSimulation`. */
     private val touchSimulation: TouchSimulation = TouchSimulation.NONE,
     /**
-     * The camera whose viewport, the window's size in points, the mouse a finger drives is kept
-     * inside, as SDL keeps its own; `null` keeps it only from going left of or above the window.
+     * Maps the window points the platform reports onto screen units, design units with a design
+     * size, as each event comes in, and gives the window's edges the mouse a finger drives is kept
+     * inside, as SDL keeps its own. The default is the identity with no right or bottom edge.
      */
-    private val camera: Camera? = null,
+    private val screen: ScreenMapping = ScreenMapping(),
 ) {
     private val connected = ArrayList<Gamepad>()
     private val clock = StepClock()
@@ -63,7 +65,15 @@ public class Input internal constructor(
     public val mouse: Mouse = Mouse(clock)
 
     /** The mouse as a finger drives it. */
-    private val emulated = EmulatedMouse(mouse, events, camera)
+    private val emulated = EmulatedMouse(mouse, events, screen)
+
+    // The mapping the positions held were converted with, so [followScreen] can convert them again
+    // when the window changes size.
+    private var screenVersion = screen.version
+    private var screenScaleX = screen.scaleX
+    private var screenScaleY = screen.scaleY
+    private var screenOffsetX = screen.offsetX
+    private var screenOffsetY = screen.offsetY
 
     /**
      * The connected gamepads, in the order they were connected. The list is a read-only view that
@@ -167,20 +177,28 @@ public class Input internal constructor(
 
     /**
      * Applies the current event on [pump] to the input state without allocating a [PlatformEvent],
-     * publishing the mouse and finger events it makes.
+     * publishing the mouse and finger events it makes. Positions and movements arrive in window
+     * points and are turned into screen units first; the wheel is not a position and stays as it is.
      */
     internal fun handle(pump: EventPump) {
+        followScreen()
         when (pump.eventKind) {
             PlatformEventKind.KEY_DOWN -> pressKey(pump.scancode, pump.isRepeat)
             PlatformEventKind.KEY_UP -> keyboard.release(pump.scancode)
-            PlatformEventKind.MOUSE_MOVED -> moveMouse(pump.mouseX, pump.mouseY, pump.mouseDx, pump.mouseDy)
-            PlatformEventKind.MOUSE_BUTTON_DOWN -> pressMouse(pump.mouseButton, pump.mouseX, pump.mouseY, pump.mouseClicks, pump.timestamp)
-            PlatformEventKind.MOUSE_BUTTON_UP -> releaseMouse(pump.mouseButton, pump.mouseX, pump.mouseY)
+            PlatformEventKind.MOUSE_MOVED ->
+                moveMouse(screen.xOf(pump.mouseX), screen.yOf(pump.mouseY), pump.mouseDx * screen.scaleX, pump.mouseDy * screen.scaleY)
+            PlatformEventKind.MOUSE_BUTTON_DOWN ->
+                pressMouse(pump.mouseButton, screen.xOf(pump.mouseX), screen.yOf(pump.mouseY), pump.mouseClicks, pump.timestamp)
+            PlatformEventKind.MOUSE_BUTTON_UP -> releaseMouse(pump.mouseButton, screen.xOf(pump.mouseX), screen.yOf(pump.mouseY))
             PlatformEventKind.MOUSE_WHEEL -> scrollMouse(pump.mouseDx, pump.mouseDy)
-            PlatformEventKind.FINGER_DOWN -> touch(pump.fingerId, pump.fingerX, pump.fingerY, pump.timestamp)
-            PlatformEventKind.FINGER_MOVED -> moveFinger(pump.fingerId, pump.fingerX, pump.fingerY, pump.fingerDx, pump.fingerDy)
-            PlatformEventKind.FINGER_UP -> liftFinger(pump.fingerId, pump.fingerX, pump.fingerY, cancelled = false)
-            PlatformEventKind.FINGER_CANCELLED -> liftFinger(pump.fingerId, pump.fingerX, pump.fingerY, cancelled = true)
+            PlatformEventKind.FINGER_DOWN -> touch(pump.fingerId, screen.xOf(pump.fingerX), screen.yOf(pump.fingerY), pump.timestamp)
+            PlatformEventKind.FINGER_MOVED -> moveFinger(
+                pump.fingerId, screen.xOf(pump.fingerX), screen.yOf(pump.fingerY),
+                pump.fingerDx * screen.scaleX, pump.fingerDy * screen.scaleY,
+            )
+            PlatformEventKind.FINGER_UP -> liftFinger(pump.fingerId, screen.xOf(pump.fingerX), screen.yOf(pump.fingerY), cancelled = false)
+            PlatformEventKind.FINGER_CANCELLED ->
+                liftFinger(pump.fingerId, screen.xOf(pump.fingerX), screen.yOf(pump.fingerY), cancelled = true)
             PlatformEventKind.WINDOW_FOCUS_LOST -> releaseAll()
             else -> handleGamepad(pump)
         }
@@ -203,17 +221,20 @@ public class Input internal constructor(
      * drives. Events that carry no input state are ignored.
      */
     internal fun handle(event: PlatformEvent, timestamp: Duration = Duration.ZERO) {
+        followScreen()
         when (event) {
             is PlatformEvent.KeyDown -> pressKey(event.scancode, event.isRepeat)
             is PlatformEvent.KeyUp -> keyboard.release(event.scancode)
-            is PlatformEvent.MouseMoved -> moveMouse(event.x, event.y, event.dx, event.dy)
-            is PlatformEvent.MouseButtonDown -> pressMouse(event.button, event.x, event.y, event.clicks, timestamp)
-            is PlatformEvent.MouseButtonUp -> releaseMouse(event.button, event.x, event.y)
+            is PlatformEvent.MouseMoved ->
+                moveMouse(screen.xOf(event.x), screen.yOf(event.y), event.dx * screen.scaleX, event.dy * screen.scaleY)
+            is PlatformEvent.MouseButtonDown -> pressMouse(event.button, screen.xOf(event.x), screen.yOf(event.y), event.clicks, timestamp)
+            is PlatformEvent.MouseButtonUp -> releaseMouse(event.button, screen.xOf(event.x), screen.yOf(event.y))
             is PlatformEvent.MouseWheelScrolled -> scrollMouse(event.dx, event.dy)
-            is PlatformEvent.FingerDown -> touch(event.id, event.x, event.y, timestamp)
-            is PlatformEvent.FingerMoved -> moveFinger(event.id, event.x, event.y, event.dx, event.dy)
-            is PlatformEvent.FingerUp -> liftFinger(event.id, event.x, event.y, cancelled = false)
-            is PlatformEvent.FingerCancelled -> liftFinger(event.id, event.x, event.y, cancelled = true)
+            is PlatformEvent.FingerDown -> touch(event.id, screen.xOf(event.x), screen.yOf(event.y), timestamp)
+            is PlatformEvent.FingerMoved ->
+                moveFinger(event.id, screen.xOf(event.x), screen.yOf(event.y), event.dx * screen.scaleX, event.dy * screen.scaleY)
+            is PlatformEvent.FingerUp -> liftFinger(event.id, screen.xOf(event.x), screen.yOf(event.y), cancelled = false)
+            is PlatformEvent.FingerCancelled -> liftFinger(event.id, screen.xOf(event.x), screen.yOf(event.y), cancelled = true)
             is PlatformEvent.GamepadConnected -> connect(event.id, event.name)
             is PlatformEvent.GamepadDisconnected -> disconnect(event.id)
             is PlatformEvent.GamepadButtonDown -> pressGamepad(event.id, event.button)
@@ -362,11 +383,49 @@ public class Input internal constructor(
 
     /**
      * Finishes the frame's update: publishes the mouse's vectors and computes its world position
-     * and the fingers' through [camera], whose screen coordinates are points.
+     * and the fingers' through [camera], whose screen coordinates are the screen units the
+     * positions are in.
      */
     internal fun endFrame(camera: Camera) {
+        followScreen()
         mouse.endFrame(camera)
         touches.endFrame(camera)
+    }
+
+    /**
+     * Converts the mouse's position and the position of every finger that is down or lifted in this
+     * frame again when the screen mapping changed since the positions were converted, as a resize
+     * does with a design size, so they keep pointing at the same place in the window without
+     * waiting for the next motion. A finger that lifted in an earlier frame and is only listed until
+     * a fixed step has seen the lift keeps the position and world position it lifted at, which
+     * [Finger.endFrame] no longer computes for it either. Publishes no event and allocates nothing.
+     */
+    private fun followScreen() {
+        if (screen.version == screenVersion) return
+        screenVersion = screen.version
+        val scaleX = screenScaleX
+        val scaleY = screenScaleY
+        val offsetX = screenOffsetX
+        val offsetY = screenOffsetY
+        screenScaleX = screen.scaleX
+        screenScaleY = screen.scaleY
+        screenOffsetX = screen.offsetX
+        screenOffsetY = screen.offsetY
+        // Converting there and back would round, so positions stay as they are when nothing moved.
+        val isSameScale = scaleX == screenScaleX && scaleY == screenScaleY
+        val isSameOffset = offsetX == screenOffsetX && offsetY == screenOffsetY
+        if (isSameScale && isSameOffset) return
+        if (mouse.hasPosition) {
+            mouse.moveTo(screen.xOf((mouse.x - offsetX) / scaleX), screen.yOf((mouse.y - offsetY) / scaleY))
+        }
+        emulated.followScreen(scaleX, scaleY, offsetX, offsetY)
+        val fingers = touches.list
+        for (i in 0 until fingers.size) {
+            val finger = fingers[i]
+            // A finger that lifted in an earlier frame keeps the position and world position it lifted at.
+            if (!finger.isLive) continue
+            finger.moveTo(screen.xOf((finger.x - offsetX) / scaleX), screen.yOf((finger.y - offsetY) / scaleY))
+        }
     }
 
     override fun toString(): String =

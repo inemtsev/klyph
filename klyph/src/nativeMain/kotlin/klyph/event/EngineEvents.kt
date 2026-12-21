@@ -43,8 +43,8 @@ public class WindowResized(
  * with a different density. [pixelDensity] is the new number of pixels per point, as in
  * [klyph.platform.Window.pixelDensity].
  *
- * `App.camera` works in points, so the view keeps its framing without a change to its zoom; the
- * renderer draws the same points with the new number of pixels.
+ * `App.camera` works in screen units, points or design units, so the view keeps its framing
+ * without a change to its zoom; the renderer draws the same units with the new number of pixels.
  */
 public class WindowDensityChanged(
     /** The new number of pixels per point: 2 on a Retina display, 1 on a standard one. */
@@ -59,17 +59,22 @@ public class WindowDensityChanged(
 
 /**
  * Published when the window's safe area changes: [safeArea] is the new `app.window.safeArea`, the
- * part of the window nothing covers, in points from the window's top-left corner.
+ * part of the window nothing covers, in points from the window's top-left corner, or in design
+ * units with `AppConfig.designSize`, cut to `app.window.visibleArea`. With a design size it is
+ * also published when a resize or a density change gives the same area another place in design
+ * units, since that is the rectangle a game reads.
  *
+ * The engine publishes it at most once a frame, after all of the frame's window events, with the
+ * area `app.window.safeArea` returns then, and only when that differs from the area last published.
  * On an iPhone or iPad a turn publishes [WindowResized] and this event when the size or the area
- * changes, as between portrait and landscape, and may publish nothing between the two
- * landscapes. The first frame may publish it once as the system lays the window out. On a
- * desktop the safe area is the whole window, so a resize publishes it in the same frame as [WindowResized].
+ * changes, as between portrait and landscape, and may publish nothing between the
+ * two landscapes. The first frame may publish it once as the system lays the window out. On a
+ * desktop the safe area is the whole window, so every resize publishes it after [WindowResized].
  *
  * @sample samples.event.EventBus.windowSafeAreaChanged
  */
 public class WindowSafeAreaChanged(
-    /** The new safe area, in points from the window's top-left corner. */
+    /** The new safe area, in points from the window's top-left corner or in design units. */
     public val safeArea: Rect,
 ) {
     override fun equals(other: Any?): Boolean = other is WindowSafeAreaChanged && other.safeArea == safeArea
@@ -117,7 +122,7 @@ public class KeyReleased(
 }
 
 /**
- * Published when the mouse moves to ([x], [y]) in window points, by [dx] and [dy] points since
+ * Published when the mouse moves to ([x], [y]) in screen units, by [dx] and [dy] screen units since
  * the previous move. Positive [dx] is to the right and positive [dy] is down.
  *
  * Several moves can arrive in one frame; `App.input.mouse` holds the last position and the summed
@@ -126,13 +131,13 @@ public class KeyReleased(
  * the mouse there unless it is there already, and as it moves.
  */
 public class MouseMoved(
-    /** The new horizontal position in window points. */
+    /** The new horizontal position in screen units. */
     public val x: Float,
-    /** The new vertical position in window points. */
+    /** The new vertical position in screen units. */
     public val y: Float,
-    /** The horizontal movement since the previous move, in points. */
+    /** The horizontal movement since the previous move, in screen units. */
     public val dx: Float,
-    /** The vertical movement since the previous move, in points. */
+    /** The vertical movement since the previous move, in screen units. */
     public val dy: Float,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -144,7 +149,7 @@ public class MouseMoved(
 }
 
 /**
- * Published when [button] goes down with the mouse at ([x], [y]) in window points. [clicks]
+ * Published when [button] goes down with the mouse at ([x], [y]) in screen units. [clicks]
  * counts presses in quick succession: 1 for a single click, 2 for a double click, and so on.
  *
  * On a touch screen it is also published, for [MouseButton.LEFT], when the finger that drives the
@@ -155,9 +160,9 @@ public class MouseMoved(
 public class MouseButtonPressed(
     /** The button that went down. */
     public val button: MouseButton,
-    /** The horizontal position in window points. */
+    /** The horizontal position in screen units. */
     public val x: Float,
-    /** The vertical position in window points. */
+    /** The vertical position in screen units. */
     public val y: Float,
     /** The number of presses in quick succession, 1 for a single click. */
     public val clicks: Int,
@@ -172,16 +177,16 @@ public class MouseButtonPressed(
 }
 
 /**
- * Published when [button] goes up with the mouse at ([x], [y]) in window points, and on a touch
+ * Published when [button] goes up with the mouse at ([x], [y]) in screen units, and on a touch
  * screen when the finger that drives the mouse lifts or its touch is cancelled. Then ([x], [y]) is
  * where the mouse is, kept inside the window, which can differ from the point of the lift.
  */
 public class MouseButtonReleased(
     /** The button that went up. */
     public val button: MouseButton,
-    /** The horizontal position in window points. */
+    /** The horizontal position in screen units. */
     public val x: Float,
-    /** The vertical position in window points. */
+    /** The vertical position in screen units. */
     public val y: Float,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -211,7 +216,7 @@ public class MouseWheelScrolled(
 }
 
 /**
- * Published when [finger] touches the screen at ([x], [y]) in window points. The finger is in
+ * Published when [finger] touches the screen at ([x], [y]) in screen units. The finger is in
  * `App.input.fingers` by the time the event is read; it moves on, while the event keeps the
  * position of the touch.
  *
@@ -222,9 +227,9 @@ public class MouseWheelScrolled(
 public class FingerPressed(
     /** The finger that touched the screen. */
     public val finger: Finger,
-    /** The horizontal position of the touch in window points. */
+    /** The horizontal position of the touch in screen units. */
     public val x: Float,
-    /** The vertical position of the touch in window points. */
+    /** The vertical position of the touch in screen units. */
     public val y: Float,
 ) {
     override fun equals(other: Any?): Boolean = other is FingerPressed && finger === other.finger && x.equals(other.x) && y.equals(other.y)
@@ -235,8 +240,8 @@ public class FingerPressed(
 }
 
 /**
- * Published when [finger] moves on the screen to ([x], [y]) in window points, by [dx] and [dy]
- * points since its previous event. Positive [dx] is to the right and positive [dy] is down.
+ * Published when [finger] moves on the screen to ([x], [y]) in screen units, by [dx] and [dy]
+ * screen units since its previous event. Positive [dx] is to the right and positive [dy] is down.
  *
  * Several moves can arrive in one frame; the finger holds the last position and the summed
  * movement. When the finger drives the mouse, a [MouseMoved] is published too.
@@ -244,13 +249,13 @@ public class FingerPressed(
 public class FingerMoved(
     /** The finger that moved. */
     public val finger: Finger,
-    /** The new horizontal position in window points. */
+    /** The new horizontal position in screen units. */
     public val x: Float,
-    /** The new vertical position in window points. */
+    /** The new vertical position in screen units. */
     public val y: Float,
-    /** The horizontal movement since the previous event, in points. */
+    /** The horizontal movement since the previous event, in screen units. */
     public val dx: Float,
-    /** The vertical movement since the previous event, in points. */
+    /** The vertical movement since the previous event, in screen units. */
     public val dy: Float,
 ) {
     override fun equals(other: Any?): Boolean =
@@ -264,7 +269,7 @@ public class FingerMoved(
 }
 
 /**
- * Published when [finger] lifts off the screen at ([x], [y]) in window points, or when the system
+ * Published when [finger] lifts off the screen at ([x], [y]) in screen units, or when the system
  * takes its touch away, as an iPhone does when Control Center opens or a call comes in, and as the
  * window loses focus. Then [isCancelled] is `true`: the player did not lift the finger on purpose,
  * so a game should not act on the lift.
@@ -275,9 +280,9 @@ public class FingerMoved(
 public class FingerReleased(
     /** The finger that lifted. */
     public val finger: Finger,
-    /** The horizontal position of the lift in window points. */
+    /** The horizontal position of the lift in screen units. */
     public val x: Float,
-    /** The vertical position of the lift in window points. */
+    /** The vertical position of the lift in screen units. */
     public val y: Float,
     /** `true` when the system took the touch away instead of the player lifting the finger. */
     public val isCancelled: Boolean,

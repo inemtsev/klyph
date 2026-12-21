@@ -14,7 +14,7 @@ object Tuning {
     const val WINDOW_WIDTH = 1280
     const val WINDOW_HEIGHT = 720
 
-    /** The world is one screen: the camera fits this area into the window, whatever its size. */
+    /** The world is one screen and the game's design size: the engine fits it into the window, whatever its size. */
     const val WORLD_WIDTH = 1280f
     const val WORLD_HEIGHT = 720f
 
@@ -127,7 +127,7 @@ object Tuning {
     val CRUMB_MIN_LIFETIME: Duration = 300.milliseconds
     val CRUMB_MAX_LIFETIME: Duration = 600.milliseconds
 
-    // Screen text, in points from the window's top-left corner, with the built-in 8x8 font.
+    // Screen text, in design units from the design rectangle's top-left corner, with the built-in 8x8 font.
     const val TITLE_TEXT_SCALE = 8f
     const val BIG_TEXT_SCALE = 5f
     const val TEXT_SCALE = 3f

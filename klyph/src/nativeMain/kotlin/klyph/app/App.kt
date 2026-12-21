@@ -14,6 +14,8 @@ import klyph.platform.PresentMode
 import klyph.platform.Window
 import klyph.render.Camera
 import klyph.render.Canvas
+import klyph.render.ScreenMapping
+import klyph.render.lookAt
 import klyph.scene.Scene
 import klyph.scene.SceneHost
 import klyph.scene.SceneStack
@@ -38,8 +40,9 @@ public class App internal constructor(
     public val config: AppConfig,
     /**
      * The window frames are presented to. Its size is `window.width` by `window.height` points and
-     * its drawable size `window.pixelWidth` by `window.pixelHeight` pixels. The engine closes it;
-     * do not call `close`.
+     * its drawable size `window.pixelWidth` by `window.pixelHeight` pixels, with or without a design
+     * size; `window.visibleArea` is the part of it the game sees, in screen units. The engine closes
+     * it; do not call `close`.
      */
     public val window: Window,
     /**
@@ -60,9 +63,14 @@ public class App internal constructor(
      * world (0, 0) is the window's top-left corner. To show the world twice as large, set its zoom
      * to 2. The renderer turns points into pixels, so a change of density leaves the zoom alone.
      *
-     * The engine keeps its viewport equal to the window's size in points and never moves it; move,
-     * zoom or rotate it from a system, such as a [Phase.LATE_UPDATE] system that follows the player,
-     * and shake it with its `offsetX` and `offsetY`. They keep their value until the game changes
+     * With [AppConfig.designSize] one world unit at zoom 1 is one design unit instead, and the
+     * camera starts centered on the design rectangle, so world (0, 0) is its top-left corner and
+     * the world lines up with `DrawSpace.SCREEN`. The viewport is then `Window.visibleArea`, in
+     * design units, and the camera's center appears at the design rectangle's center.
+     *
+     * The engine keeps its viewport current as the window changes size and never moves the
+     * camera; move, zoom or rotate it from a system, such as a [Phase.LATE_UPDATE] system that
+     * follows the player, and shake it with its `offsetX` and `offsetY`. They keep their value until the game changes
      * them or a scene transition applies, which sets both to 0.
      */
     public val camera: Camera,
@@ -82,6 +90,18 @@ public class App internal constructor(
      */
     public val storage: Storage,
 ) {
+    /** Maps window points onto screen units, design units with [AppConfig.designSize]; kept current by the frame loop. */
+    internal val screen: ScreenMapping = ScreenMapping(config.designSize).apply {
+        update(window.pixelWidth, window.pixelHeight, window.pixelDensity, window.areaToFitInto())
+    }
+
+    init {
+        screen.applyTo(camera)
+        screen.applyTo(window)
+        val design = config.designSize
+        if (design != null) camera.lookAt(design.width * 0.5f, design.height * 0.5f)
+    }
+
     private val schedule = Schedule()
     private var startupDone = false
     internal var isQuitRequested: Boolean = false
@@ -130,9 +150,10 @@ public class App internal constructor(
      * The keyboard, mouse, finger and gamepad state as of this frame. The engine updates it at the
      * start of [Phase.INPUT], before any system runs, and computes `input.mouse.worldPosition` and
      * every finger's world position through [camera] as it stands then, offset included. It
-     * publishes the mouse and finger events into [events] as it goes.
+     * publishes the mouse and finger events into [events] as it goes. Positions are in screen
+     * units: window points, or design units with [AppConfig.designSize].
      */
-    public val input: Input = Input(events, config.mouseEmulation, config.touchSimulation, camera)
+    public val input: Input = Input(events, config.mouseEmulation, config.touchSimulation, screen)
 
     /**
      * Holds state that belongs to no entity, such as a score or the game's settings, one value per
@@ -171,20 +192,21 @@ public class App internal constructor(
 
     /**
      * Queues sprites, rectangles and text to draw this frame without entities, in world space
-     * through [camera] or in screen space in points from the window's top-left corner, over the
-     * world or, for a backdrop, under it. Call it from [Phase.RENDER] systems only; anywhere else
-     * it throws [IllegalStateException]. The engine draws what was queued at the end of RENDER,
-     * with the world's sprites, and empties it. `assets.defaultFont` draws text with no font file.
+     * through [camera] or in screen space, in points from the window's top-left corner or in design
+     * units with [AppConfig.designSize], over the world or, for a backdrop, under it. Call it from
+     * [Phase.RENDER] systems only; anywhere else it throws [IllegalStateException]. The engine draws
+     * what was queued at the end of RENDER, with the world's sprites, and empties it. `assets.defaultFont` draws text with no font file.
      */
     public val canvas: Canvas = Canvas(assets.whitePixel)
 
     /**
      * The debug overlay: frame rate, frame and phase times, counts and a frame-time graph in the
-     * window's top-left corner. It starts as [AppConfig.overlay] says, hidden by default;
+     * top-left corner of the part of the safe area that [Window.visibleArea] covers, sized in points
+     * with or without a design size. It starts as [AppConfig.overlay] says, hidden by default;
      * [AppConfig.overlayKey], F3 by default, shows and hides it, and setting `overlay.isVisible`
      * does the same from a system.
      */
-    public val overlay: DebugOverlay = DebugOverlay().apply { isVisible = config.overlay == OverlayStart.VISIBLE }
+    public val overlay: DebugOverlay = DebugOverlay(screen).apply { isVisible = config.overlay == OverlayStart.VISIBLE }
 
     /** The color the next frames are cleared to. Starts as [AppConfig.clearColor]. */
     public var clearColor: Color = config.clearColor

@@ -20,6 +20,7 @@ import klyph.event.WindowFocusLost
 import klyph.event.WindowDensityChanged
 import klyph.event.WindowResized
 import klyph.event.WindowSafeAreaChanged
+import klyph.math.Rect
 import klyph.platform.AudioDevice
 import klyph.platform.EventPump
 import klyph.platform.Files
@@ -39,6 +40,7 @@ import klyph.render.advanceFades
 import klyph.render.advanceSpriteAnimations
 import klyph.render.clampToBounds
 import klyph.render.lookAt
+import klyph.render.pointsOf
 import klyph.scene.SceneHost
 import klyph.scene.SceneStack
 import kotlin.time.Duration
@@ -123,12 +125,16 @@ import kotlin.time.TimeSource
  *
  * The camera starts with the window's size in points as its viewport, zoom 1 so that one world
  * unit is one point, and centered on the middle of the window, so world (0, 0) is the top-left
- * corner. When the window is resized the engine updates the viewport and leaves the camera where
- * it is. When the window's pixel density changes, for example because it moved to another display,
+ * corner. With [AppConfig.designSize] the viewport is in design units and the camera starts on the
+ * design rectangle's center, so world (0, 0) is its top-left corner. When the window is resized
+ * the engine updates the viewport, the design mapping and `App.window.visibleArea`, and leaves the
+ * camera where it is. When the window's pixel density changes, for example because it moved to another display,
  * the view keeps its framing without any change to the zoom, because the renderer turns points
  * into pixels, and the engine publishes `WindowDensityChanged`. When the window's safe area
- * changes, as when a phone turns, the engine publishes `WindowSafeAreaChanged`, once for each area
- * that differs from the one before; the area at startup is `App.window.safeArea`.
+ * changes, as when a phone turns, the engine fits a design size into the new area. Once a frame's
+ * window events are all in, it publishes `WindowSafeAreaChanged` when `App.window.safeArea`, in
+ * screen units, differs from the area last published, so at most once a frame; the area at
+ * startup is `App.window.safeArea`.
  *
  * The window opens in [AppConfig.windowMode] with [AppConfig.cursor] applied. When
  * [AppConfig.screenshot] names a frame, the engine calls `App.window.capture` during that frame,
@@ -245,8 +251,17 @@ private fun openWindow(config: AppConfig): Window {
 }
 
 /**
+ * Returns the part of the window, in points from its top-left corner, that a design size's design
+ * rectangle is fitted into: the window's safe area, read from the system now, so it is never older
+ * than the event being handled.
+ */
+internal fun Window.areaToFitInto(): Rect =
+    Rect(safeAreaX.toFloat(), safeAreaY.toFloat(), safeAreaWidth.toFloat(), safeAreaHeight.toFloat())
+
+/**
  * Returns a camera at zoom 1, so one world unit is one point, whose viewport is [window]'s drawable
- * size in points, positioned so that world (0, 0) is the window's top-left corner.
+ * size in points, positioned so that world (0, 0) is the window's top-left corner. With a design
+ * size, [App] gives it the design viewport and centers it on the design rectangle.
  */
 private fun startCamera(window: Window): Camera {
     val density = window.pixelDensity
@@ -256,12 +271,6 @@ private fun startCamera(window: Window): Camera {
         lookAt(width / 2f, height / 2f)
     }
 }
-
-/**
- * Returns [pixels] in points at [density] pixels per point, at least 1, the size the sprite pass
- * gives `DrawSpace.SCREEN`, so the camera's viewport and the screen projection agree.
- */
-private fun pointsOf(pixels: Int, density: Float): Float = (pixels / density).coerceAtLeast(1f)
 
 /**
  * Returns [AppConfig.frameDelta] when the config sets one, and otherwise [measured], the real
@@ -305,6 +314,16 @@ internal fun SceneStack.applyFrameTransitions(host: SceneHost, camera: Camera) {
     applyTransitions(host)
 }
 
+/** Reads [window]'s safe area from the system on every call. */
+private class WindowSafeArea(private val window: Window) : SafeAreaSource {
+    override val safeAreaX: Int get() = window.safeAreaX
+    override val safeAreaY: Int get() = window.safeAreaY
+    override val safeAreaWidth: Int get() = window.safeAreaWidth
+    override val safeAreaHeight: Int get() = window.safeAreaHeight
+
+    override fun toString(): String = "WindowSafeArea(window=$window)"
+}
+
 /**
  * Pauses and resumes [device], the app's audio device, or does nothing without one. A device that
  * refuses prints one line to standard error and the app goes on, because the switch runs while the
@@ -345,17 +364,24 @@ private class FrameLoop(
     /** [translatePlatformEvents] as a function value, made once so no frame allocates one. */
     private val translate: () -> Unit = ::translatePlatformEvents
 
-    /** The window's pixel density the camera's viewport was last computed with. */
-    private var pixelDensity = app.window.pixelDensity
-
-    /** The window's drawable width in pixels, as the last resize reported it. */
-    private var pixelWidth = app.window.pixelWidth
-
-    /** The window's drawable height in pixels, as the last resize reported it. */
-    private var pixelHeight = app.window.pixelHeight
-
-    /** The window's safe area as last published, or as read at the start; see [Window.safeArea]. */
-    private val safeArea = app.window.run { SafeAreaState(safeAreaX, safeAreaY, safeAreaWidth, safeAreaHeight) }
+    /**
+     * The window's size, density and safe area as the window events left them, with [App.screen]
+     * fitted to them. It decides, once a frame's events are in, whether the safe area a game reads
+     * moved, after the platform reports a new area, and with a design size also after a resize, a
+     * density change or the sprite pass's refit changed the scale.
+     */
+    private val windowState = WindowState(
+        screen = app.screen,
+        source = WindowSafeArea(app.window),
+        pixelWidth = app.window.pixelWidth,
+        pixelHeight = app.window.pixelHeight,
+        pixelDensity = app.window.pixelDensity,
+        // The camera and the window take every new fit, as the platform's events come in.
+        onRefit = {
+            app.screen.applyTo(app.camera)
+            app.screen.applyTo(app.window)
+        },
+    )
 
     fun run() {
         val startup = clock.markNow()
@@ -384,6 +410,9 @@ private class FrameLoop(
         val stats = app.stats
         // A frame the background cuts short ends here, with its events kept for the first frame back.
         if (!intake.begin(delta, app.camera, translate)) return
+        // Once all of the frame's window events are in, so one frame publishes at most one. The
+        // sprite pass may also have refitted to the target it drew into since the last frame.
+        windowState.safeAreaChangeOrNull()?.let { app.events.publish(WindowSafeAreaChanged(it)) }
         updateAudio()
         toggleOverlay()
         app.run(Phase.INPUT)
@@ -438,13 +467,14 @@ private class FrameLoop(
         app.run(Phase.RENDER)
         if (app.overlay.isVisible) {
             // Inside the safe area, so a phone's camera housing and rounded corners leave it readable.
+            val window = app.window
             app.overlay.draw(
                 app.canvas, app.assets.defaultFont, stats, time.fixedDelta, app.audio.stats.activeVoiceCount,
-                left = safeArea.left.toFloat(), top = safeArea.top.toFloat(),
+                left = window.safeAreaX.toFloat(), top = window.safeAreaY.toFloat(), width = window.safeAreaWidth.toFloat(),
             )
         }
         app.camera.clampToBounds()
-        pass.render(app.world, app.camera, app.canvas, app.clearColor, time.fixedStepAlpha, stats)
+        pass.render(app)
         lap(Phase.RENDER.ordinal, mark)
 
         app.applyFrameTransitions()
@@ -539,35 +569,21 @@ private class FrameLoop(
             PlatformEventKind.WINDOW_FOCUS_LOST -> events.publish(WindowFocusLost)
             PlatformEventKind.WINDOW_RESIZED -> {
                 pass.resize(pump.pixelWidth, pump.pixelHeight)
-                pixelWidth = pump.pixelWidth
-                pixelHeight = pump.pixelHeight
-                updateViewport()
+                windowState.resize(pump.pixelWidth, pump.pixelHeight)
                 events.publish(WindowResized(pixelWidth = pump.pixelWidth, pixelHeight = pump.pixelHeight))
             }
             PlatformEventKind.WINDOW_DENSITY_CHANGED -> {
                 // The platform also reports content scale changes that leave the density as it was.
-                if (pump.pixelDensity != pixelDensity) {
-                    pixelDensity = pump.pixelDensity
-                    pass.updateDensity(pixelDensity)
-                    updateViewport()
-                    events.publish(WindowDensityChanged(pixelDensity))
+                val density = pump.pixelDensity
+                if (windowState.changeDensity(density)) {
+                    pass.updateDensity(density)
+                    events.publish(WindowDensityChanged(density))
                 }
             }
-            PlatformEventKind.WINDOW_SAFE_AREA_CHANGED ->
-                safeArea.changedOrNull(pump.safeAreaX, pump.safeAreaY, pump.safeAreaWidth, pump.safeAreaHeight)
-                    ?.let { events.publish(WindowSafeAreaChanged(it)) }
+            // A new safe area refits the design rectangle by the same path as a resize.
+            PlatformEventKind.WINDOW_SAFE_AREA_CHANGED -> windowState.refit()
             else -> Unit
         }
-    }
-
-    /**
-     * Sets the camera's viewport to the window's drawable size in points. A minimized window can
-     * report a zero size; the camera then keeps its last viewport.
-     */
-    private fun updateViewport() {
-        if (pixelWidth <= 0 || pixelHeight <= 0) return
-        app.camera.viewportWidth = pointsOf(pixelWidth, pixelDensity)
-        app.camera.viewportHeight = pointsOf(pixelHeight, pixelDensity)
     }
 
     override fun toString(): String = "FrameLoop(app=$app)"

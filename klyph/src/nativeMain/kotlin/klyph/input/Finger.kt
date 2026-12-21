@@ -16,8 +16,8 @@ import klyph.render.Camera
  * safe to read: [isDown] is `false`, [position] and [worldPosition] hold where it lifted, [delta]
  * is zero and neither edge is set.
  *
- * Positions are in window points with (0, 0) at the top-left corner of the window's client area,
- * as for [Mouse]. [isJustPressed] is `true` for the frame the finger touched in and [isJustReleased]
+ * Positions are in screen units, window points or design units, with (0, 0) at the top-left
+ * corner, as for [Mouse]. [isJustPressed] is `true` for the frame the finger touched in and [isJustReleased]
  * for the frame it lifted in; a tap within one frame reads as both, with [isDown] already `false`.
  * Inside `Phase.FIXED_UPDATE` they are `true` for one fixed step instead, the first after the
  * change, as [Keyboard.isJustPressed] describes for keys.
@@ -34,11 +34,11 @@ public class Finger internal constructor(
     x: Float,
     y: Float,
 ) {
-    /** Horizontal position in points, as of the last event. */
+    /** Horizontal position in screen units, as of the last event. */
     internal var x: Float = x
         private set
 
-    /** Vertical position in points, as of the last event. */
+    /** Vertical position in screen units, as of the last event. */
     internal var y: Float = y
         private set
 
@@ -69,7 +69,7 @@ public class Finger internal constructor(
     internal val isLiftSeen: Boolean
         get() = !isDown && clock.step >= releasedStep
 
-    /** The finger's position in window points, as of its last event of this frame. */
+    /** The finger's position in screen units, as of its last event of this frame. */
     public val position: Vec2
         get() {
             if (positionVector.x != x || positionVector.y != y) positionVector = Vec2(x, y)
@@ -90,7 +90,7 @@ public class Finger internal constructor(
         }
 
     /**
-     * How far the finger moved this frame in window points, the sum of every movement reported this
+     * How far the finger moved this frame in screen units, the sum of every movement reported this
      * frame. Positive x is to the right and positive y is down. It is zero in a frame without
      * movement.
      */
@@ -133,6 +133,12 @@ public class Finger internal constructor(
     public val isJustReleased: Boolean
         get() = if (clock.isInFixedStep) releasedStep == clock.step else isReleasedThisFrame
 
+    /** Puts the finger at ([x], [y]) with no movement, as the screen mapping changing does. */
+    internal fun moveTo(x: Float, y: Float) {
+        this.x = x
+        this.y = y
+    }
+
     /** Moves the finger to ([x], [y]), adding ([dx], [dy]) to this frame's movement. */
     internal fun move(x: Float, y: Float, dx: Float, dy: Float) {
         this.x = x
@@ -160,11 +166,19 @@ public class Finger internal constructor(
     }
 
     /**
-     * Computes the world position through [camera], whose screen coordinates are points, while the
-     * finger is down and in the frame it lifted in, and leaves it as it was after that.
+     * Whether the finger is down or lifted in this frame, so its [position] and [worldPosition]
+     * still follow the screen mapping and the camera. Once a finger has lifted in an earlier frame
+     * and is only listed until a fixed step has seen the lift, both stay where it lifted.
+     */
+    internal val isLive: Boolean
+        get() = isDown || isReleasedThisFrame
+
+    /**
+     * Computes the world position through [camera], whose screen coordinates are screen units, while the
+     * finger is [isLive], and leaves it as it was after that.
      */
     internal fun endFrame(camera: Camera) {
-        if (!isDown && !isReleasedThisFrame) return
+        if (!isLive) return
         worldX = camera.worldXOf(x, y)
         worldY = camera.worldYOf(x, y)
     }

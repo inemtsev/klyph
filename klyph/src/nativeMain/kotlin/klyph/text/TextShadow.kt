@@ -6,8 +6,8 @@ import klyph.platform.Color
  * A drop shadow for text: a copy of every glyph tinted by [color] and moved by [offsetX] and
  * [offsetY], drawn under the text in the same layer so the text reads on a busy background.
  *
- * The offset is in the same units as the text's position, points for `Canvas.drawText` in screen
- * space and world units otherwise, along the text's own axes: it turns with a rotated [Text] and
+ * The offset is in the same units as the text's position, screen units for `Canvas.drawText` in
+ * screen space and world units otherwise, along the text's own axes: it turns with a rotated [Text] and
  * grows with its entity's scale, but not with the text's own scale. The shadow's alpha is [color]'s
  * alpha times the alpha of the text's color, so a fading text takes its shadow with it. Every
  * shadowed glyph costs a second quad.

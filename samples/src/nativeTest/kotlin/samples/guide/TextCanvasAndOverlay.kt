@@ -8,6 +8,7 @@ import klyph.app.OverlayStart
 import klyph.app.Phase
 import klyph.app.runApp
 import klyph.app.safeArea
+import klyph.app.visibleArea
 import klyph.collision.Collider
 import klyph.collision.Shape
 import klyph.entity.Transform
@@ -15,7 +16,9 @@ import klyph.platform.Color
 import klyph.platform.SamplerFilter
 import klyph.platform.Scancode
 import klyph.platform.withAlpha
+import klyph.render.DesignSize
 import klyph.render.DrawSpace
+import klyph.render.ScaleMode
 import klyph.text.Text
 import klyph.text.TextAlign
 import klyph.text.TextShadow
@@ -129,6 +132,42 @@ class TextCanvasAndOverlay {
                 color = sky,
                 space = DrawSpace.BACKGROUND,
             )
+        }
+        // end snippet
+    }
+
+    // Needs a window: never called.
+    fun designSize() {
+        // snippet: design-size
+        // A game drawn for 640 by 360 design units, scaled to fit the window.
+        val config = AppConfig(title = "My game", designSize = DesignSize(640, 360, ScaleMode.EXPAND))
+        runApp(config) {
+            addSystem(Phase.RENDER) { app ->
+                // The sky covers all the player sees, which in EXPAND reaches past the design rectangle.
+                val sky = app.window.visibleArea
+                val night = Color(0.1f, 0.1f, 0.2f)
+                app.canvas.drawRect(
+                    x = sky.x, y = sky.y, width = sky.width, height = sky.height,
+                    color = night, space = DrawSpace.BACKGROUND,
+                )
+                // The camera starts on the design rectangle's center, so world (320, 180) is its middle.
+                app.canvas.drawSprite(app.assets.disc(40), x = 320f, y = 180f, space = DrawSpace.WORLD)
+            }
+        }
+        // end snippet
+    }
+
+    fun App.hudAndDimmer() {
+        // snippet: visible-area
+        val font = assets.defaultFont
+        addSystem(Phase.RENDER) { app ->
+            // The HUD sits inside the 640 by 360 design rectangle, which every mode keeps on screen.
+            app.canvas.drawText(font, "Score 120", x = 8f, y = 8f, scale = 2f)
+            app.canvas.drawText(font, "Lives 3", x = 640f - 8f, y = 8f, scale = 2f, align = TextAlign.RIGHT)
+            // A pause dimmer covers the whole visible area, out to the window's edges.
+            val area = app.window.visibleArea
+            val dim = Color(0f, 0f, 0f, 0.5f)
+            app.canvas.drawRect(x = area.x, y = area.y, width = area.width, height = area.height, color = dim)
         }
         // end snippet
     }
