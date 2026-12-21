@@ -201,9 +201,10 @@ public class App internal constructor(
 
     /**
      * The debug overlay: frame rate, frame and phase times, counts and a frame-time graph in the
-     * top-left corner of the visible area, sized in points with or without a design size. It
-     * starts as [AppConfig.overlay] says, hidden by default; [AppConfig.overlayKey], F3 by
-     * default, shows and hides it, and setting `overlay.isVisible` does the same from a system.
+     * top-left corner of the part of the safe area that [Window.visibleArea] covers, sized in points
+     * with or without a design size. It starts as [AppConfig.overlay] says, hidden by default;
+     * [AppConfig.overlayKey], F3 by default, shows and hides it, and setting `overlay.isVisible`
+     * does the same from a system.
      */
     public val overlay: DebugOverlay = DebugOverlay(screen).apply { isVisible = config.overlay == OverlayStart.VISIBLE }
 

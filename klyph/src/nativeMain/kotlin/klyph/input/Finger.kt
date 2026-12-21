@@ -166,11 +166,19 @@ public class Finger internal constructor(
     }
 
     /**
+     * Whether the finger is down or lifted in this frame, so its [position] and [worldPosition]
+     * still follow the screen mapping and the camera. Once a finger has lifted in an earlier frame
+     * and is only listed until a fixed step has seen the lift, both stay where it lifted.
+     */
+    internal val isLive: Boolean
+        get() = isDown || isReleasedThisFrame
+
+    /**
      * Computes the world position through [camera], whose screen coordinates are screen units, while the
-     * finger is down and in the frame it lifted in, and leaves it as it was after that.
+     * finger is [isLive], and leaves it as it was after that.
      */
     internal fun endFrame(camera: Camera) {
-        if (!isDown && !isReleasedThisFrame) return
+        if (!isLive) return
         worldX = camera.worldXOf(x, y)
         worldY = camera.worldYOf(x, y)
     }

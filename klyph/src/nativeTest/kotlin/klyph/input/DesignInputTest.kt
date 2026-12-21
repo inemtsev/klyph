@@ -16,6 +16,7 @@ import klyph.render.update
 import klyph.render.lookAt
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 
@@ -120,6 +121,40 @@ class DesignInputTest {
         val press = published<MouseButtonPressed>().single()
         assertEquals(Vec2(80f, 40f), Vec2(press.x, press.y))
         assertEquals(2, press.clicks, "The second tap lands where the first did, in the window.")
+    }
+
+    @Test
+    fun aFingerThatLiftedBeforeAResizeKeepsItsPositionAndWorldPosition() {
+        frame(PlatformEvent.FingerDown(FingerId(1u), x = 320f, y = 200f))
+        frame(PlatformEvent.FingerUp(FingerId(1u), x = 320f, y = 200f))
+        val finger = input.fingers.single()
+        assertEquals(Vec2(160f, 90f), finger.position)
+        assertEquals(Vec2(160f, 90f), finger.worldPosition)
+        // A frame passes with no fixed step, so the lifted finger is still listed; then the window changes, as in
+        // the test above: window point (320, 200) would now be design (160, 100).
+        frame()
+        screen.update(pixelWidth = 1280, pixelHeight = 720, pixelDensity = 2f)
+        screen.applyTo(camera)
+        frame()
+        assertEquals(1, input.fingers.size, "The lift has not been seen by a fixed step yet.")
+        assertFalse(finger.isDown)
+        assertEquals(Vec2(160f, 90f), finger.position, "It stays where it lifted.")
+        assertEquals(Vec2(160f, 90f), finger.worldPosition, "Its position and world position still agree.")
+    }
+
+    @Test
+    fun aFingerThatLiftsInTheFrameOfAResizeFollowsItWithItsWorldPosition() {
+        frame(PlatformEvent.FingerDown(FingerId(1u), x = 320f, y = 200f))
+        events.endFrame()
+        input.beginFrame()
+        input.handle(PlatformEvent.FingerUp(FingerId(1u), x = 320f, y = 200f), now)
+        // The window changes later in the same frame, after the lift.
+        screen.update(pixelWidth = 1280, pixelHeight = 720, pixelDensity = 2f)
+        screen.applyTo(camera)
+        input.endFrame(camera)
+        val finger = input.fingers.single()
+        assertEquals(Vec2(160f, 100f), finger.position)
+        assertEquals(Vec2(160f, 100f), finger.worldPosition)
     }
 
     /** Returns an input that converts through [screen], and a camera centered on the design rectangle of [width] by [height]. */

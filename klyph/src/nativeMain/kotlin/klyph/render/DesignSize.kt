@@ -21,7 +21,8 @@ import klyph.math.Rect
  * window of a given size shows, without opening one.
  *
  * Two design sizes are equal when the width, the height and the scale mode are equal. [toString]
- * prints `DesignSize(width=640, height=360, scaleMode=EXPAND)`.
+ * prints `DesignSize(width=640, height=360, scaleMode=EXPAND)`. A [width] or [height] that is not
+ * positive is refused.
  *
  * @throws IllegalArgumentException if [width] or [height] is not positive.
  *
@@ -98,7 +99,8 @@ public enum class ScaleMode {
  * [ScaleMode.FIT], [ScaleMode.INTEGER] and [ScaleMode.STRETCH], and in [ScaleMode.EXPAND] a
  * rectangle that reaches past it on the axis along which the window is relatively longer. Only the
  * pixel size counts, not the pixel density. Use it to test a layout for window shapes without a
- * window; a phone's insets move the design rectangle, which this does not show.
+ * window; a phone's insets move the design rectangle, which this does not show. A window size that
+ * is not positive is refused.
  *
  * @throws IllegalArgumentException if [pixelWidth] or [pixelHeight] is not positive.
  *

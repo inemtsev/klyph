@@ -170,7 +170,7 @@ points or design units, the `klyph.app` extension `Window.safeArea` over the `@K
 `safeAreaX`/`Y`/`Width`/`Height` that read `SDL_GetWindowSafeArea`, mapped through the
 `@KlyphPlatformApi` `Window.screenScaleX`/`Y` and `screenOffsetX`/`Y` that `ScreenMapping.applyTo` sets, 1 and 0
 without a design size, and with one cut to the visible area (`Window.isSafeAreaClipped`, the internal `mapSafeArea`
-that the getter and the event share), so in FIT and INTEGER it is the design rectangle; the whole window on a desktop, `DrawSpace.SCREEN` unchanged, so a HUD without a
+that the getter and the event share), so in FIT, INTEGER and STRETCH it is the design rectangle and only in EXPAND does it reach past it; the whole window on a desktop, `DrawSpace.SCREEN` unchanged, so a HUD without a
 design size adds it itself; the event `WindowSafeAreaChanged`, published by `FrameLoop` at most once a
 frame, right after the intake and so after every window event of the frame in whatever order SDL sent
 them (`WINDOW_SAFE_AREA_CHANGED` refits, as a resize and a density change do), through the internal

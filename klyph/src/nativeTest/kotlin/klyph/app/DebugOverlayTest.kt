@@ -12,11 +12,14 @@ import klyph.render.SPRITE_RECORD_FLOATS
 import klyph.render.Texture
 import klyph.text.BuiltInFont
 import kotlin.math.abs
+import kotlin.native.runtime.GC
+import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
@@ -230,6 +233,59 @@ class DebugOverlayTest {
         assertTrue(abs(panelTop - 8f * screen.scaleY) < 0.01f, "Panel top $panelTop.")
         assertTrue(abs(panelWidth - 624f * screen.scaleX) < 0.01f, "Panel width $panelWidth, side by side.")
         assertTrue(screen.scaleX != screen.scaleY, "STRETCH scales the axes apart here.")
+    }
+
+    /**
+     * Drawing the overlay, with and without a design size, makes no object once its buffers have
+     * grown. The count is the garbage collector's, as in klyph-physics' `AllocationTest`; the
+     * drawing needs no window, only the quads it queues.
+     */
+    @Test
+    fun drawAllocatesNothingOnceTheBuffersHaveGrown() {
+        val screen = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
+        screen.update(pixelWidth = 1280, pixelHeight = 800, pixelDensity = 2f)
+        val stats = publishedStats()
+        val canvas = Canvas(builtIn.whitePixel)
+        val frames = 2_000
+        for (overlay in listOf(DebugOverlay(), DebugOverlay(screen))) {
+            overlay.record(10.milliseconds)
+            fun drawFrames() {
+                repeat(frames) {
+                    canvas.open()
+                    overlay.draw(canvas, font, stats, fixedDelta = 16.milliseconds, voices = 3, left = 4f, top = 2f, width = 500f)
+                    canvas.finish()
+                }
+            }
+            drawFrames()
+            val count = allocationsOf { drawFrames() }
+            assertTrue(count < frames / 10, "$frames frames of $overlay made $count objects.")
+        }
+    }
+
+    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
+    private fun allocationsOf(block: () -> Unit): Long {
+        val interval = GC.regularGCInterval
+        val target = GC.targetHeapBytes
+        val autotune = GC.autotune
+        GC.autotune = false
+        GC.regularGCInterval = 24.hours
+        GC.targetHeapBytes = 1L shl 34
+        try {
+            GC.collect()
+            val before = checkNotNull(GC.lastGCInfo)
+            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
+            block()
+            GC.collect()
+            val after = checkNotNull(GC.lastGCInfo)
+            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
+            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
+            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
+            return swept + (keptAfter - keptBefore)
+        } finally {
+            GC.regularGCInterval = interval
+            GC.targetHeapBytes = target
+            GC.autotune = autotune
+        }
     }
 
     @Test

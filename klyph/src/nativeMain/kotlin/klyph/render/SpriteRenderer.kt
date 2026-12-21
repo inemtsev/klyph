@@ -704,7 +704,7 @@ internal class SpriteRenderer(
      * changed. Call before any render pass. Records no copy pass when there is nothing to copy.
      */
     public fun upload(commands: CommandBuffer, fill: VisibleFill? = null) {
-        if (spriteCount == 0 && fill == null) return
+        if (spriteCount == 0 && (fill == null || !fill.hasChanges)) return
         val pass = commands.beginCopyPass()
         if (spriteCount > 0) pass.uploadToBuffer(staging, storage, spriteCount * SPRITE_RECORD_BYTES, Cycle.CYCLE)
         fill?.upload(pass)

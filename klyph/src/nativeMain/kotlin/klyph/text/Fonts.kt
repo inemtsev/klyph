@@ -25,15 +25,18 @@ public fun Font.measure(text: CharSequence, scale: Float = 1f): Vec2 {
     return Vec2(widest * scale, lines * lineHeight * scale)
 }
 
-/** Calls [action] with the start and end index of every line of [text], split at `'\n'`. */
+/**
+ * Calls [action] with the start and end index of every line of [text], split at `'\n'`. It scans
+ * by hand, since `CharSequence.indexOf` makes a `CharArray` of its argument on every call.
+ */
 internal inline fun forEachLine(text: CharSequence, action: (start: Int, end: Int) -> Unit) {
     var start = 0
     while (true) {
-        val newline = text.indexOf('\n', start)
-        val end = if (newline < 0) text.length else newline
+        var end = start
+        while (end < text.length && text[end] != '\n') end++
         action(start, end)
-        if (newline < 0) return
-        start = newline + 1
+        if (end == text.length) return
+        start = end + 1
     }
 }
 

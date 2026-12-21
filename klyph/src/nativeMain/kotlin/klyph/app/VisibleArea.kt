@@ -23,8 +23,11 @@ import klyph.render.visibleAreaOf
  * reaches past it on a side the safe area leaves out. The engine updates it whenever the window's
  * size or safe area changes; each read returns a new [Rect].
  *
- * Has no sample because it needs a window; [DesignSize.visibleAreaOf] computes the same for a
- * window size without one.
+ * Has no sample that runs, because it needs a window. The sample is the guide's snippet from
+ * "Placing a HUD", which is compiled but not run; [DesignSize.visibleAreaOf] computes the same
+ * for a window size without one.
+ *
+ * @sample samples.guide.TextCanvasAndOverlay.hudAndDimmer
  */
 public val Window.visibleArea: Rect
     get() = Rect(visibleX, visibleY, visibleWidth, visibleHeight)

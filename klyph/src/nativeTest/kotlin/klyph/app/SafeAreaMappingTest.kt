@@ -124,6 +124,20 @@ class SafeAreaMappingTest {
     }
 
     @Test
+    fun theSafeAreaIsTheDesignRectangleInStretchWithUnevenInsets() {
+        // The camera on the left only, so the insets differ: 59 points clear on the left, none on the right.
+        val area = Rect(59f, 0f, 785f, 369f)
+        val screen = mappingOf(DesignSize(640, 360, ScaleMode.STRETCH), 2532, 1170, area)
+        val safe = safeAreaOf(screen, 59, 0, 785, 369)
+        assertClose(0f, safe.x, "left")
+        assertClose(0f, safe.y, "top")
+        assertClose(640f, safe.width, "width")
+        assertClose(360f, safe.height, "height")
+        // The visible area is the whole window, so it reaches past the design rectangle under the strip.
+        assertTrue(screen.visibleArea.x < 0f, "${screen.visibleArea}")
+    }
+
+    @Test
     fun theSafeAreaIsUncutWhereTheVisibleAreaHoldsIt() {
         for (mode in listOf(ScaleMode.EXPAND, ScaleMode.STRETCH)) {
             val screen = phoneMapping(mode)

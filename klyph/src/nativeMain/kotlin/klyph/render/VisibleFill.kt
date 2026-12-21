@@ -37,6 +37,10 @@ internal class VisibleFill(private val device: GpuDevice) : AutoCloseable {
     /** Whether [record] has changed since it was last uploaded. */
     private var isStale = true
 
+    /** Whether [upload] has a changed record to copy, which is so only after a [set] that changed it. */
+    val hasChanges: Boolean
+        get() = isStale && staging != null
+
     /** The texture of the white texel the quad shows, set by [set]. */
     var texture: Texture? = null
         private set

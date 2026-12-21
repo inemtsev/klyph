@@ -118,10 +118,18 @@ public class DebugOverlay internal constructor(
         writeText(stats, voices)
         val lineHeight = font.lineHeight * TEXT_SCALE
         val mapping = screen?.takeIf { it.designSize != null }
-        val visible = mapping?.visibleArea
-        val cornerX = cornerOf(left, visible?.x, mapping?.offsetX, mapping?.scaleX)
-        val cornerY = cornerOf(top, visible?.y, mapping?.offsetY, mapping?.scaleY)
-        val right = rightEdgeOf(left + width, visible?.let { it.x + it.width }, mapping?.offsetX, mapping?.scaleX)
+        // The panel's corner and right edge, in window points: the safe area's, or with a design
+        // size the visible area's edge, in screen units, turned into window points through the
+        // mapping's offset and scale when that lies further in. Primitives only, so nothing is boxed.
+        var cornerX = left
+        var cornerY = top
+        var right = left + width
+        if (mapping != null) {
+            val visible = mapping.visibleArea
+            cornerX = maxOf(cornerX, (visible.x - mapping.offsetX) / mapping.scaleX)
+            cornerY = maxOf(cornerY, (visible.y - mapping.offsetY) / mapping.scaleY)
+            right = minOf(right, (visible.x + visible.width - mapping.offsetX) / mapping.scaleX)
+        }
         val panelX = cornerX + MARGIN
         val panelY = cornerY + MARGIN
         val textLeft = panelX + PADDING
@@ -164,37 +172,19 @@ public class DebugOverlay internal constructor(
         }
         val lineY = graphBottom - barHeight(fixedNanos)
         canvas.drawRect(x = textLeft, y = lineY, width = graphWidth, height = 1f, color = LINE_COLOR, layer = LAYER, space = screen)
-        if (mapping != null) {
-            canvas.quads.mapUnrotated(
-                from = before,
-                scaleX = mapping.scaleX,
-                offsetX = mapping.offsetX,
-                scaleY = mapping.scaleY,
-                offsetY = mapping.offsetY,
-            )
-        }
+        mapping?.let { mapQuads(canvas, from = before, it) }
         return canvas.quadCount - before
     }
 
-    /**
-     * Returns the window point at which the panel's edge along one axis may begin: [safe], the safe
-     * area's edge in window points, or, with a design size, the visible area's edge [visible] in
-     * screen units turned into window points through [offset] and [scale] when that lies further in.
-     */
-    private fun cornerOf(safe: Float, visible: Float?, offset: Float?, scale: Float?): Float {
-        if (visible == null || offset == null || scale == null) return safe
-        return maxOf(safe, (visible - offset) / scale)
-    }
-
-    /**
-     * Returns the window point at which the panel's right edge, margin included, may end: [safe],
-     * the safe area's right edge in window points, or, with a design size, the visible area's right
-     * edge [visible] in screen units turned into window points through [offset] and [scale] when
-     * that lies further in.
-     */
-    private fun rightEdgeOf(safe: Float, visible: Float?, offset: Float?, scale: Float?): Float {
-        if (visible == null || offset == null || scale == null) return safe
-        return minOf(safe, (visible - offset) / scale)
+    /** Maps the quads of [canvas] from number [from] on, laid out in window points, into screen units through [mapping]. */
+    private fun mapQuads(canvas: Canvas, from: Int, mapping: ScreenMapping) {
+        canvas.quads.mapUnrotated(
+            from = from,
+            scaleX = mapping.scaleX,
+            offsetX = mapping.offsetX,
+            scaleY = mapping.scaleY,
+            offsetY = mapping.offsetY,
+        )
     }
 
     /** Returns `DebugOverlay(isVisible=false)`. The format may change. */

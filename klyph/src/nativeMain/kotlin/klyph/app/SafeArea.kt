@@ -23,11 +23,13 @@ import kotlin.math.min
  * `DrawSpace.SCREEN` still starts at the window's corner, so a HUD adds [Rect.x] and [Rect.y] to
  * its positions itself. With a design size the engine fits the design rectangle inside the safe
  * area, so a HUD inside the design rectangle needs nothing from it, and this rectangle is the safe
- * area cut to `Window.visibleArea`, so it is always a place the game can draw: in
- * `ScaleMode.EXPAND` and `ScaleMode.STRETCH` it reaches past the design rectangle wherever the
- * window leaves room, and in `ScaleMode.FIT` and `ScaleMode.INTEGER`, whose bars show nothing, it
- * is the design rectangle. Each read asks the system for the current area and returns a new
- * [Rect], so read it once per frame, in the system that draws the HUD.
+ * area cut to `Window.visibleArea`, so it is always a place the game can draw. In
+ * `ScaleMode.EXPAND` it reaches past the design rectangle wherever the window leaves room. In
+ * `ScaleMode.FIT` and `ScaleMode.INTEGER`, whose bars show nothing, and in `ScaleMode.STRETCH`,
+ * which stretches the design rectangle over the safe area exactly, it is the design rectangle;
+ * only `Window.visibleArea` reaches past it in `STRETCH`, under the strips a phone covers. Each
+ * read asks the system for the current area and returns a new [Rect], so read it once per frame,
+ * in the system that draws the HUD.
  * [klyph.event.WindowSafeAreaChanged] is published when it changes, for a game that lays out its
  * HUD once per change instead.
  *

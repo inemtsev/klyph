@@ -393,10 +393,12 @@ public class Input internal constructor(
     }
 
     /**
-     * Converts the mouse's position and every finger's again when the screen mapping changed since
-     * the positions were converted, as a resize does with a design size, so they keep pointing at
-     * the same place in the window without waiting for the next motion. Publishes no event and
-     * allocates nothing.
+     * Converts the mouse's position and the position of every finger that is down or lifted in this
+     * frame again when the screen mapping changed since the positions were converted, as a resize
+     * does with a design size, so they keep pointing at the same place in the window without
+     * waiting for the next motion. A finger that lifted in an earlier frame and is only listed until
+     * a fixed step has seen the lift keeps the position and world position it lifted at, which
+     * [Finger.endFrame] no longer computes for it either. Publishes no event and allocates nothing.
      */
     private fun followScreen() {
         if (screen.version == screenVersion) return
@@ -420,6 +422,8 @@ public class Input internal constructor(
         val fingers = touches.list
         for (i in 0 until fingers.size) {
             val finger = fingers[i]
+            // A finger that lifted in an earlier frame keeps the position and world position it lifted at.
+            if (!finger.isLive) continue
             finger.moveTo(screen.xOf((finger.x - offsetX) / scaleX), screen.yOf((finger.y - offsetY) / scaleY))
         }
     }

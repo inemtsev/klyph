@@ -248,7 +248,8 @@ public fun CommandBuffer.pushVertexUniformUInt(slot: Int, value: Int) {
 /**
  * Limits the draws that follow in this pass to the rectangle of [width] by [height] pixels whose
  * top-left corner is at pixel ([x], [y]) of the target; nothing is drawn outside it. A pass starts
- * with the whole target. The rectangle must lie inside the target; SDL does not check it.
+ * with the whole target. The rectangle must lie inside the target; SDL does not check it. A
+ * negative corner or size is refused.
  *
  * @throws IllegalArgumentException if [x] or [y] is negative, or [width] or [height] is.
  */

@@ -243,9 +243,9 @@ addSystem(Phase.RENDER) { app ->
 With a design size, the engine fits the design rectangle inside the safe area, so a HUD placed
 inside the design rectangle, from (0, 0) to the design size, is clear of every cover in every mode
 and needs no safe area code. `safeArea` is then in design units and cut to the visible area, so
-it is always a place the game can draw: in `EXPAND` and `STRETCH` it reaches past the design
-rectangle wherever the window leaves room, and in `FIT` and `INTEGER` it is the design rectangle,
-since nothing shows in the bars.
+it is always a place the game can draw. In `EXPAND` it reaches past the design rectangle wherever
+the window leaves room. In `FIT` and `INTEGER` it is the design rectangle, since nothing shows in
+the bars, and in `STRETCH` too, since the design rectangle is stretched over the safe area exactly.
 
 What should cover the whole screen, such as a pause dimmer or art along the edges, uses
 `app.window.visibleArea`: all the player sees, in screen units. Without a design size it is the
