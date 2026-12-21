@@ -215,6 +215,7 @@ effects mono when their position does not matter; pan works on mono sounds too.
 - [Music](../klyph/klyph.audio/-music/index.html) and
   [MusicTrack](../klyph/klyph.audio/-music-track/index.html)
 - [Sound](../klyph/klyph.audio/-sound/index.html)
-- [AudioConfig](../klyph/klyph.audio/-audio-config/index.html) and
-  [AudioOutput](../klyph/klyph.audio/-audio-output/index.html)
+- [AudioConfig](../klyph/klyph.audio/-audio-config/index.html),
+  [AudioOutput](../klyph/klyph.audio/-audio-output/index.html) and
+  [AudioCategory](../klyph-platform/klyph.platform/-audio-category/index.html)
 - Next: [Collisions and particles](collisions-and-particles.md)

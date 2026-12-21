@@ -75,22 +75,35 @@ class AudioDeviceTest {
     @Test
     fun opensWithTheAmbientCategoryByDefault() = withDummyAudio {
         SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
-        val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
-        assertNotNull(AudioDevice.openOrNull(sampleRate = 48000, bufferFrames = 512, renderer = silence)).close()
-        // "ambient" on iOS; a desktop build leaves SDL's hints as they were.
-        val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
-        assertEquals(audioCategoryHintOrNull(AudioCategory.AMBIENT, Platform.osFamily), hint)
+        try {
+            val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
+            assertNotNull(AudioDevice.openOrNull(sampleRate = 48000, bufferFrames = 512, renderer = silence)).close()
+            // "ambient" on iOS; a desktop build leaves SDL's hints as they were.
+            val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
+            assertEquals(audioCategoryHintOrNull(AudioCategory.AMBIENT, Platform.osFamily), hint)
+        } finally {
+            // The hint is SDL's global state: the tests after this one start without it.
+            SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
+        }
     }
 
     @Test
     fun opensWithTheCategoryAskedFor() = withDummyAudio {
         SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
-        val device = AudioDevice.openOrNull(sampleRate = 48000, bufferFrames = 512, category = AudioCategory.PLAYBACK) { output, frames ->
-            output.fill(0f, 0, frames * 2)
+        try {
+            val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
+            val device = AudioDevice.openOrNull(
+                sampleRate = 48000,
+                bufferFrames = 512,
+                category = AudioCategory.PLAYBACK,
+                renderer = silence,
+            )
+            assertNotNull(device).close()
+            val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
+            assertEquals(audioCategoryHintOrNull(AudioCategory.PLAYBACK, Platform.osFamily), hint)
+        } finally {
+            SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
         }
-        assertNotNull(device).close()
-        val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
-        assertEquals(audioCategoryHintOrNull(AudioCategory.PLAYBACK, Platform.osFamily), hint)
     }
 
     @Test
