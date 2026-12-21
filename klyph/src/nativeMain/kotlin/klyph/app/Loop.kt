@@ -20,6 +20,8 @@ import klyph.event.WindowFocusLost
 import klyph.event.WindowDensityChanged
 import klyph.event.WindowResized
 import klyph.event.WindowSafeAreaChanged
+import klyph.input.TouchGamepadArt
+import klyph.input.TouchGamepadPainter
 import klyph.math.Rect
 import klyph.platform.AudioDevice
 import klyph.platform.EventPump
@@ -28,6 +30,7 @@ import klyph.platform.GpuDevice
 import klyph.platform.HapticDevice
 import klyph.platform.PlatformEventKind
 import klyph.platform.PresentMode
+import klyph.platform.SamplerFilter
 import klyph.platform.Sdl
 import klyph.platform.SdlException
 import klyph.platform.ShaderFormat
@@ -92,6 +95,10 @@ import kotlin.time.TimeSource
  * [AppConfig.overlayKey] went down this frame. While the overlay is visible, the engine queues it
  * on [App.canvas] after the last RENDER system, so it is drawn over everything else, at the
  * top-left corner of the window's safe area.
+ *
+ * While a touch gamepad declared with [App.addTouchGamepad] or [klyph.scene.SceneBuilder.addTouchGamepad] is
+ * shown, the engine queues it on [App.canvas] after the last RENDER system and before the overlay,
+ * so it is drawn over the game and under the overlay.
  *
  * In every phase but STARTUP and SHUTDOWN, the systems of the scene on top of [App.scenes] run
  * after the App-level systems. A pushed scene freezes the one below: its systems do not run, its
@@ -413,6 +420,12 @@ private class FrameLoop(
     private val stepper = FixedStepper(app.time.fixedDelta, app.config.maxFixedStepsPerFrame)
     private val intake = FrameIntake(app.time, app.events, app.input, app.scenes, lifecycle)
 
+    /** Draws the touch gamepad while it is shown. */
+    private val touchGamepadPainter = TouchGamepadPainter(app.input.touchGamepad)
+
+    /** The touch gamepad's art, uploaded the first time the pad is drawn, so an app without one uploads nothing. */
+    private var touchGamepadArtOrNull: TouchGamepadArt? = null
+
     /** [translatePlatformEvents] as a function value, made once so no frame allocates one. */
     private val translate: () -> Unit = ::translatePlatformEvents
 
@@ -516,6 +529,8 @@ private class FrameLoop(
         // The canvas accepts calls from the first RENDER system until the pass has read it.
         app.canvas.open()
         app.run(Phase.RENDER)
+        // Over the game's own drawing and under the overlay.
+        if (app.input.touchGamepad.isShown) touchGamepadPainter.draw(app.canvas, touchGamepadArt(), app.assets.defaultFont)
         if (app.overlay.isVisible) {
             // Inside the safe area, so a phone's camera housing and rounded corners leave it readable.
             val window = app.window
@@ -543,6 +558,12 @@ private class FrameLoop(
         )
         app.overlay.record(stats.total)
     }
+
+    /** Returns the touch gamepad's art, uploading it with [App.assets] on the first call. */
+    private fun touchGamepadArt(): TouchGamepadArt =
+        touchGamepadArtOrNull ?: TouchGamepadArt.of(app.assets.createTexture(TouchGamepadArt.image(), SamplerFilter.LINEAR)).also {
+            touchGamepadArtOrNull = it
+        }
 
     /** Returns `true` once [AppConfig.frameLimit] frames have run or [Time.elapsed] has reached [AppConfig.timeLimit]. */
     private fun isLimitReached(): Boolean = app.config.isLimitReachedBy(app.time)

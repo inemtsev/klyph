@@ -1,6 +1,7 @@
 package klyph.roller
 
 import klyph.app.Phase
+import klyph.platform.GamepadButton
 import klyph.scene.Scene
 import klyph.scene.buildScene
 
@@ -44,6 +45,12 @@ class GameScenes {
 
     val play: Scene = buildScene("play") {
         onEnter { app -> startRun(app) }
+        // On a touch screen: roll with the left stick, jump with JUMP, pause with START.
+        addTouchGamepad {
+            leftStick()
+            button(GamepadButton.SOUTH, label = "JUMP")
+            button(GamepadButton.START)
+        }
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
 

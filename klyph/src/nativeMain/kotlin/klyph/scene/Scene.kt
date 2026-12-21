@@ -4,6 +4,7 @@ import klyph.app.App
 import klyph.app.Phase
 import klyph.app.System
 import klyph.app.Time
+import klyph.input.TouchGamepadSpec
 import kotlin.time.Duration
 import kotlin.time.DurationUnit
 
@@ -38,6 +39,8 @@ public class Scene internal constructor(
     internal val enterActions: List<(App) -> Unit>,
     /** The `onExit` actions in the order they were added. */
     internal val exitActions: List<(App) -> Unit>,
+    /** The touch gamepad `SceneBuilder.addTouchGamepad` declared, or `null` for the app's, if any. */
+    internal val touchGamepad: TouchGamepadSpec? = null,
 ) {
     /**
      * Returns how long this scene has been the top scene of [App.scenes] since it last entered the

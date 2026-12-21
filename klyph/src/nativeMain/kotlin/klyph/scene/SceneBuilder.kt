@@ -3,10 +3,13 @@ package klyph.scene
 import klyph.app.App
 import klyph.app.Phase
 import klyph.app.System
+import klyph.input.TouchGamepadBuilder
+import klyph.input.TouchGamepadSpec
+import klyph.input.touchGamepadSpecOf
 
 /**
  * Receiver of the block passed to [buildScene]. Adds the actions a scene runs when it enters and
- * leaves the stack, and the systems it runs while it is on top.
+ * leaves the stack, the systems it runs while it is on top, and the touch gamepad it shows then.
  *
  * Use it only inside that block: what it receives afterwards does not change the scene already
  * built. [toString] gives the scene's name and the number of systems added so far, for example
@@ -17,6 +20,7 @@ public class SceneBuilder internal constructor(private val name: String) {
     private val prepareActions = ArrayList<(App) -> Unit>()
     private val enterActions = ArrayList<(App) -> Unit>()
     private val exitActions = ArrayList<(App) -> Unit>()
+    private var touchGamepad: TouchGamepadSpec? = null
 
     /**
      * Adds an action that runs each time the scene enters the stack, before every one of its
@@ -85,9 +89,40 @@ public class SceneBuilder internal constructor(private val name: String) {
         systems[phase.ordinal].add(system)
     }
 
+    /**
+     * Gives the scene an on-screen gamepad with the sticks and buttons [builder] adds, shown while
+     * the scene is on top of [App.scenes] and the player plays with a finger. It replaces the one
+     * `App.addTouchGamepad` gives the app, if any, while the scene is on top; a scene without one
+     * shows the app's.
+     *
+     * While shown, the pad is a [klyph.input.Gamepad] first in `App.input.gamepads`, read like a
+     * controller, so the game's gamepad code needs no change, and the engine draws it over the
+     * game, inside the safe area and at the same physical size whatever the design size. It is
+     * shown while `App.input.lastUsedDevice` is `InputDevice.TOUCH`: a key press, or a press or
+     * stick push on a controller, hides it and takes it out of the list, and the next touch brings
+     * it back as a new gamepad. [TouchGamepadBuilder] says where each control goes and how it
+     * behaves. From the first frame the scene is on top, its pad takes the touches: the controls
+     * the old pad held are released, and when the scene leaves the top, the pad of the new top
+     * scene, or the app's, is shown in its place.
+     *
+     * A scene has one touch gamepad: a second call throws. So does a [builder] that adds nothing,
+     * adds a stick or a button twice, adds a button with no place on the pad, such as a d-pad
+     * button, or gives a button a blank label.
+     *
+     * @throws IllegalArgumentException if the scene has a touch gamepad already, or [builder] adds
+     *   nothing, adds a stick or a button twice, adds a button with no place or gives a label that
+     *   is blank.
+     *
+     * @sample samples.input.TouchGamepads.addTouchGamepad
+     */
+    public fun addTouchGamepad(builder: TouchGamepadBuilder.() -> Unit) {
+        require(touchGamepad == null) { "Scene $name already has a touch gamepad." }
+        touchGamepad = touchGamepadSpecOf(builder)
+    }
+
     /** Returns a scene with a copy of what this builder holds. */
     internal fun build(): Scene =
-        Scene(name, Array(systems.size) { systems[it].toList() }, prepareActions + enterActions, exitActions.toList())
+        Scene(name, Array(systems.size) { systems[it].toList() }, prepareActions + enterActions, exitActions.toList(), touchGamepad)
 
     override fun toString(): String = "SceneBuilder(name=$name, systems=${systems.sumOf { it.size }})"
 }

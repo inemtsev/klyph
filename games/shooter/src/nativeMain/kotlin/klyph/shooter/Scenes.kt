@@ -1,6 +1,7 @@
 package klyph.shooter
 
 import klyph.app.Phase
+import klyph.platform.GamepadButton
 import klyph.scene.Scene
 import klyph.scene.buildScene
 
@@ -10,7 +11,8 @@ import klyph.scene.buildScene
  * - [title]: the name, how to start and the best score. Space, a click, Start or South replaces
  *   it with [play]; Escape quits.
  * - [play]: the game. Escape, Start or the window losing focus pushes [pause]; the last life
- *   lost replaces it with [gameOver].
+ *   lost replaces it with [gameOver]. On a touch screen it shows a touch gamepad of two sticks and
+ *   Start, in place of the app's, which has only Start for the other screens.
  * - [pause]: over the frozen game. Escape or Start pops it.
  * - [gameOver]: the final and best scores. Space or Start replaces it with [play], Escape with
  *   [title].
@@ -38,6 +40,12 @@ class GameScenes {
 
     val play: Scene = buildScene("play") {
         onEnter { app -> startRound(app) }
+        // On a touch screen: move with the left stick, aim and fire with the right, pause with START.
+        addTouchGamepad {
+            leftStick()
+            rightStick()
+            button(GamepadButton.START)
+        }
 
         addSystem(Phase.INPUT) { app ->
             if (isPauseRequested(app)) app.scenes.push(pause)

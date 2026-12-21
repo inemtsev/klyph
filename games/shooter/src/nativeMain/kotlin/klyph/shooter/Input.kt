@@ -5,6 +5,7 @@ import klyph.entity.Transform
 import klyph.event.WindowFocusLost
 import klyph.input.Gamepad
 import klyph.input.Input
+import klyph.input.InputDevice
 import klyph.input.axis
 import klyph.input.isJustPressed
 import klyph.math.Vec2
@@ -75,7 +76,9 @@ private fun Round.steerFromInput(app: App) {
     controls.setMove(x, y)
     controls.heading = aimHeading(app, gamepad)
     controls.isFiring = input.keyboard.isDown(Scancode.SPACE) || input.mouse.isDown(MouseButton.LEFT) ||
-        gamepad != null && (gamepad.isDown(GamepadButton.SOUTH) || gamepad.axis(GamepadAxis.RIGHT_TRIGGER) > Tuning.TRIGGER_THRESHOLD)
+        gamepad != null && (gamepad.isDown(GamepadButton.SOUTH) || gamepad.axis(GamepadAxis.RIGHT_TRIGGER) > Tuning.TRIGGER_THRESHOLD) ||
+        // On a touch screen aiming fires, so two thumbs on the touch gamepad can move, aim and shoot.
+        input.lastUsedDevice == InputDevice.TOUCH && gamepad != null && gamepad.rightStick != Vec2.ZERO
 }
 
 /**
