@@ -45,6 +45,7 @@ All notable changes to klyph are recorded here. The format follows
 - `ScaleMode`: `EXPAND` shows more of the world on a screen of another shape, `FIT` adds black bars, `INTEGER` keeps pixel art at whole pixels and `STRETCH` fills the window.
 - `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art.
 - `DesignSize.visibleAreaOf`: the visible area for a window of a given pixel size with nothing covering it, for layout tests.
+- `AudioConfig.category`: `AudioCategory.AMBIENT`, the default, lets an iPhone's Silent mode mute the game and plays over the player's own music; `PLAYBACK` keeps the game heard.
 
 ### Changed
 
@@ -55,6 +56,7 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
 - Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
+- On an iPhone or iPad Silent mode now mutes the game, which `1.6.0-alpha01` did not.
 
 ## [1.5.0] - 2026-12-09
 

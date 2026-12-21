@@ -1,5 +1,7 @@
 package klyph.audio
 
+import klyph.platform.AudioCategory
+
 /**
  * Holds the settings the engine opens the audio device and the mixer with.
  *
@@ -32,6 +34,13 @@ public class AudioConfig(
      * out longer pauses of the main thread's garbage collector without a click.
      */
     public val bufferFrames: Int = 1024,
+    /**
+     * How the game's sound gets along with the rest of an iPhone or iPad, read once as the device
+     * opens. [AudioCategory.AMBIENT], the default, lets Silent mode mute the game and keeps the
+     * player's own music playing under it; [AudioCategory.PLAYBACK] is heard even in Silent mode.
+     * A desktop ignores it.
+     */
+    public val category: AudioCategory = AudioCategory.AMBIENT,
 ) {
     init {
         require(maxVoices in 1..Voice.MAX_SLOTS) { "Max voices $maxVoices is not between 1 and ${Voice.MAX_SLOTS}." }
@@ -48,13 +57,15 @@ public class AudioConfig(
             output == other.output &&
             maxVoices == other.maxVoices &&
             sampleRate == other.sampleRate &&
-            bufferFrames == other.bufferFrames
+            bufferFrames == other.bufferFrames &&
+            category == other.category
 
     override fun hashCode(): Int {
         var result = output.hashCode()
         result = 31 * result + maxVoices
         result = 31 * result + sampleRate
         result = 31 * result + bufferFrames
+        result = 31 * result + category.hashCode()
         return result
     }
 
@@ -63,7 +74,8 @@ public class AudioConfig(
      * order. The format may change.
      */
     override fun toString(): String =
-        "AudioConfig(output=$output, maxVoices=$maxVoices, sampleRate=$sampleRate, bufferFrames=$bufferFrames)"
+        "AudioConfig(output=$output, maxVoices=$maxVoices, sampleRate=$sampleRate, bufferFrames=$bufferFrames, " +
+            "category=$category)"
 
     private companion object {
         const val MIN_SAMPLE_RATE: Int = 8_000

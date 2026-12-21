@@ -2,12 +2,16 @@ package klyph.platform
 
 import platform.posix.usleep
 import sdl3.SDL_GetCurrentAudioDriver
+import sdl3.SDL_GetHint
+import sdl3.SDL_HINT_AUDIO_CATEGORY
 import sdl3.SDL_HINT_AUDIO_DRIVER
+import sdl3.SDL_ResetHint
 import sdl3.SDL_SetHint
 import kotlinx.cinterop.toKString
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
 import kotlin.concurrent.atomics.incrementAndFetch
+import kotlin.experimental.ExperimentalNativeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,7 +19,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-@OptIn(ExperimentalAtomicApi::class)
+@OptIn(ExperimentalAtomicApi::class, ExperimentalNativeApi::class)
 class AudioDeviceTest {
     @Test
     fun rendersOnTheAudioThread() = withDummyAudio {
@@ -58,25 +62,70 @@ class AudioDeviceTest {
     }
 
     @Test
+    fun categoryHintIsSetOnlyOnIos() {
+        assertEquals("ambient", audioCategoryHintOrNull(AudioCategory.AMBIENT, OsFamily.IOS))
+        assertEquals("playback", audioCategoryHintOrNull(AudioCategory.PLAYBACK, OsFamily.IOS))
+        for (desktop in listOf(OsFamily.MACOSX, OsFamily.LINUX, OsFamily.WINDOWS)) {
+            for (category in AudioCategory.entries) {
+                assertNull(audioCategoryHintOrNull(category, desktop), "$category on $desktop")
+            }
+        }
+    }
+
+    @Test
+    fun opensWithTheAmbientCategoryByDefault() = withDummyAudio {
+        SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
+        try {
+            val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
+            assertNotNull(AudioDevice.openOrNull(sampleRate = 48000, bufferFrames = 512, renderer = silence)).close()
+            // "ambient" on iOS; a desktop build leaves SDL's hints as they were.
+            val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
+            assertEquals(audioCategoryHintOrNull(AudioCategory.AMBIENT, Platform.osFamily), hint)
+        } finally {
+            // The hint is SDL's global state: the tests after this one start without it.
+            SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
+        }
+    }
+
+    @Test
+    fun opensWithTheCategoryAskedFor() = withDummyAudio {
+        SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
+        try {
+            val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
+            val device = AudioDevice.openOrNull(
+                sampleRate = 48000,
+                bufferFrames = 512,
+                category = AudioCategory.PLAYBACK,
+                renderer = silence,
+            )
+            assertNotNull(device).close()
+            val hint = SDL_GetHint(SDL_HINT_AUDIO_CATEGORY)?.toKString()
+            assertEquals(audioCategoryHintOrNull(AudioCategory.PLAYBACK, Platform.osFamily), hint)
+        } finally {
+            SDL_ResetHint(SDL_HINT_AUDIO_CATEGORY)
+        }
+    }
+
+    @Test
     fun rejectsInvalidArguments() {
         val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(0, 512, silence) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 0, silence) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 1_000_000, silence) }
+        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(0, 512, renderer = silence) }
+        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 0, renderer = silence) }
+        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 1_000_000, renderer = silence) }
     }
 
     @Test
     fun absurdRateDoesNotCrash() = withDummyAudio {
         val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
-        AudioDevice.openOrNull(Int.MAX_VALUE, 1, silence)?.close()
-        AudioDevice.openOrNull(1, 65536, silence)?.close()
+        AudioDevice.openOrNull(Int.MAX_VALUE, 1, renderer = silence)?.close()
+        AudioDevice.openOrNull(1, 65536, renderer = silence)?.close()
     }
 
     @Test
     fun returnsNullWithoutTheAudioSubsystem() {
         val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
-        assertNull(AudioDevice.openOrNull(48000, 512, silence))
-        val e = assertFailsWith<SdlException> { AudioDevice.open(48000, 512, silence) }
+        assertNull(AudioDevice.openOrNull(48000, 512, renderer = silence))
+        val e = assertFailsWith<SdlException> { AudioDevice.open(48000, 512, renderer = silence) }
         assertTrue(e.message.orEmpty().startsWith("SDL_OpenAudioDeviceStream failed: "), e.message)
     }
 

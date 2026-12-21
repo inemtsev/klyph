@@ -128,6 +128,31 @@ audio.music.volume = 0.3f
 A good split: let the player set the first three in a settings menu, and keep the fourth for the
 game's own fades. Setting any of them to `NaN` throws `IllegalArgumentException`.
 
+## On an iPhone
+
+On an iPhone or iPad a klyph game follows Silent mode. When the player turns it on, with the side
+switch, the Action button or Control Center, the game goes quiet, and music they already had
+playing from another app keeps playing under the game's sound. That is `AudioCategory.AMBIENT`,
+the default of `AudioConfig.category`. A game whose sound is part of play, such as a rhythm game,
+sets `AudioCategory.PLAYBACK` and is heard in Silent mode too; the player's music still plays,
+turned down while the game runs. A desktop ignores the setting.
+
+<!-- snippet: category -->
+```kotlin
+// A rhythm game: its sound is part of play, so Silent mode leaves it on.
+val audio = AudioConfig(category = AudioCategory.PLAYBACK)
+runApp(AppConfig(title = "Drum Pads", audio = audio)) {
+    addSystem(Phase.STARTUP) { app -> app.audio.music.play(app.assets.musicTrack("beat.ogg")) }
+}
+```
+
+When the phone takes the sound away for a call, an alarm or Siri, the mixer stops with it:
+effects and music hold where they were and carry on from there when the sound comes back, or at
+the latest when the game is in front again. While the game stays on screen its systems keep
+running, so the sounds it plays in the meantime wait in the queue and start together on the
+return; once the queue is full, more are dropped and counted in `audio.stats`. When headphones
+are unplugged, the sound moves to the phone's speaker and the game plays on.
+
 ## No audio device
 
 When the engine cannot open an audio device, as on a CI runner or a machine with no sound card,
@@ -190,6 +215,7 @@ effects mono when their position does not matter; pan works on mono sounds too.
 - [Music](../klyph/klyph.audio/-music/index.html) and
   [MusicTrack](../klyph/klyph.audio/-music-track/index.html)
 - [Sound](../klyph/klyph.audio/-sound/index.html)
-- [AudioConfig](../klyph/klyph.audio/-audio-config/index.html) and
-  [AudioOutput](../klyph/klyph.audio/-audio-output/index.html)
+- [AudioConfig](../klyph/klyph.audio/-audio-config/index.html),
+  [AudioOutput](../klyph/klyph.audio/-audio-output/index.html) and
+  [AudioCategory](../klyph-platform/klyph.platform/-audio-category/index.html)
 - Next: [Collisions and particles](collisions-and-particles.md)

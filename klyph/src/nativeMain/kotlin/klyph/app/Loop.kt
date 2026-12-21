@@ -230,7 +230,12 @@ private fun openAudioDeviceOrNull(audio: Audio, config: AudioConfig): AudioDevic
     }
     return try {
         Sdl.init(setOf(Subsystem.AUDIO))
-        AudioDevice.open(config.sampleRate, config.bufferFrames, audio.renderer)
+        AudioDevice.open(
+            sampleRate = config.sampleRate,
+            bufferFrames = config.bufferFrames,
+            category = config.category,
+            renderer = audio.renderer,
+        )
     } catch (e: SdlException) {
         audio.isEnabled = false
         printError("klyph: audio is off: ${e.message}")

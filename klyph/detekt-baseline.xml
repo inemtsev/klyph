@@ -43,7 +43,6 @@
     <ID>MaxLineLength:App.kt:App$*</ID>
     <ID>MaxLineLength:AppConfig.kt:AppConfig.Companion$/** Returns [base] with the settings that the `KLYPH_*` variables [environment] returns replaced, as the public overload describes. */</ID>
     <ID>MaxLineLength:AppConfig.kt:AppConfig.Companion$?:</ID>
-    <ID>MaxLineLength:AppConfigTest.kt:AppConfigTest$"audio=AudioConfig(output=DEVICE, maxVoices=32, sampleRate=48000, bufferFrames=1024), collisionCellSize=64.0, overlayKey=${Scancode.F3}, "</ID>
     <ID>MaxLineLength:AppConfigTest.kt:AppConfigTest$assertEquals(Screenshot(5, "base.png"), AppConfig.fromEnvironment(base, environment("KLYPH_SCREENSHOT" to value)).screenshot, value)</ID>
     <ID>MaxLineLength:AppConfigTest.kt:AppConfigTest$assertEquals(base, AppConfig.fromEnvironment(base, environment("KLYPH_FRAMES" to "", "KLYPH_VSYNC" to "")), "An empty value counts as unset.")</ID>
     <ID>MaxLineLength:AppConfigTest.kt:AppConfigTest$val frames = assertFailsWith&lt;IllegalArgumentException> { AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_FRAMES" to "many")) }</ID>

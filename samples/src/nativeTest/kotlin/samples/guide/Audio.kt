@@ -12,6 +12,7 @@ import klyph.audio.PlaybackMode
 import klyph.audio.Voice
 import klyph.entity.Entity
 import klyph.entity.Transform
+import klyph.platform.AudioCategory
 import klyph.platform.Scancode
 import kotlin.random.Random
 import kotlin.time.Duration.Companion.seconds
@@ -91,6 +92,17 @@ class AudioGuide {
                 // Every audio call does nothing, and play returns Voice.NONE.
                 println("Audio on: ${app.audio.isEnabled}")
             }
+        }
+        // end snippet
+    }
+
+    // Needs an app: never called.
+    fun heardInSilentMode() {
+        // snippet: category
+        // A rhythm game: its sound is part of play, so Silent mode leaves it on.
+        val audio = AudioConfig(category = AudioCategory.PLAYBACK)
+        runApp(AppConfig(title = "Drum Pads", audio = audio)) {
+            addSystem(Phase.STARTUP) { app -> app.audio.music.play(app.assets.musicTrack("beat.ogg")) }
         }
         // end snippet
     }
