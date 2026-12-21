@@ -23,7 +23,7 @@ import klyph.scene.SceneStack
 /**
  * Represents a running klyph application: the world, its command queue, the event bus, the input
  * state, the shared resources, the clock, the assets, the storage, the camera, the canvas, the audio, the
- * overlap detection, the debug overlay, the scene stack and the systems the frame loop runs.
+ * haptics, the overlap detection, the debug overlay, the scene stack and the systems the frame loop runs.
  * [runApp] creates the one instance and passes it to its `setup` block and to
  * every [System].
  *
@@ -90,6 +90,8 @@ public class App internal constructor(
      * system.
      */
     public val storage: Storage,
+    /** The motors [haptics] taps. */
+    hapticOutput: HapticOutput,
 ) {
     /** Maps window points onto screen units, design units with [AppConfig.designSize]; kept current by the frame loop. */
     internal val screen: ScreenMapping = ScreenMapping(config.designSize).apply {
@@ -189,6 +191,14 @@ public class App internal constructor(
      * units: window points, or design units with [AppConfig.designSize].
      */
     public val input: Input = Input(events, config.mouseEmulation, config.touchSimulation, screen)
+
+    /**
+     * Plays short taps the player feels in what they are holding, as [input]'s `lastUsedDevice`
+     * names it: the phone's motor after a touch, a rumble of the gamepads after a gamepad, and
+     * nothing after the keyboard or the mouse. Where there is no motor, a tap does nothing.
+     * `haptics.isEnabled` starts as [AppConfig.haptics] says and switches the taps off and on.
+     */
+    public val haptics: Haptics = Haptics(hapticOutput, config.haptics) { input.lastUsedDevice }
 
     /**
      * Holds state that belongs to no entity, such as a score or the game's settings, one value per

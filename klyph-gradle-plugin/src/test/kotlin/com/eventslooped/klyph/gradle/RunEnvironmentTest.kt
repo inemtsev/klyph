@@ -27,7 +27,7 @@ class RunEnvironmentTest {
         val names = listOf(
             "SPRITES", "CHILDREN", "TEXTURES", "INTERPOLATE", "FRAMES", "SECONDS", "OFFSCREEN",
             "VSYNC", "VALIDATION", "AUTOPILOT", "MUSIC", "CELL", "OVERLAY", "SCREENSHOT", "FULLSCREEN", "FRAME_DELTA",
-            "ATLAS", "MOVING", "TOUCH", "DESIGN", "WINDOW",
+            "ATLAS", "MOVING", "TOUCH", "HAPTICS", "DESIGN", "WINDOW",
         )
         assertEquals(names, RunEnvironment.variables)
         val environment = RunEnvironment.of(property = { "1" }, environment = { null }, rootDirectory = root)
@@ -97,6 +97,12 @@ class RunEnvironmentTest {
         val expected = mapOf("KLYPH_DESIGN" to "fit", "KLYPH_WINDOW" to "820x615")
         assertEquals(expected, RunEnvironment.of(properties::get, { null }, root))
         assertEquals(expected, RunEnvironment.forDevice(properties, emptyMap()))
+    }
+
+    @Test
+    fun theHapticsSwitchReachesTheDesktopAndThePhone() {
+        assertEquals(mapOf("KLYPH_HAPTICS" to "0"), RunEnvironment.of(mapOf("klyph.haptics" to "0")::get, { null }, root))
+        assertEquals(mapOf("KLYPH_HAPTICS" to "0"), RunEnvironment.forDevice(mapOf("klyph.haptics" to "0"), emptyMap()))
     }
 
     @Test

@@ -170,7 +170,8 @@ fun orbitBugs(app: App) {
 
 /**
  * Brings the swatter down if the player swatted: every bug under its head is squished, scores and
- * leaves a splat. The engine's collision query finds them, from this frame's positions.
+ * leaves a splat. The engine's collision query finds them, from this frame's positions. The swat
+ * plays a tap on the phone or the gamepad, firmer when it squished a bug.
  */
 fun Round.swat(app: App) {
     val controls = game.controls
@@ -178,13 +179,16 @@ fun Round.swat(app: App) {
     val hits = game.hits
     hits.clear()
     app.collisions.overlappingTo(hits, SWATTER, x = controls.cursorX, y = controls.cursorY, mask = Layers.BUG)
+    var squished = 0
     for (index in hits.indices) {
         val entity = hits[index]
         // The query reads the last detection, so a bug destroyed since then can still turn up.
         val bug = app.world.getOrNull(entity, Bug) ?: continue
         if (bug.isSquished) continue
         squish(app, entity, bug)
+        squished++
     }
+    app.haptics.play(if (squished > 0) Tuning.SWAT_HIT_HAPTIC else Tuning.SWAT_MISS_HAPTIC)
 }
 
 /** The swatter's head, for the collision query. */

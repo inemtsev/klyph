@@ -2,6 +2,7 @@ package samples.app
 
 import klyph.app.AppConfig
 import klyph.app.GpuSync
+import klyph.app.HapticsStart
 import klyph.app.RenderTarget
 import klyph.app.TextureAtlas
 import klyph.input.MouseEmulation
@@ -38,6 +39,9 @@ class AppConfigs {
         // The mouse acts as one finger, to try touch controls on a desktop; KLYPH_TOUCH=1 sets it too.
         assertPrints(config.touchSimulation, "NONE")
         assertPrints(AppConfig(touchSimulation = TouchSimulation.MOUSE).touchSimulation, "MOUSE")
+        // Haptic taps play from the start; a test run such as an autopilot turns them off, as KLYPH_HAPTICS=0 does.
+        assertPrints(config.haptics, "ENABLED")
+        assertPrints(AppConfig(haptics = HapticsStart.DISABLED).haptics, "DISABLED")
         assertFailsWith<IllegalArgumentException> { AppConfig(width = 0) }
     }
 

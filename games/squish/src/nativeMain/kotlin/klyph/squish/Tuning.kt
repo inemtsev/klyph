@@ -165,6 +165,9 @@ object Tuning {
     const val SQUISH_MIN_PITCH = 0.9f
     const val SQUISH_MAX_PITCH = 1.2f
     const val MUNCH_VOLUME = 0.7f
+    /** Strength of the tap a swat plays, from 0 to 1: firmer when it squishes a bug than when it misses. */
+    const val SWAT_HIT_HAPTIC = 0.7f
+    const val SWAT_MISS_HAPTIC = 0.25f
     val MUSIC_FADE: Duration = 1.seconds
     const val PAUSED_MUSIC_VOLUME = 0.2f
     const val END_MUSIC_VOLUME = 0.4f

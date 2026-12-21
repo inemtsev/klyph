@@ -331,7 +331,8 @@ private fun panOf(app: App, x: Float): Float {
 /**
  * Blows up the ship, hides it and parks it at the arena's center facing up, where it respawns.
  * Moving it while it is hidden keeps the interpolated respawn from sweeping across the arena.
- * Plays the hit sting, or on the last life the game-over tone while the music fades out.
+ * Plays the hit sting, or on the last life the game-over tone while the music fades out, with a
+ * tap on the phone or the gamepad, the strongest on the last life.
  */
 private fun Round.destroyPlayer(app: App) {
     val world = app.world
@@ -347,9 +348,11 @@ private fun Round.destroyPlayer(app: App) {
     game.deaths++
     if (lives == 0) {
         app.audio.play(game.sounds.gameOver)
+        app.haptics.play(Tuning.GAME_OVER_HAPTIC)
         game.stopMusic(app)
     } else {
         app.audio.play(game.sounds.hit)
+        app.haptics.play(Tuning.HIT_HAPTIC)
     }
 }
 
