@@ -108,8 +108,14 @@ val App.isTouch: Boolean get() = input.lastUsedDevice == InputDevice.TOUCH
 
 // Menu keys and taps. Every check is for a press this frame, so holding a key does not run through screens.
 
-/** Returns `true` if a finger touched the screen this frame. */
-fun isTapped(input: Input): Boolean = input.fingers.any { it.isJustPressed }
+/** Returns `true` if a finger touched the screen this frame. The loop is by index, so asking in every frame allocates nothing. */
+fun isTapped(input: Input): Boolean {
+    val fingers = input.fingers
+    for (index in fingers.indices) {
+        if (fingers[index].isJustPressed) return true
+    }
+    return false
+}
 
 /** Returns `true` if Escape, P or a gamepad's Start went down: pause during play, resume while paused. */
 fun isPausePressed(input: Input): Boolean =
