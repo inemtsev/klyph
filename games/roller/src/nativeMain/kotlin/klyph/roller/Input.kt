@@ -92,7 +92,16 @@ fun isPauseRequested(app: App): Boolean =
  * once the app is active. A click does not resume.
  */
 fun isResumeRequested(app: App): Boolean =
-    app.isActive && (isPausePressed(app.input) || app.input.fingers.any { it.isJustPressed })
+    app.isActive && (isPausePressed(app.input) || isTapped(app.input))
+
+/** Returns `true` if a finger touched the screen this frame. The loop is by index, so asking in every frame allocates nothing. */
+private fun isTapped(input: Input): Boolean {
+    val fingers = input.fingers
+    for (index in fingers.indices) {
+        if (fingers[index].isJustPressed) return true
+    }
+    return false
+}
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {
