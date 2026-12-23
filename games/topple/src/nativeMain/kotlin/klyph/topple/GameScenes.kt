@@ -6,6 +6,7 @@ import klyph.math.Vec2
 import klyph.physics.PhysicsConfig
 import klyph.physics.PhysicsWorld
 import klyph.physics.addPhysics
+import klyph.platform.GamepadButton
 import klyph.render.lookAt
 import klyph.scene.Scene
 import klyph.scene.buildScene
@@ -19,9 +20,11 @@ import klyph.scene.buildScene
  *   Escape quits.
  * - [play]: a try at the current level. Escape, P, Start, the window losing focus or, on a phone,
  *   the app not being the active one pushes [pause]; the last goblin down pushes [clear], the last
- *   stone settling with goblins left pushes [fail].
+ *   stone settling with goblins left pushes [fail]. On a touch screen Start is a button at the top
+ *   right, whose finger never takes hold of the sling.
  * - [pause]: over the frozen level, with the stone of an unfinished pull back in the sling. Escape,
- *   P, Start or a tap pops it once the app is active; it never pops by itself.
+ *   P, Start or a tap pops it once the app is active; it never pops by itself. The Start button
+ *   stays on a touch screen.
  * - [clear]: over the frozen level, the stars and the score. After a moment, a press replaces
  *   everything with [play] at the next level, or with [finale] after the last; Escape goes to
  *   [title], which keeps the campaign.
@@ -56,6 +59,8 @@ class GameScenes {
 
     val play: Scene = buildScene("play") {
         onEnter { app -> startRound(app) }
+        // On a touch screen: pause with START. The sling is dragged by the finger itself.
+        addTouchGamepad { button(GamepadButton.START) }
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
 
@@ -94,6 +99,8 @@ class GameScenes {
             app.audio.music.volume = Tuning.MUSIC_VOLUME
             println("Resumed.")
         }
+        // On a touch screen: the button stays where it was, and resumes as any tap does.
+        addTouchGamepad { button(GamepadButton.START) }
         addSystem(Phase.INPUT) { app -> if (isResumeRequested(app)) app.scenes.pop() }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }

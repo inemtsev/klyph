@@ -198,6 +198,9 @@ do not fire the shot it was aiming. Losing focus cancels every finger the same w
 `finger` and the position at that moment as `x` and `y`, as the mouse events give it, since the
 `Finger` itself moves on. `FingerReleased` has `isCancelled`.
 
+A finger on a stick or button of the [touch gamepad](#touch-gamepad) is listed too, with
+`isOnTouchGamepad` set.
+
 ### Fingers and the mouse
 
 On a touch screen the first finger also drives `input.mouse`, so code written for the mouse, a
@@ -378,7 +381,10 @@ touch screen, or under touch simulation. When another scene comes on top, its pa
 the old one, and whatever the old one held is released. The fingers on the pad's controls stay in
 `input.fingers` and send their finger events, but never drive the mouse, so a game that aims with
 the mouse is not pulled along by a thumb on a stick; a finger that lands outside every control
-reaches the game as before. Try it on a desktop with `-Pklyph.touch=1`, where the mouse is one finger.
+reaches the game as before. A game that reads `input.fingers` itself skips those with
+`isOnTouchGamepad`, set for the whole touch of a finger that landed on a control, so that a press
+of the pause button does nothing else. Try it on a desktop with `-Pklyph.touch=1`, where the
+mouse is one finger.
 
 ## Combining devices
 

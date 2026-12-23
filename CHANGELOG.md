@@ -50,6 +50,7 @@ All notable changes to klyph are recorded here. The format follows
 - `AudioConfig.category`: `AudioCategory.AMBIENT`, the default, lets an iPhone's Silent mode mute the game and plays over the player's own music; `PLAYBACK` keeps the game heard.
 - `app.haptics.play(strength)`: a short tap in what the player holds, the iPhone after a touch and the gamepads after a pad; `AppConfig.haptics`, `app.haptics.isEnabled` and `KLYPH_HAPTICS=0` turn it off.
 - `addTouchGamepad { }` on the app or a scene: sticks and buttons drawn on a touch screen that read as a gamepad in `app.input.gamepads`, shown while the player uses touch, with a light haptic tap on each button press.
+- `Finger.isOnTouchGamepad`: `true` for a finger on a touch gamepad stick or button, so a game that reads its fingers can skip it.
 
 ### Changed
 

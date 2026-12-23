@@ -17,12 +17,13 @@ import kotlin.math.sin
 
 /**
  * Draws the HUD: the level's number and name and a stone for each stone left in the top-left
- * corner, the score and a goblin for each goblin left in the top-right corner.
+ * corner, the score and a goblin for each goblin left in the top-right corner. While the player
+ * last used a finger, the score and goblins stop short of that corner, where the pause button is.
  */
 fun Round.drawHud(app: App) {
     val art = game.art
     val margin = Tuning.HUD_MARGIN
-    val width = Tuning.WINDOW_WIDTH.toFloat()
+    val right = Tuning.WINDOW_WIDTH - if (isTouch(app)) Tuning.HUD_PAUSE_BUTTON_MARGIN else margin
     val text = game.text
     text.clear()
     text.append("Level ").append(level.number).append("  ").append(level.name)
@@ -34,11 +35,11 @@ fun Round.drawHud(app: App) {
     }
     text.clear()
     text.append("Score ").append(score)
-    drawShadowed(app, text, x = width - margin, y = margin, scale = Tuning.TEXT_SCALE, align = TextAlign.RIGHT)
+    drawShadowed(app, text, x = right, y = margin, scale = Tuning.TEXT_SCALE, align = TextAlign.RIGHT)
     val goblinWidth = art.goblin.width * 2f
     val goblinHeight = art.goblin.height * 2f
     for (index in 0 until goblinsLeft) {
-        val x = width - margin - goblinWidth / 2 - index * (goblinWidth + 4f)
+        val x = right - goblinWidth / 2 - index * (goblinWidth + 4f)
         app.canvas.drawSprite(art.goblin, x = x, y = margin + 40f + goblinHeight / 2, width = goblinWidth, height = goblinHeight, layer = 1)
     }
 }

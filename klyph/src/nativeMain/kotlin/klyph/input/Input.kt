@@ -319,10 +319,10 @@ public class Input internal constructor(
         val finger = (if (x.isNaN() || y.isNaN()) null else touches.pressOrNull(id, x, y)) ?: return
         lastUsedDevice = InputDevice.TOUCH
         events.publish(FingerPressed(finger, x = x, y = y))
-        // A finger the touch gamepad takes works one of its controls, and never the mouse.
-        val isOnControl = touchGamepad.take(finger)
+        // A finger the touch gamepad takes is on one of its controls, and never drives the mouse.
+        finger.isOnTouchGamepad = touchGamepad.take(finger)
         val isMouseFree = mouseEmulation == MouseEmulation.FIRST_FINGER && emulated.driverOrNull == null
-        if (isMouseFree && !isOnControl && keepsFromMouse?.invoke(finger) != true) {
+        if (isMouseFree && !finger.isOnTouchGamepad && keepsFromMouse?.invoke(finger) != true) {
             emulated.take(finger, timestamp)
         }
     }

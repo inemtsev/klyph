@@ -19,12 +19,12 @@ import klyph.render.visibleWidth
  *
  * The mouse, or a finger, takes hold of the sling near its pouch, drags back to aim and set the
  * power, and lets go to throw; the arrows or a gamepad's stick aim, and holding Space or the south
- * button pulls back until it is let go. Escape, P or Start pauses, and so does the window going to
- * the background or, on a phone, the app stopping being the active one; a tap or one of those keys
- * resumes. A click or a tap goes on from every other screen. F11 switches to fullscreen and back,
- * F3 shows the engine's debug overlay, and Escape on the title screen quits. Escape on an end
- * screen goes back to the title, which goes on with an unfinished campaign at the level reached, or
- * starts a new one with N.
+ * button pulls back until it is let go. Escape, P or Start pauses, on a touch screen the button at
+ * the top right, and so does the window going to the background or, on a phone, the app stopping
+ * being the active one; a tap or one of those keys resumes. A click or a tap goes on from every
+ * other screen. F11 switches to fullscreen and back, F3 shows the engine's debug overlay, and
+ * Escape on the title screen quits. Escape on an end screen goes back to the title, which goes on
+ * with an unfinished campaign at the level reached, or starts a new one with N.
  *
  * The best campaign score, which is the fewest stones over the three levels, is saved as soon as
  * the last level is cleared, and the level reached is saved as the app goes to the background and

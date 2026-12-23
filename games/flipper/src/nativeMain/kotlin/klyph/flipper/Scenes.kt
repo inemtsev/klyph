@@ -4,6 +4,7 @@ import klyph.app.App
 import klyph.app.Phase
 import klyph.physics.addPhysics
 import klyph.physics.physics
+import klyph.platform.GamepadButton
 import klyph.scene.Scene
 import klyph.scene.buildScene
 import klyph.scene.elapsedSeconds
@@ -15,8 +16,10 @@ import klyph.scene.elapsedSeconds
  *   flipper button, Start or a tap replaces it with [play]; Escape quits.
  * - [play]: a game of three balls. Escape, P, Start, the window losing focus or, on a phone, the
  *   app not being the active one pushes [pause]; the last ball's bonus counted pushes [gameOver].
+ *   On a touch screen Start is a button at the top right.
  * - [pause]: over the frozen game. Escape, P, Start or a tap pops it once the app is active. It
- *   never pops by itself, so a phone game the player comes back to waits for them.
+ *   never pops by itself, so a phone game the player comes back to waits for them. The Start
+ *   button stays on a touch screen.
  * - [gameOver]: over the finished game, the score. After a moment Space or a tap plays again and
  *   Escape goes back to [title].
  *
@@ -54,6 +57,8 @@ class GameScenes {
             buildTable(app)
             startMatch(app)
         }
+        // On a touch screen: pause with START. The screen's halves are still the flippers.
+        addTouchGamepad { button(GamepadButton.START) }
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
         addSystem(Phase.INPUT) { app -> if (!app.game.isAutopilot) app.match.touch.read(app, app.game.controls) }
@@ -79,6 +84,8 @@ class GameScenes {
             app.match.touch.dropPlunger(app)
         }
         onExit { app -> app.audio.music.volume = Tuning.MUSIC_VOLUME }
+        // On a touch screen: the button stays where it was, and resumes.
+        addTouchGamepad { button(GamepadButton.START) }
         addSystem(Phase.INPUT) { app ->
             // While inactive the game would only pause again in its next frame.
             if (app.isActive && (isPausePressed(app.input) || isTapped(app.input))) app.scenes.pop()
