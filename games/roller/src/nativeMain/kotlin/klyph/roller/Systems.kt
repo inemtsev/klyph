@@ -37,20 +37,15 @@ import kotlin.math.sin
 /** Loads the art and sounds, shares the [Game] and builds the level's scenery and its backdrop, which every screen shows. */
 fun startGame(app: App, isAutopilot: Boolean) {
     val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
+    // The autopilot runs as a test, so it neither reads nor writes the player's best score.
+    if (!isAutopilot) game.bestScore = app.storage.readBestScore()
     app.resources.insert(game)
     app.commands.spawnScenery(game.art)
-    app.camera.bounds = Rect(0f, 0f, RooftopRun.WIDTH, Tuning.WORLD_HEIGHT)
-    fitCamera(app)
+    // The bounds reach far up, so a screen taller than the design shows more sky and keeps the
+    // bottom of the level at its bottom edge.
+    app.camera.bounds = Rect(0f, -Tuning.SKY_HEADROOM, RooftopRun.WIDTH, Tuning.WORLD_HEIGHT + Tuning.SKY_HEADROOM)
     // The bounds hold the camera half a view from the level's left edge, whatever the window's shape.
     app.commands.spawnBackdrop(game.art, startX = app.camera.visibleWidth / 2)
-}
-
-/**
- * Zooms the camera so the level's height fills the window, whatever its size; a wider window
- * shows more of the level to the sides. The viewport is in points, so the zoom is points per unit.
- */
-fun fitCamera(app: App) {
-    app.camera.zoom = app.camera.viewportHeight / Tuning.WORLD_HEIGHT
 }
 
 /** Title scene LATE_UPDATE system: drifts the camera along the level and back to the start at its end. */
@@ -410,7 +405,7 @@ fun Run.checkGoal(app: App) {
     heartBonus = hearts * Tuning.HEART_BONUS
     timeBonus = max(0, ((Tuning.PAR_SECONDS - elapsed) * Tuning.TIME_BONUS_PER_SECOND).toInt())
     game.levelsCompleted++
-    game.bestScore = max(game.bestScore, finalScore)
+    game.recordScore(app, finalScore)
     app.audio.music.volume = Tuning.END_MUSIC_VOLUME
     app.audio.play(game.sounds.complete)
     println(

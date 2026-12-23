@@ -12,11 +12,15 @@ import kotlin.time.Duration.Companion.seconds
  * [Duration], and angles are radians. y points down, so a jump has a negative vertical speed.
  */
 object Tuning {
+    /** The window's size, and the design size the engine scales to a window or a phone of any size. */
     const val WINDOW_WIDTH = 960
     const val WINDOW_HEIGHT = 540
 
-    /** The level is this tall; the camera zooms so that it fills the window's height. */
+    /** The level is this tall, as tall as the design size, so the camera at zoom 1 shows its whole height. */
     const val WORLD_HEIGHT = 540f
+
+    /** How far above the world the camera may look: more than the tallest window shows. */
+    const val SKY_HEADROOM = 10_000f
 
     /** Falling this far below the world's bottom edge counts as falling into a gap. */
     const val PIT_MARGIN = 60f
@@ -158,7 +162,7 @@ object Tuning {
     const val PIXEL = 2f
     const val LEDGE_HEIGHT = 16f
 
-    // Screen text, in points from the window's top-left corner, with the built-in 8x8 font.
+    // Screen text, in design units from the design rectangle's top-left corner, with the built-in 8x8 font.
     const val TITLE_TEXT_SCALE = 7f
     const val BIG_TEXT_SCALE = 5f
     const val TEXT_SCALE = 3f

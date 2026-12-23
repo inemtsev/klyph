@@ -2,9 +2,11 @@ package klyph.roller
 
 import klyph.app.App
 import klyph.app.Assets
+import klyph.app.Storage
 import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.entity.Entity
+import klyph.platform.FileException
 import klyph.platform.SamplerAddress
 import klyph.platform.SamplerFilter
 import klyph.render.Texture
@@ -138,6 +140,7 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
 
     val controls = Controls()
 
+    /** Best score of every finished run, kept in the game's save folder as `best.txt` unless the autopilot plays. */
     var bestScore = 0
 
     /** Totals over every run, for the line printed at exit and the autopilot's check. */
@@ -164,9 +167,30 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
         isMusicOn = true
     }
 
+    /** Takes [score], that of a finished run, as the best score if it beats it, and then saves it unless the autopilot plays. */
+    fun recordScore(app: App, score: Int) {
+        if (score <= bestScore) return
+        bestScore = score
+        if (!isAutopilot) app.storage.writeBestScore(score)
+    }
+
     override fun toString(): String =
         "Game(best=$bestScore, rings=$totalRings, stomps=$totalStomps, completed=$levelsCompleted, autopilot=$isAutopilot)"
 }
+
+/** Returns the best score saved in `best.txt`, or 0 when the file is missing or does not hold a whole number of at least 0. */
+fun Storage.readBestScore(): Int = readTextOrNull(BEST_SCORE_FILE)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
+
+/** Saves [score] as the best score in `best.txt`, and prints one line instead of failing when the file cannot be written. */
+fun Storage.writeBestScore(score: Int) {
+    try {
+        writeText(BEST_SCORE_FILE, score.toString())
+    } catch (e: FileException) {
+        println("Could not save the best score: ${e.message}")
+    }
+}
+
+private const val BEST_SCORE_FILE = "best.txt"
 
 /** What the hero is doing, as far as the run's rules care. */
 enum class RunState {
