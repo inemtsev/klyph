@@ -1,8 +1,11 @@
 package klyph.flipper
 
 import klyph.app.App
+import klyph.app.visibleArea
 import klyph.event.WindowFocusLost
+import klyph.input.Finger
 import klyph.input.Input
+import klyph.input.InputDevice
 import klyph.input.isDown
 import klyph.input.isJustPressed
 import klyph.platform.GamepadButton
@@ -10,8 +13,8 @@ import klyph.platform.Scancode
 import klyph.platform.WindowMode
 
 /**
- * What the machine is told to do, from the keyboard and gamepads or from the autopilot: whether
- * each flipper button and the plunger are held. The table reads it every fixed step.
+ * What the machine is told to do, from the keyboard, gamepads and fingers or from the autopilot:
+ * whether each flipper button and the plunger are held. The table reads it every fixed step.
  */
 class Controls {
     var isLeftHeld = false
@@ -37,8 +40,9 @@ fun isPlungerHeld(input: Input): Boolean =
         input.gamepads.isDown(GamepadButton.SOUTH)
 
 /**
- * App-level INPUT system: copies the held buttons into [Game.controls]. The autopilot fills the
- * controls itself in the fixed step, so it is skipped here.
+ * App-level INPUT system: copies the held buttons into [Game.controls]; the play scene then adds
+ * what the fingers hold, through [TouchControls]. The autopilot fills the controls itself in the
+ * fixed step, so it is skipped here.
  */
 fun readControls(app: App) {
     val game = app.game
@@ -49,7 +53,63 @@ fun readControls(app: App) {
     controls.isPlungerHeld = isPlungerHeld(app.input)
 }
 
-// Menu keys. Every check is for a press this frame, so holding a key does not run through screens.
+/**
+ * The fingers on a touch screen during a game. A finger on the left half of the screen holds the
+ * left flipper, one on the right half the right flippers. While the ball waits to be launched, a
+ * finger put down in the lower right quarter pulls the plunger instead, until it lifts.
+ */
+class TouchControls {
+    private var plungerFinger: Finger? = null
+
+    /** Adds what the fingers hold to [controls], which already holds what the keys and buttons do. */
+    fun read(app: App, controls: Controls) {
+        // The screen in design units, as the finger positions are.
+        val screen = app.window.visibleArea
+        val middleX = screen.x + screen.width / 2f
+        val middleY = screen.y + screen.height / 2f
+        grabPlunger(app, middleX, middleY)
+        for (finger in app.input.fingers) {
+            if (finger === plungerFinger || !finger.isDown) continue
+            if (finger.position.x < middleX) controls.isLeftHeld = true else controls.isRightHeld = true
+        }
+        pullPlunger(app, controls)
+    }
+
+    /** While the ball waits, takes a finger just put down right of ([x], [y]) and below it for the plunger. */
+    private fun grabPlunger(app: App, x: Float, y: Float) {
+        if (plungerFinger != null || !app.match.isAwaitingLaunch) return
+        plungerFinger = app.input.fingers.firstOrNull { it.isJustPressed && it.position.x >= x && it.position.y >= y }
+    }
+
+    /** Holds the plunger in [controls] while its finger is down, and forgets the finger once it is up. */
+    private fun pullPlunger(app: App, controls: Controls) {
+        val finger = plungerFinger ?: return
+        if (finger.isDown) {
+            controls.isPlungerHeld = true
+            return
+        }
+        // The system took this touch away, so the player did not let go to shoot.
+        if (finger.isCancelled && !controls.isPlungerHeld) app.match.table.plunger.letDown()
+        plungerFinger = null
+    }
+
+    /** Lets the plunger down without a launch if a finger is pulling it, and forgets the finger. */
+    fun dropPlunger(app: App) {
+        if (plungerFinger == null) return
+        app.match.table.plunger.letDown()
+        plungerFinger = null
+    }
+
+    override fun toString(): String = "TouchControls(pulling=${plungerFinger != null})"
+}
+
+/** `true` while the player plays by touch, so the screens name taps instead of keys. */
+val App.isTouch: Boolean get() = input.lastUsedDevice == InputDevice.TOUCH
+
+// Menu keys and taps. Every check is for a press this frame, so holding a key does not run through screens.
+
+/** Returns `true` if a finger touched the screen this frame. */
+fun isTapped(input: Input): Boolean = input.fingers.any { it.isJustPressed }
 
 /** Returns `true` if Escape, P or a gamepad's Start went down: pause during play, resume while paused. */
 fun isPausePressed(input: Input): Boolean =
@@ -59,21 +119,24 @@ fun isPausePressed(input: Input): Boolean =
 /** Returns `true` if Escape went down: quit from the title screen, back to it from game over. */
 fun isEscapePressed(input: Input): Boolean = input.keyboard.isJustPressed(Scancode.ESCAPE)
 
-/** Returns `true` if Space, Enter, a flipper button or Start went down, which starts a game. */
+/** Returns `true` if Space, Enter, a flipper button, Start or a finger went down, which starts a game. */
 fun isStartPressed(input: Input): Boolean {
     val keyboard = input.keyboard
     val gamepads = input.gamepads
     return keyboard.isJustPressed(Scancode.SPACE) || keyboard.isJustPressed(Scancode.ENTER) ||
         keyboard.isJustPressed(Scancode.LEFT_SHIFT) || keyboard.isJustPressed(Scancode.RIGHT_SHIFT) ||
-        gamepads.isJustPressed(GamepadButton.START) || gamepads.isJustPressed(GamepadButton.SOUTH)
+        gamepads.isJustPressed(GamepadButton.START) || gamepads.isJustPressed(GamepadButton.SOUTH) ||
+        isTapped(input)
 }
 
 /**
- * Returns `true` if the game should pause: Escape, P, Start, or the window going to the
- * background. The autopilot never pauses, so smoke runs play on in the background.
+ * Returns `true` if the game should pause: Escape, P, Start, the window going to the background,
+ * or, on a phone, the app not being the active one, which `app.isActive` reads in every frame, so
+ * a game that starts under Control Center pauses too. The autopilot never pauses, so smoke runs
+ * play on in the background.
  */
 fun isPauseRequested(app: App): Boolean =
-    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>())
+    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>() || !app.isActive)
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {

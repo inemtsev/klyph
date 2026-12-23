@@ -2,9 +2,11 @@ package klyph.flipper
 
 import klyph.app.App
 import klyph.app.Assets
+import klyph.app.Storage
 import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.platform.Color
+import klyph.platform.FileException
 import klyph.platform.Image
 import klyph.platform.SamplerAddress
 import klyph.platform.fillCircle
@@ -167,13 +169,10 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
 
     val display = DotMatrix()
 
-    /** Where the 1280 by 720 design sits in the window, for drawing the panels in screen space. */
-    val cabinet = Cabinet()
-
     /** Whether the title screen is up, so the table shows its idle lights instead of a game's. */
     var isAttract = true
 
-    /** The best score of this session; it is not saved. */
+    /** The best score of any finished game, saved between runs; under the autopilot, of this run only. */
     var highScore = 0
 
     // Totals over every game, for the line printed at exit and the autopilot's check.
@@ -200,6 +199,20 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
     override fun toString(): String =
         "Game(high=$highScore, games=$gamesPlayed, drained=$ballsDrained, bumpers=$bumperHits, autopilot=$isAutopilot)"
 }
+
+/** Returns the best score saved in `best.txt`, or 0 when the file is missing or does not hold a whole number of at least 0. */
+fun Storage.readBestScore(): Int = readTextOrNull(BEST_SCORE_FILE)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
+
+/** Saves [score] as the best score in `best.txt`, and prints one line instead of failing when the file cannot be written. */
+fun Storage.writeBestScore(score: Int) {
+    try {
+        writeText(BEST_SCORE_FILE, score.toString())
+    } catch (e: FileException) {
+        println("Could not save the best score: ${e.message}")
+    }
+}
+
+private const val BEST_SCORE_FILE = "best.txt"
 
 /** The state of the whole process, inserted as a resource at startup. */
 val App.game: Game get() = resources.get()

@@ -12,12 +12,13 @@ import klyph.scene.elapsedSeconds
  * The four screens of the game and the ways between them:
  *
  * - [title]: the table with its lamps chasing, the name and how to start. Space, Enter, a
- *   flipper button or Start replaces it with [play]; Escape quits.
- * - [play]: a game of three balls. Escape, P, Start or the window losing focus pushes [pause];
- *   the last ball's bonus counted pushes [gameOver].
- * - [pause]: over the frozen game. Escape, P or Start pops it.
- * - [gameOver]: over the finished game, the score. After a moment Space plays again and Escape
- *   goes back to [title].
+ *   flipper button, Start or a tap replaces it with [play]; Escape quits.
+ * - [play]: a game of three balls. Escape, P, Start, the window losing focus or, on a phone, the
+ *   app not being the active one pushes [pause]; the last ball's bonus counted pushes [gameOver].
+ * - [pause]: over the frozen game. Escape, P, Start or a tap pops it once the app is active. It
+ *   never pops by itself, so a phone game the player comes back to waits for them.
+ * - [gameOver]: over the finished game, the score. After a moment Space or a tap plays again and
+ *   Escape goes back to [title].
  *
  * [title] and [play] each own a physics world, made when the scene enters, and build their own
  * table in it. The title's world steps too, but with no ball and nothing driving the flippers, its
@@ -55,6 +56,7 @@ class GameScenes {
         }
 
         addSystem(Phase.INPUT) { app -> if (isPauseRequested(app)) app.scenes.push(pause) }
+        addSystem(Phase.INPUT) { app -> if (!app.game.isAutopilot) app.match.touch.read(app, app.game.controls) }
 
         // Systems run in the order they are added. These two set up the step: the autopilot
         // presses its buttons, then the flippers and the plunger move. addPhysics then adds the
@@ -73,9 +75,14 @@ class GameScenes {
         onEnter { app ->
             // The music ducks instead of stopping, so playing on does not restart it.
             app.audio.music.volume = Tuning.PAUSED_MUSIC_VOLUME
+            // A finger's pull does not outlast the pause, so the tap that resumes never launches.
+            app.match.touch.dropPlunger(app)
         }
         onExit { app -> app.audio.music.volume = Tuning.MUSIC_VOLUME }
-        addSystem(Phase.INPUT) { app -> if (isPausePressed(app.input)) app.scenes.pop() }
+        addSystem(Phase.INPUT) { app ->
+            // While inactive the game would only pause again in its next frame.
+            if (app.isActive && (isPausePressed(app.input) || isTapped(app.input))) app.scenes.pop()
+        }
         addSystem(Phase.LATE_UPDATE) { app -> composePaused(app) }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }

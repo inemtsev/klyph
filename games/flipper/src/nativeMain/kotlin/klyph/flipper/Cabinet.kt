@@ -7,59 +7,14 @@ import klyph.platform.lerp
 import klyph.platform.withAlpha
 import klyph.render.TextureRegion
 import klyph.render.aspectRatio
-import klyph.render.lookAt
 import klyph.scene.elapsedSeconds
 import klyph.text.TextAlign
-import kotlin.math.min
 import kotlin.math.sin
 
 // The cabinet around the table, drawn with app.canvas in screen space: the score display and the
 // mode lamps on the left, the cantina on the right, and the words of the title, pause and game
-// over screens. Everything is laid out on a 1280 by 720 design and scaled to the window, as the
-// camera scales the table, so a fullscreen window shows the same picture, larger.
-
-/**
- * The design's place in the window: [scale] points per design unit and the window position of
- * the design's top-left corner. [fitCabinet] works it out each frame; the game keeps one, as
- * [Game.cabinet].
- */
-class Cabinet {
-    var scale = 1f
-        private set
-    var left = 0f
-        private set
-    var top = 0f
-        private set
-
-    /** Returns the window x of design x [x]. */
-    fun x(x: Float): Float = left + x * scale
-
-    /** Returns the window y of design y [y]. */
-    fun y(y: Float): Float = top + y * scale
-
-    /** Returns [length] design units in window points. */
-    fun size(length: Float): Float = length * scale
-
-    /** Fits the design into a window of [width] by [height] points, centred, as large as it fits. */
-    fun fit(width: Float, height: Float) {
-        scale = min(width / Tuning.WINDOW_WIDTH, height / Tuning.WINDOW_HEIGHT)
-        left = (width - Tuning.WINDOW_WIDTH * scale) / 2f
-        top = (height - Tuning.WINDOW_HEIGHT * scale) / 2f
-    }
-
-    override fun toString(): String = "Cabinet(scale=$scale, left=$left, top=$top)"
-}
-
-/**
- * App-level LATE_UPDATE system: fits the design to the window, and points the camera at the
- * design's middle with the same scale, so the table's world units line up with the cabinet.
- */
-fun fitCabinet(app: App) {
-    val cabinet = app.game.cabinet
-    cabinet.fit(app.camera.viewportWidth, app.camera.viewportHeight)
-    app.camera.zoom = cabinet.scale
-    app.camera.lookAt(Tuning.WINDOW_WIDTH / 2f, Tuning.WINDOW_HEIGHT / 2f)
-}
+// over screens. Screen space is in design units, the 1280 by 720 of AppConfig.designSize, so the
+// engine scales the cabinet with the table and keeps it clear of a phone's covered edges.
 
 /** App-level RENDER system: draws both side panels. */
 fun drawCabinet(app: App) {
@@ -120,18 +75,17 @@ private fun drawPanel(app: App, x: Float, color: Color) {
 private fun drawDisplay(app: App, display: DotMatrix) {
     val canvas = app.canvas
     val art = app.game.art
-    val cabinet = app.game.cabinet
     val width = DotMatrix.COLUMNS * DOT_PITCH
     val height = DotMatrix.ROWS * DOT_PITCH
     rect(app, DISPLAY_X - 10f, DISPLAY_Y - 10f, width + 20f, height + 20f, Color(0x000000FFu), layer = 2)
     canvas.drawTiled(
         art.dotCell,
-        x = cabinet.x(DISPLAY_X),
-        y = cabinet.y(DISPLAY_Y),
-        width = cabinet.size(width),
-        height = cabinet.size(height),
-        tileWidth = cabinet.size(DOT_PITCH),
-        tileHeight = cabinet.size(DOT_PITCH),
+        x = DISPLAY_X,
+        y = DISPLAY_Y,
+        width = width,
+        height = height,
+        tileWidth = DOT_PITCH,
+        tileHeight = DOT_PITCH,
         color = Tuning.DOT_DARK,
         layer = 3,
         originX = 0f,
@@ -139,17 +93,16 @@ private fun drawDisplay(app: App, display: DotMatrix) {
     )
     // The lit dots go in the layer above: quads of different textures in one layer may be drawn
     // in any order, and these must cover the dark dots under them.
-    val size = cabinet.size(DOT_SIZE)
     for (y in 0 until DotMatrix.ROWS) {
         for (x in 0 until DotMatrix.COLUMNS) {
             val level = display.brightnessAt(x, y)
             if (level <= 0f) continue
             canvas.drawSprite(
                 art.dot,
-                x = cabinet.x(DISPLAY_X + (x + 0.5f) * DOT_PITCH),
-                y = cabinet.y(DISPLAY_Y + (y + 0.5f) * DOT_PITCH),
-                width = size,
-                height = size,
+                x = DISPLAY_X + (x + 0.5f) * DOT_PITCH,
+                y = DISPLAY_Y + (y + 0.5f) * DOT_PITCH,
+                width = DOT_SIZE,
+                height = DOT_SIZE,
                 color = Tuning.DOT_DARK.lerp(Tuning.DOT_LIT, level),
                 layer = 4,
             )
@@ -208,7 +161,7 @@ private fun drawControls(app: App) {
     val x = LEFT_PANEL_X + 24f
     var y = 408f
     label(app, "CONTROLS", x, y, scale = 1.5f, color = Tuning.HINT)
-    for (line in CONTROLS) {
+    for (line in if (app.isTouch) TOUCH_CONTROLS else CONTROLS) {
         y += 26f
         label(app, line.first, x, y, scale = 1.5f, color = Tuning.CYAN)
         label(app, line.second, x + 168f, y, scale = 1.5f, color = Tuning.TEXT)
@@ -222,6 +175,12 @@ private val CONTROLS = listOf(
     "ESC / P" to "PAUSE",
     "F11" to "FULLSCREEN",
     "GAMEPAD" to "SHOULDERS, A",
+)
+
+private val TOUCH_CONTROLS = listOf(
+    "LEFT HALF" to "LEFT FLIPPER",
+    "RIGHT HALF" to "RIGHT FLIPPERS",
+    "LOWER RIGHT" to "HOLD: PLUNGER",
 )
 
 // ---- The right panel -----------------------------------------------------------------------
@@ -267,10 +226,13 @@ fun drawTitle(app: App) {
     rect(app, Playfield.LEFT, 232f, Playfield.PLAYFIELD_RIGHT - Playfield.LEFT, 80f, TITLE_BAND, layer = 11)
     label(app, "THE LAST ORBIT", middle, 250f, scale = 3f, color = Tuning.CYAN, align = TextAlign.CENTER)
     label(app, "a klyph pinball table", middle, 290f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
+    val isTouch = app.isTouch
     if ((app.time.elapsedSeconds * 2f).toInt() % 2 == 0) {
-        label(app, "PRESS SPACE TO PLAY", middle, 380f, scale = 2f, color = Tuning.AMBER, align = TextAlign.CENTER)
+        val prompt = if (isTouch) "TAP TO PLAY" else "PRESS SPACE TO PLAY"
+        label(app, prompt, middle, 380f, scale = 2f, color = Tuning.AMBER, align = TextAlign.CENTER)
     }
-    label(app, "Esc quits", middle, 420f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
+    // A phone app is not quit from inside.
+    if (!isTouch) label(app, "Esc quits", middle, 420f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
 }
 
 private val TITLE_BAND = Color(0x05030CE0u)
@@ -279,7 +241,8 @@ private val TITLE_BAND = Color(0x05030CE0u)
 fun drawPause(app: App) {
     shadeTable(app)
     label(app, "PAUSED", Playfield.CENTER_X, 320f, scale = 3f, color = Tuning.TEXT, align = TextAlign.CENTER)
-    label(app, "Esc or P to play on", Playfield.CENTER_X, 360f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
+    val hint = if (app.isTouch) "Tap to play on" else "Esc or P to play on"
+    label(app, hint, Playfield.CENTER_X, 360f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
 }
 
 /** Game over scene RENDER system: the score and the way on. */
@@ -293,7 +256,8 @@ fun drawGameOver(app: App) {
     appendScore(text, app.match.score)
     label(app, text, Playfield.CENTER_X, 320f, scale = 2f, color = Tuning.AMBER, align = TextAlign.CENTER)
     if (app.scenes.current.elapsedSeconds >= Tuning.END_INPUT_DELAY) {
-        label(app, "Space: play again   Esc: title", Playfield.CENTER_X, 380f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
+        val hint = if (app.isTouch) "Tap to play again" else "Space: play again   Esc: title"
+        label(app, hint, Playfield.CENTER_X, 380f, scale = 1.5f, color = Tuning.HINT, align = TextAlign.CENTER)
     }
 }
 
@@ -306,27 +270,15 @@ private fun shadeTable(app: App) {
 
 /** Draws a rectangle with its top-left corner at design point ([x], [y]). */
 private fun rect(app: App, x: Float, y: Float, width: Float, height: Float, color: Color, layer: Int) {
-    val cabinet = app.game.cabinet
-    app.canvas.drawRect(cabinet.x(x), cabinet.y(y), cabinet.size(width), cabinet.size(height), color, layer = layer)
+    app.canvas.drawRect(x, y, width, height, color, layer = layer)
 }
 
 /** Draws [region] centred on design point ([x], [y]), [width] wide and [height] tall. */
 private fun sprite(app: App, region: TextureRegion, x: Float, y: Float, width: Float, color: Color, layer: Int, height: Float = width) {
-    val cabinet = app.game.cabinet
-    app.canvas.drawSprite(region, cabinet.x(x), cabinet.y(y), cabinet.size(width), cabinet.size(height), color = color, layer = layer)
+    app.canvas.drawSprite(region, x, y, width, height, color = color, layer = layer)
 }
 
 /** Draws [text] with the built-in font, its top at design y [y] and aligned on design x [x]. */
 private fun label(app: App, text: CharSequence, x: Float, y: Float, scale: Float, color: Color, align: TextAlign = TextAlign.LEFT) {
-    val cabinet = app.game.cabinet
-    app.canvas.drawText(
-        app.assets.defaultFont,
-        text,
-        x = cabinet.x(x),
-        y = cabinet.y(y),
-        color = color,
-        scale = cabinet.size(scale),
-        align = align,
-        layer = 12,
-    )
+    app.canvas.drawText(app.assets.defaultFont, text, x = x, y = y, color = color, scale = scale, align = align, layer = 12)
 }

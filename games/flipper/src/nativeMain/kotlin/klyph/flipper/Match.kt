@@ -67,6 +67,9 @@ class Match(val game: Game, val table: Table) {
 
     val balls = ArrayList<Ball>()
 
+    /** What the fingers on a touch screen hold in this game. */
+    val touch = TouchControls()
+
     /** Seconds the ball saver has left, and whether this ball has been launched yet. */
     var saverSeconds = 0f
     var hasLaunched = false
@@ -80,6 +83,10 @@ class Match(val game: Game, val table: Table) {
     private var targetResetSeconds = -1f
     private var autoLaunchSeconds = -1f
     private var saucerCooldown = 0f
+
+    /** `true` while every ball in play rests on the plunger and waits for the player to launch it. */
+    val isAwaitingLaunch: Boolean
+        get() = phase == MatchPhase.PLAYING && autoLaunchSeconds <= 0f && balls.all { isOnPlunger(it) }
 
     // The bonus count after the last ball drains.
     var bonusTotal = 0
@@ -509,7 +516,7 @@ class Match(val game: Game, val table: Table) {
         }
         bonusPauseSeconds -= dt
         if (bonusPauseSeconds > 0f) return
-        if (ballNumber < Tuning.BALLS_PER_GAME) startNextBall(app) else finish()
+        if (ballNumber < Tuning.BALLS_PER_GAME) startNextBall(app) else finish(app)
     }
 
     /** Adds the next share of the bonus to the score when its tick comes round, with a blip. */
@@ -534,10 +541,13 @@ class Match(val game: Game, val table: Table) {
         message.show("BALL $ballNumber", "", seconds = 1.5f, effect = DisplayEffect.WIPE)
     }
 
-    private fun finish() {
+    private fun finish(app: App) {
         phase = MatchPhase.OVER
         game.totalScore += score
-        game.highScore = maxOf(game.highScore, score)
+        if (score > game.highScore) {
+            game.highScore = score
+            if (!game.isAutopilot) app.storage.writeBestScore(score)
+        }
     }
 
     // ---- Balls ---------------------------------------------------------------------------------

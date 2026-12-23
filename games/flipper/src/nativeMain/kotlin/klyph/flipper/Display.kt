@@ -142,7 +142,7 @@ fun composeAttract(app: App) {
     val text = game.text
     text.clear()
     when ((seconds / 2.5f).toInt() % 3) {
-        0 -> text.append("PRESS START")
+        0 -> text.append(if (app.isTouch) "TAP TO PLAY" else "PRESS START")
         1 -> text.append("HIGH SCORE ").also { appendScore(it, game.highScore) }
         else -> text.append("LAST CALL AT THE BAR")
     }
@@ -155,7 +155,8 @@ fun composePaused(app: App) {
     val display = game.display
     display.clear()
     display.writeCentred("PAUSED", y = 3, scale = 2)
-    if (blink(app.time.elapsedSeconds, 1.5f)) display.writeCentred("ESC TO PLAY ON", y = 23, level = 0.85f)
+    val hint = if (app.isTouch) "TAP TO PLAY ON" else "ESC TO PLAY ON"
+    if (blink(app.time.elapsedSeconds, 1.5f)) display.writeCentred(hint, y = 23, level = 0.85f)
 }
 
 /** Game over scene LATE_UPDATE system: the final score, then the high score. */
