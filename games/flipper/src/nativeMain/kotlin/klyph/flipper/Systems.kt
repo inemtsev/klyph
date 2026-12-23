@@ -16,9 +16,11 @@ import kotlin.time.Duration
 // The systems added to the app itself, which run on every screen: startup and the lights of the
 // table. The machine's moves before each physics step belong to the play scene.
 
-/** STARTUP system: loads the art and sounds, keeps them as a resource and spawns the playfield art. */
+/** STARTUP system: loads the art, the sounds and the saved high score, and spawns the playfield art. */
 fun startGame(app: App, isAutopilot: Boolean) {
     val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
+    // The autopilot runs as a test, so it neither reads nor writes the player's saved score.
+    if (!isAutopilot) game.highScore = app.storage.readBestScore()
     app.resources.insert(game)
     app.commands.spawnPlayfieldArt(game.art.playfield)
 }

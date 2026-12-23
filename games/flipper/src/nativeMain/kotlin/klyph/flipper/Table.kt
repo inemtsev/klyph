@@ -131,6 +131,13 @@ class Plunger(val body: RigidBody) {
 
     var wasHeld = false
 
+    /** Gives up a pull without a launch: it eases back as slowly as it was pulled, too slowly to throw the ball. */
+    fun letDown() {
+        pull = 0f
+        wasHeld = false
+        returnSpeed = Tuning.PLUNGER_TRAVEL / Tuning.PLUNGER_PULL_SECONDS
+    }
+
     override fun toString(): String = "Plunger(pull=$pull)"
 }
 
