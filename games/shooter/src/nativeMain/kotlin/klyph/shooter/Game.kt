@@ -2,10 +2,12 @@ package klyph.shooter
 
 import klyph.app.App
 import klyph.app.Assets
+import klyph.app.Storage
 import klyph.audio.MusicTrack
 import klyph.audio.Sound
 import klyph.entity.Entity
 import klyph.platform.Color
+import klyph.platform.FileException
 import klyph.platform.Image
 import klyph.platform.fill
 import klyph.render.SpriteSheet
@@ -78,7 +80,7 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
     /** Score of the last game that ended. */
     var lastScore = 0
 
-    /** Best score of every game since the process started. */
+    /** Best score of every game, kept in the game's save folder as `best.txt` unless the autopilot plays. */
     var bestScore = 0
 
     /** Enemies destroyed over every game, for the line printed at exit. */
@@ -187,3 +189,17 @@ val App.round: Round get() = resources.get()
 
 /** The waves of the game being played, inserted beside [App.round]. */
 val App.wave: Wave get() = resources.get()
+
+/** Returns the best score saved in `best.txt`, or 0 when the file is missing or does not hold a whole number of at least 0. */
+fun Storage.readBestScore(): Int = readTextOrNull(BEST_SCORE_FILE)?.trim()?.toIntOrNull()?.takeIf { it >= 0 } ?: 0
+
+/** Saves [score] as the best score in `best.txt`, and prints one line instead of failing when the file cannot be written. */
+fun Storage.writeBestScore(score: Int) {
+    try {
+        writeText(BEST_SCORE_FILE, score.toString())
+    } catch (e: FileException) {
+        println("Could not save the best score: ${e.message}")
+    }
+}
+
+private const val BEST_SCORE_FILE = "best.txt"

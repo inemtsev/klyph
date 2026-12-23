@@ -24,6 +24,10 @@ was kept, unedited. The prompt:
 The boss has no file of its own: the game draws `diver.png` at 144x144 with a red tint. Its
 bullets are `bullet.png` turned round and tinted red.
 
+`../icon.png`, the 1024 by 1024 icon of the iPhone app, is `ship.png` and two of `bullet.png` over
+stars on the game's background colour, drawn by the engine in a 512 by 512 window on a Retina
+display, saved with `KLYPH_SCREENSHOT` and stripped of its alpha channel.
+
 ## Sounds
 
 `shot.wav`, `explosion.wav`, `hit.wav` and `gameover.wav` are synthesised by `tools/synth.py`

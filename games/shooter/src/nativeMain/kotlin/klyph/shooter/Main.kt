@@ -7,18 +7,23 @@ import klyph.app.addTouchGamepad
 import klyph.app.runApp
 import klyph.platform.GamepadButton
 import klyph.platform.Sdl
+import klyph.render.DesignSize
 
 /**
  * The reference top-down shooter. It opens on a title screen; Space, a click or the gamepad's
  * Start or south button starts a game. Fly with WASD, the arrow keys or the left stick; aim with
  * the mouse or the right stick; fire with Space, the left mouse button, the gamepad's south button
- * or the right trigger. Escape or Start pauses, and so does the window going to the background.
+ * or the right trigger. Escape or Start pauses, and so does the window going to the background or,
+ * on a phone, the app stopping being the active one; Escape, Start or a tap resumes.
  * Enemies come in waves into an arena larger than the window, and the camera follows the ship:
  * drifters sway down from the top, divers drop in from the top of the view and swoop through
  * where the ship was, and every fifth wave is a boss with 12 hit points that sweeps the top of
  * the arena and fires back. Score, lives and the wave show in the top-left corner; losing the
  * last of three lives leads to the game over screen. Shots, explosions, hits and game over have sounds, and a music track loops,
- * turned down while paused. A hit on the ship taps the phone or the gamepad.
+ * turned down while paused. A hit on the ship taps the phone or the gamepad. The best score is
+ * kept between runs. The screens are laid out for 1280 by 720 design units, which the engine
+ * scales to the window: a window of another shape, such as a phone's screen, shows more of the
+ * arena around them.
  * F3 shows the engine's debug overlay; Escape on the title screen quits.
  *
  * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: two sticks and
@@ -41,6 +46,9 @@ fun main() {
             width = Tuning.WINDOW_WIDTH,
             height = Tuning.WINDOW_HEIGHT,
             clearColor = Tuning.SPACE_COLOR,
+            // The engine scales 1280 by 720 units to the window, and a window of another shape
+            // shows more of the arena around them.
+            designSize = DesignSize(Tuning.DESIGN_WIDTH, Tuning.DESIGN_HEIGHT),
             // The autopilot is a test run, so it taps no phone or gamepad.
             haptics = if (isAutopilot) HapticsStart.DISABLED else HapticsStart.ENABLED,
         ),
