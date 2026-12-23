@@ -1,6 +1,7 @@
 package klyph.shooter
 
 import klyph.app.AppConfig
+import klyph.app.HapticsStart
 import klyph.app.Phase
 import klyph.app.runApp
 import klyph.platform.Sdl
@@ -15,7 +16,8 @@ import klyph.platform.Sdl
  * where the ship was, and every fifth wave is a boss with 12 hit points that sweeps the top of
  * the arena and fires back. Score, lives and the wave show in the top-left corner; losing the
  * last of three lives leads to the game over screen. Shots, explosions, hits and game over have sounds, and a music track loops,
- * turned down while paused. F3 shows the engine's debug overlay; Escape on the title screen quits.
+ * turned down while paused. A hit on the ship taps the phone or the gamepad.
+ * F3 shows the engine's debug overlay; Escape on the title screen quits.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
  * here: loading and the line printed at exit.
@@ -33,6 +35,8 @@ fun main() {
             width = Tuning.WINDOW_WIDTH,
             height = Tuning.WINDOW_HEIGHT,
             clearColor = Tuning.SPACE_COLOR,
+            // The autopilot is a test run, so it taps no phone or gamepad.
+            haptics = if (isAutopilot) HapticsStart.DISABLED else HapticsStart.ENABLED,
         ),
     )
     val scenes = GameScenes()

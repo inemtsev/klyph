@@ -63,7 +63,11 @@ import kotlin.time.Duration.Companion.seconds
  * window's safe area in green, keeps its screen-space text inside it and prints every change, the
  * phone check of the safe area, which its `ios { }` block lets turn. It prints a line when
  * `app.isActive` changes and when the `onSave` actions run, and writes `suspended.txt` in an
- * `onSuspend` action, the phone check of the lifecycle.
+ * `onSuspend` action, the phone check of the lifecycle. Each finger that touches
+ * also plays a haptic tap whose strength grows from 0 at the window's left edge to 1 at its right,
+ * and prints the strength, the phone check of `app.haptics`. Each gamepad button press plays one
+ * whose strength grows from 0 with the left stick pushed left to 1 pushed right, the check of the
+ * rumble on a desktop or a phone with a controller.
  *
  * With `KLYPH_DESIGN=<mode>`, one of `expand`, `fit`, `integer` and `stretch`, it runs the
  * scale-mode scene of [runDesignScene] instead, a 320 by 180 design size in that mode, the check of
@@ -330,7 +334,10 @@ private fun addAtlasSprite(app: App, path: String, x: Float, y: Float, width: Fl
 /**
  * Prints the mouse buttons that went down this frame with their click count, the gamepad buttons
  * that went down, the fingers that touched, lifted or were cancelled, gamepad connections and
- * focus changes.
+ * focus changes. Every finger that touched also plays a haptic tap as strong as the finger is far
+ * across the window, from 0 at the left edge to 1 at the right, and prints the strength, so one
+ * run on a phone feels the taps from weak to strong. A gamepad button press plays one as strong as
+ * the left stick is pushed right, from 0 fully left through 0.5 at rest to 1 fully right.
  */
 private fun printInput(app: App) {
     val input = app.input
@@ -344,6 +351,9 @@ private fun printInput(app: App) {
     }
     app.events.forEach<FingerPressed> {
         println("Finger pressed at (${it.x}, ${it.y}), world ${it.finger.worldPosition}, ${fingersDownOf(app)} down.")
+        val strength = (it.x / app.window.width).coerceIn(0f, 1f)
+        app.haptics.play(strength)
+        println("Haptic tap at strength $strength, ${app.haptics}.")
     }
     app.events.forEach<FingerReleased> {
         val what = if (it.isCancelled) "cancelled" else "released"
@@ -354,6 +364,9 @@ private fun printInput(app: App) {
             val button = GamepadButton(index)
             if (gamepad.isJustPressed(button)) {
                 println("$gamepad: $button pressed, left stick ${gamepad.leftStick}, right stick ${gamepad.rightStick}.")
+                val strength = ((gamepad.leftStick.x + 1f) / 2f).coerceIn(0f, 1f)
+                app.haptics.play(strength)
+                println("Haptic tap at strength $strength, ${app.haptics}.")
             }
         }
     }

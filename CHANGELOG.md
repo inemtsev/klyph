@@ -48,6 +48,7 @@ All notable changes to klyph are recorded here. The format follows
 - `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art.
 - `DesignSize.visibleAreaOf`: the visible area for a window of a given pixel size with nothing covering it, for layout tests.
 - `AudioConfig.category`: `AudioCategory.AMBIENT`, the default, lets an iPhone's Silent mode mute the game and plays over the player's own music; `PLAYBACK` keeps the game heard.
+- `app.haptics.play(strength)`: a short tap in what the player holds, the iPhone after a touch and the gamepads after a pad; `AppConfig.haptics`, `app.haptics.isEnabled` and `KLYPH_HAPTICS=0` turn it off.
 
 ### Changed
 

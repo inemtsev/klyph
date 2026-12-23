@@ -226,6 +226,7 @@ and take screenshots without code changes. Through Gradle, pass each variable as
 | `KLYPH_FULLSCREEN=1` | `-Pklyph.fullscreen=1` | Starts in borderless fullscreen. |
 | `KLYPH_ATLAS=0` | `-Pklyph.atlas=0` | Gives every file `assets.region` loads its own texture instead of packing it, for debugging. |
 | `KLYPH_TOUCH=1` | `-Pklyph.touch=1` | Makes the mouse act as one finger, to try a phone game's touch controls on a desktop. |
+| `KLYPH_HAPTICS=0` | `-Pklyph.haptics=0` | Turns `app.haptics` off, so no tap shakes the phone or a gamepad. |
 | `KLYPH_SCREENSHOT=<frame>:<path>` | `-Pklyph.screenshot=30:shot.png` | Saves frame `frame`, counted from 1, as a PNG. |
 
 ```

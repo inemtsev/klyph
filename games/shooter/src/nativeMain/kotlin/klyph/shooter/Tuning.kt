@@ -173,6 +173,9 @@ object Tuning {
     val AUTOPILOT_RETRY_DELAY: Duration = 1.seconds
 
     const val SHOT_VOLUME = 0.6f
+    /** Strength of the tap the ship's hit plays, from 0 to 1, and of the last one, which ends the game. */
+    const val HIT_HAPTIC = 0.8f
+    const val GAME_OVER_HAPTIC = 1f
     /** Each shot plays at a random pitch in this range, so rapid fire does not drone. */
     const val SHOT_MIN_PITCH = 0.95f
     const val SHOT_MAX_PITCH = 1.05f

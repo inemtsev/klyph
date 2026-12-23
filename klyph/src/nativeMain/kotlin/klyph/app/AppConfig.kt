@@ -26,8 +26,8 @@ import kotlin.time.DurationUnit
  * [timeLimit] must not be negative or infinite, [frameDelta] must be above 0, at most
  * 250 milliseconds and at most [maxFixedStepsPerFrame] fixed steps long, [storageName] must be a
  * name a folder can have and [storageRoot] must not be empty. [fromEnvironment] fills
- * the limits and a few other settings, among them [frameDelta], [windowMode], [screenshot] and
- * [touchSimulation], from `KLYPH_*` environment variables.
+ * the limits and a few other settings, among them [frameDelta], [windowMode], [screenshot],
+ * [touchSimulation] and [haptics], from `KLYPH_*` environment variables.
  *
  * Two configs are equal when every setting is equal.
  *
@@ -190,6 +190,13 @@ public class AppConfig(
      * game runs.
      */
     public val designSize: DesignSize? = null,
+    /**
+     * Whether [App.haptics] plays taps from the start. [HapticsStart.ENABLED], the default, lets
+     * it; a game turns them off here when the player's saved settings say so, and a run that tests
+     * the game, such as an autopilot, sets [HapticsStart.DISABLED]. `App.haptics.isEnabled` starts
+     * with it and changes it at run time. [fromEnvironment] sets it from `KLYPH_HAPTICS`.
+     */
+    public val haptics: HapticsStart = HapticsStart.ENABLED,
 ) {
     init {
         require(width > 0) { "Window width $width is not positive." }
@@ -245,7 +252,8 @@ public class AppConfig(
             storageRoot == other.storageRoot &&
             mouseEmulation == other.mouseEmulation &&
             touchSimulation == other.touchSimulation &&
-            designSize == other.designSize
+            designSize == other.designSize &&
+            haptics == other.haptics
 
     override fun hashCode(): Int {
         var result = title.hashCode()
@@ -276,6 +284,7 @@ public class AppConfig(
         result = 31 * result + mouseEmulation.hashCode()
         result = 31 * result + touchSimulation.hashCode()
         result = 31 * result + designSize.hashCode()
+        result = 31 * result + haptics.hashCode()
         return result
     }
 
@@ -291,7 +300,7 @@ public class AppConfig(
             "timeLimit=$timeLimit, windowMode=$windowMode, cursor=$cursor, screenshot=$screenshot, " +
             "textureFilter=$textureFilter, frameDelta=$frameDelta, atlas=$atlas, storageName=$storageName, " +
             "storageRoot=$storageRoot, mouseEmulation=$mouseEmulation, touchSimulation=$touchSimulation, " +
-            "designSize=$designSize)"
+            "designSize=$designSize, haptics=$haptics)"
 
     /**
      * Returns a config with the settings passed replaced and every other setting of this one kept.
@@ -330,6 +339,7 @@ public class AppConfig(
         mouseEmulation: MouseEmulation = this.mouseEmulation,
         touchSimulation: TouchSimulation = this.touchSimulation,
         designSize: DesignSize? = this.designSize,
+        haptics: HapticsStart = this.haptics,
     ): AppConfig = AppConfig(
         title = title,
         width = width,
@@ -359,6 +369,7 @@ public class AppConfig(
         mouseEmulation = mouseEmulation,
         touchSimulation = touchSimulation,
         designSize = designSize,
+        haptics = haptics,
     )
 
     /** Creates configs from the process environment. */
@@ -384,6 +395,7 @@ public class AppConfig(
          * - `KLYPH_ATLAS=0` sets [atlas] to [TextureAtlas.NONE], `1` to [TextureAtlas.AUTOMATIC].
          * - `KLYPH_TOUCH=1` sets [touchSimulation] to [TouchSimulation.MOUSE], so the mouse acts as a
          *   finger, `0` to [TouchSimulation.NONE].
+         * - `KLYPH_HAPTICS=0` sets [haptics] to [HapticsStart.DISABLED], `1` to [HapticsStart.ENABLED].
          * - `KLYPH_SCREENSHOT=<frame>:<path>` sets [screenshot] to `Screenshot(frame, path)`, such as
          *   `20:/tmp/shot.png`. The value splits at its first colon, so the path may contain colons.
          *   A value without that form, a frame below 1 or an empty path, is ignored and keeps the
@@ -437,6 +449,7 @@ public class AppConfig(
             val fullscreen = flag("KLYPH_FULLSCREEN")
             val atlas = flag("KLYPH_ATLAS")
             val touch = flag("KLYPH_TOUCH")
+            val haptics = flag("KLYPH_HAPTICS")
             val screenshot = parseScreenshot(read("KLYPH_SCREENSHOT"))
             return base.copy(
                 presentMode = when (vsync) {
@@ -475,6 +488,7 @@ public class AppConfig(
                     false -> TextureAtlas.NONE
                 },
                 touchSimulation = touch?.let { if (it) TouchSimulation.MOUSE else TouchSimulation.NONE } ?: base.touchSimulation,
+                haptics = haptics?.let { if (it) HapticsStart.ENABLED else HapticsStart.DISABLED } ?: base.haptics,
             )
         }
     }

@@ -46,6 +46,7 @@ class AppConfigTest {
         assertEquals(SamplerFilter.LINEAR, config.textureFilter)
         assertEquals(null, config.frameDelta)
         assertEquals(TextureAtlas.AUTOMATIC, config.atlas)
+        assertEquals(HapticsStart.ENABLED, config.haptics)
     }
 
     @Test
@@ -194,6 +195,9 @@ class AppConfigTest {
             AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
             AppConfig(mouseEmulation = MouseEmulation.NONE).hashCode(),
         )
+        assertNotEquals(AppConfig(), AppConfig(haptics = HapticsStart.DISABLED))
+        assertEquals(AppConfig(haptics = HapticsStart.DISABLED), AppConfig(haptics = HapticsStart.DISABLED))
+        assertEquals(AppConfig(haptics = HapticsStart.DISABLED).hashCode(), AppConfig(haptics = HapticsStart.DISABLED).hashCode())
     }
 
     @Test
@@ -205,7 +209,7 @@ class AppConfigTest {
                 "collisionCellSize=64.0, overlayKey=${Scancode.F3}, " +
                 "overlay=HIDDEN, frameLimit=null, timeLimit=null, windowMode=WINDOWED, cursor=VISIBLE, screenshot=null, " +
                 "textureFilter=LINEAR, frameDelta=null, atlas=AUTOMATIC, storageName=null, storageRoot=null, " +
-                "mouseEmulation=FIRST_FINGER, touchSimulation=NONE, designSize=null)",
+                "mouseEmulation=FIRST_FINGER, touchSimulation=NONE, designSize=null, haptics=ENABLED)",
             AppConfig().toString(),
         )
         val shot = AppConfig(
@@ -217,7 +221,7 @@ class AppConfigTest {
             shot.endsWith(
                 "screenshot=Screenshot(frame=20, path=/tmp/shot.png), textureFilter=NEAREST, frameDelta=16ms, " +
                     "atlas=AUTOMATIC, storageName=null, storageRoot=null, mouseEmulation=FIRST_FINGER, touchSimulation=NONE, " +
-                    "designSize=null)",
+                    "designSize=null, haptics=ENABLED)",
             ),
             shot,
         )
@@ -260,6 +264,7 @@ class AppConfigTest {
             mouseEmulation = MouseEmulation.NONE,
             touchSimulation = TouchSimulation.MOUSE,
             designSize = DesignSize(320, 180, ScaleMode.INTEGER),
+            haptics = HapticsStart.DISABLED,
         )
         // A setting left out of the list above stays at its default in toString, which the loop below catches.
         val defaults = settingsOf(AppConfig())
@@ -274,7 +279,7 @@ class AppConfigTest {
         assertEquals(base.toString(), kept.toString(), "equals and toString must both see every setting.")
         val variables = listOf(
             "FRAMES", "SECONDS", "FRAME_DELTA", "VALIDATION", "VSYNC", "OFFSCREEN", "OVERLAY", "FULLSCREEN", "SCREENSHOT", "ATLAS",
-            "TOUCH",
+            "TOUCH", "HAPTICS",
         )
         val empty = environment(*variables.map { "KLYPH_$it" to "" }.toTypedArray())
         assertEquals(base, AppConfig.fromEnvironment(base, empty), "An empty value counts as unset.")
@@ -365,6 +370,18 @@ class AppConfigTest {
         assertEquals(TextureAtlas.AUTOMATIC, AppConfig.fromEnvironment(base, environment("KLYPH_ATLAS" to "1")).atlas)
         assertEquals(TextureAtlas.NONE, AppConfig.fromEnvironment(base, environment()).atlas)
         assertFailsWith<IllegalArgumentException> { AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_ATLAS" to "off")) }
+    }
+
+    @Test
+    fun fromEnvironmentReadsHaptics() {
+        assertEquals(HapticsStart.DISABLED, AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_HAPTICS" to "0")).haptics)
+        val base = AppConfig(haptics = HapticsStart.DISABLED)
+        assertEquals(HapticsStart.ENABLED, AppConfig.fromEnvironment(base, environment("KLYPH_HAPTICS" to "1")).haptics)
+        assertEquals(HapticsStart.DISABLED, AppConfig.fromEnvironment(base, environment()).haptics)
+        val error = assertFailsWith<IllegalArgumentException> {
+            AppConfig.fromEnvironment(AppConfig(), environment("KLYPH_HAPTICS" to "off"))
+        }
+        assertEquals("Environment variable KLYPH_HAPTICS is 'off', which is neither 0 nor 1.", error.message)
     }
 
     @Test

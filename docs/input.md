@@ -324,6 +324,36 @@ keys at once, or a key and the stick, are no faster than one. See the movement s
 [Getting started](getting-started.md). The shooter in `games/shooter` goes further: it aims with
 the mouse until the right stick moves, and back once the mouse moves.
 
+## Haptics
+
+`app.haptics.play(strength)` plays one short tap the player feels, with `strength` from 0 to 1,
+0.5 when left out. The player feels it in what they are holding, which `input.lastUsedDevice`
+names:
+
+| Last used | The tap |
+|---|---|
+| `InputDevice.TOUCH` | The phone's own motor. Only an iPhone has one; an iPad or a desktop does nothing. |
+| `InputDevice.GAMEPAD` | A rumble of 100 milliseconds on the gamepads, on a desktop and on an iPhone alike. Every connected pad with rumble motors rumbles together. |
+| `InputDevice.KEYBOARD_MOUSE` | Nothing. |
+
+So a controller player does not buzz the phone on its stand, and the same code runs on every
+system. The engine opens the gamepads as the first frame takes in its events, so a tap in `setup`
+or a STARTUP system rumbles none. Tap on a moment, such as a press or a hit, not on every frame a
+state lasts:
+
+<!-- snippet: haptics -->
+```kotlin
+addSystem(Phase.UPDATE) { app ->
+    // A light tap for every finger that lands, a firm one for a jump on the pad.
+    app.events.forEach<FingerPressed> { app.haptics.play(0.2f) }
+    if (app.input.gamepads.isJustPressed(GamepadButton.SOUTH)) app.haptics.play(0.8f)
+}
+```
+
+Some players turn haptics off, so put `app.haptics.isEnabled` in your settings screen.
+`AppConfig(haptics = HapticsStart.DISABLED)` starts with it off, as a game's autopilot or test run
+does, and `KLYPH_HAPTICS=0` (`-Pklyph.haptics=0`) turns it off for one run.
+
 ## See also
 
 - [Input](../klyph/klyph.input/-input/index.html),
@@ -340,4 +370,6 @@ the mouse until the right stick moves, and back once the mouse moves.
   [KeyCode](../klyph-platform/klyph.platform/-key-code/index.html) and
   [GamepadButton](../klyph-platform/klyph.platform/-gamepad-button/index.html)
 - [Input events](../klyph/klyph.event/index.html)
+- [Haptics](../klyph/klyph.app/-haptics/index.html) and
+  [HapticsStart](../klyph/klyph.app/-haptics-start/index.html)
 - Next: [Audio](audio.md)

@@ -25,12 +25,14 @@ import klyph.platform.AudioDevice
 import klyph.platform.EventPump
 import klyph.platform.Files
 import klyph.platform.GpuDevice
+import klyph.platform.HapticDevice
 import klyph.platform.PlatformEventKind
 import klyph.platform.PresentMode
 import klyph.platform.Sdl
 import klyph.platform.SdlException
 import klyph.platform.ShaderFormat
 import klyph.platform.printError
+import klyph.platform.rumbleGamepads
 import klyph.platform.Subsystem
 import klyph.platform.Window
 import klyph.platform.WindowFlag
@@ -194,7 +196,9 @@ private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
                                     // Nothing can be written beside the executable there, so captures go where saves go.
                                     // The folder is still only found when a capture asks for it.
                                     if (Files.isBasePathReadOnly) window.captureDirectory = { storage.root }
-                                    val app = App(config, window, presentMode, assets, startCamera(window), audio, storage)
+                                    // The phone's motor is made here, on the main thread, as UIKit wants.
+                                    val haptics = DeviceHaptics(HapticDevice())
+                                    val app = App(config, window, presentMode, assets, startCamera(window), audio, storage, haptics)
                                     val lifecycle = AppLifecycle(
                                         save = app::runSaveActions,
                                         suspend = app::runSuspendActions,
@@ -205,7 +209,12 @@ private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
                                     if (!app.commands.isEmpty()) app.commands.apply()
                                     // The pump hands the phone's lifecycle signals to the app as they arrive, from inside its polls.
                                     EventPump(lifecycleListener = lifecycle::handle).use { pump ->
-                                        FrameLoop(app, pump, pass, audioDevice, lifecycle).run()
+                                        haptics.pump = pump
+                                        try {
+                                            FrameLoop(app, pump, pass, audioDevice, lifecycle).run()
+                                        } finally {
+                                            haptics.pump = null
+                                        }
                                     }
                                 }
                             }
@@ -346,6 +355,25 @@ private class WindowSafeArea(private val window: Window) : SafeAreaSource {
     override val safeAreaHeight: Int get() = window.safeAreaHeight
 
     override fun toString(): String = "WindowSafeArea(window=$window)"
+}
+
+/**
+ * Taps the phone's motor through [phone] and rumbles the gamepads [pump] has open. Before the pump
+ * exists, during `setup`, and after it is closed, a rumble does nothing.
+ */
+private class DeviceHaptics(private val phone: HapticDevice) : HapticOutput {
+    /** The pump whose gamepads rumble, or `null` while there is none. */
+    var pump: EventPump? = null
+
+    override fun tapPhone(strength: Float) {
+        phone.tapPhone(strength)
+    }
+
+    override fun rumbleGamepads(strength: Float) {
+        pump?.rumbleGamepads(strength)
+    }
+
+    override fun toString(): String = "DeviceHaptics($phone, pump=$pump)"
 }
 
 /**

@@ -8,6 +8,7 @@ import klyph.app.deltaSeconds
 import klyph.entity.Entity
 import klyph.entity.Transform
 import klyph.event.GamepadConnected
+import klyph.event.FingerPressed
 import klyph.event.FingerReleased
 import klyph.event.GamepadDisconnected
 import klyph.input.Finger
@@ -193,6 +194,16 @@ class InputGuide {
             app.events.forEach<GamepadDisconnected> { event ->
                 println("Pad ${event.id} left; it is ${app.input.gamepadOrNull(event.id)}")
             }
+        }
+        // end snippet
+    }
+
+    fun App.tap() {
+        // snippet: haptics
+        addSystem(Phase.UPDATE) { app ->
+            // A light tap for every finger that lands, a firm one for a jump on the pad.
+            app.events.forEach<FingerPressed> { app.haptics.play(0.2f) }
+            if (app.input.gamepads.isJustPressed(GamepadButton.SOUTH)) app.haptics.play(0.8f)
         }
         // end snippet
     }

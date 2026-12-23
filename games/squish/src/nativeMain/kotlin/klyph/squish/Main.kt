@@ -1,6 +1,7 @@
 package klyph.squish
 
 import klyph.app.AppConfig
+import klyph.app.HapticsStart
 import klyph.app.Phase
 import klyph.app.runApp
 import klyph.platform.CursorMode
@@ -16,7 +17,7 @@ import klyph.render.DesignSize
  * so does the window going to the background or, on a phone, the app stopping being the active one;
  * a tap, a click or one of those keys resumes. The system's cursor is hidden over the window,
  * since the swatter is the pointer. F11 switches to fullscreen and back, F3 shows the engine's
- * debug overlay, and Escape on the title screen quits.
+ * debug overlay, and Escape on the title screen quits. A swat taps the phone or the gamepad.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
  * here: loading, the blanket and the swatter and the line printed at exit. The camera needs no
@@ -40,6 +41,8 @@ fun main() {
             designSize = DesignSize(Tuning.WORLD_WIDTH.toInt(), Tuning.WORLD_HEIGHT.toInt()),
             // The swatter is the pointer, so the system's arrow stays out of the way.
             cursor = CursorMode.HIDDEN,
+            // The autopilot is a test run, so it taps no phone or gamepad.
+            haptics = if (isAutopilot) HapticsStart.DISABLED else HapticsStart.ENABLED,
         ),
     )
     val scenes = GameScenes()

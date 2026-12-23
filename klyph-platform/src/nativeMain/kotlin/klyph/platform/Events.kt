@@ -46,12 +46,15 @@ import sdl3.SDL_EVENT_WINDOW_FOCUS_LOST
 import sdl3.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED
 import sdl3.SDL_Event
 import sdl3.SDL_EventAction
+import sdl3.SDL_GetBooleanProperty
 import sdl3.SDL_GetGamepadName
+import sdl3.SDL_GetGamepadProperties
 import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
 import sdl3.SDL_HINT_PEN_TOUCH_EVENTS
 import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
 import sdl3.SDL_MouseWheelDirection
 import sdl3.SDL_OpenGamepad
+import sdl3.SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN
 import sdl3.SDL_PeepEvents
 import sdl3.SDL_PollEvent
 import sdl3.SDL_RemoveEventWatch
@@ -498,7 +501,9 @@ public enum class LifecycleSignal {
  *
  * The pump opens every gamepad SDL announces, because SDL only delivers button and axis events for
  * open gamepads, and closes each one when it is disconnected or the pump is closed. Start
- * [Subsystem.GAMEPAD] to get gamepad events at all.
+ * [Subsystem.GAMEPAD] to get gamepad events at all. A gamepad is opened as the poll that reads its
+ * connection handles it, so one plugged in before the pump existed is open from the first poll on.
+ * [rumbleGamepads] runs the rumble motors of the open ones.
  *
  * The pump reports fingers on a screen, such as a phone's, as [PlatformEventKind.FINGER_DOWN] and
  * the other finger kinds, at most one event per finger and change, with positions in window
@@ -548,6 +553,12 @@ public class EventPump internal constructor(
 
     private val event = nativeHeap.alloc<SDL_Event>()
     private val gamepads = HashMap<UInt, CPointer<SDL_Gamepad>>()
+
+    /**
+     * The open gamepads SDL says have rumble motors, asked once as each opens, in a list of their
+     * own so [rumbleGamepads] walks it by index without allocating. Empty after [close].
+     */
+    internal val rumblingGamepads = ArrayList<CPointer<SDL_Gamepad>>()
 
     /** Hands the signals to the listener and keeps what it throws, or `null` without a watch. */
     private val relay: LifecycleRelay? = if (watchesLifecycle) lifecycleListener?.let(::LifecycleRelay) else null
@@ -817,6 +828,9 @@ public class EventPump internal constructor(
         val gamepad = if (id in gamepads) null else SDL_OpenGamepad(id)
         if (gamepad == null) return false
         gamepads[id] = gamepad
+        if (SDL_GetBooleanProperty(SDL_GetGamepadProperties(gamepad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false)) {
+            rumblingGamepads += gamepad
+        }
         eventKind = PlatformEventKind.GAMEPAD_CONNECTED
         gamepadId = GamepadId(id)
         gamepadName = SDL_GetGamepadName(gamepad)?.toKString().orEmpty()
@@ -825,6 +839,7 @@ public class EventPump internal constructor(
 
     private fun closeGamepad(id: UInt): Boolean {
         val gamepad = gamepads.remove(id) ?: return false
+        rumblingGamepads.remove(gamepad)
         SDL_CloseGamepad(gamepad)
         eventKind = PlatformEventKind.GAMEPAD_DISCONNECTED
         gamepadId = GamepadId(id)
@@ -943,6 +958,7 @@ public class EventPump internal constructor(
         }
         for (gamepad in gamepads.values) SDL_CloseGamepad(gamepad)
         gamepads.clear()
+        rumblingGamepads.clear()
         nativeHeap.free(event)
     }
 
