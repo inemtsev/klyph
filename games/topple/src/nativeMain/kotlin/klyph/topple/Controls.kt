@@ -77,6 +77,9 @@ fun isPausePressed(input: Input): Boolean =
 /** Returns `true` if Escape went down: quit from the title screen, back to it from the end screens. */
 fun isEscapePressed(input: Input): Boolean = input.keyboard.isJustPressed(Scancode.ESCAPE)
 
+/** Returns `true` if N went down, which starts over from the title screen while a campaign is under way. */
+fun isNewGamePressed(input: Input): Boolean = input.keyboard.isJustPressed(Scancode.N)
+
 /** Returns `true` if Space, Enter, a click, or a gamepad's south button or Start went down, which goes on from a screen. */
 fun isStartPressed(input: Input): Boolean =
     input.keyboard.isJustPressed(Scancode.SPACE) || input.keyboard.isJustPressed(Scancode.ENTER) ||
@@ -97,7 +100,14 @@ fun isPauseRequested(app: App): Boolean =
  * once the app is active. A click does not resume.
  */
 fun isResumeRequested(app: App): Boolean =
-    app.isActive && (isPausePressed(app.input) || app.input.fingers.any { it.isJustPressed })
+    app.isActive && (isPausePressed(app.input) || isTapped(app.input))
+
+/** Returns `true` if a finger went down this frame. */
+private fun isTapped(input: Input): Boolean {
+    val fingers = input.fingers
+    for (index in fingers.indices) if (fingers[index].isJustPressed) return true
+    return false
+}
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {

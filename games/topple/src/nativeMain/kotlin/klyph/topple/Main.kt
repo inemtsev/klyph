@@ -22,12 +22,14 @@ import klyph.render.visibleWidth
  * button pulls back until it is let go. Escape, P or Start pauses, and so does the window going to
  * the background or, on a phone, the app stopping being the active one; a tap or one of those keys
  * resumes. A click or a tap goes on from every other screen. F11 switches to fullscreen and back,
- * F3 shows the engine's debug overlay, and Escape on the title screen quits.
+ * F3 shows the engine's debug overlay, and Escape on the title screen quits. Escape on an end
+ * screen goes back to the title, which goes on with an unfinished campaign at the level reached, or
+ * starts a new one with N.
  *
  * The best campaign score, which is the fewest stones over the three levels, is saved as soon as
  * the last level is cleared, and the level reached is saved as the app goes to the background and
- * as a run ends, so the next start goes on from it; `Saving.kt` has both files. The autopilot
- * neither reads nor writes them.
+ * as a run ends, so the next start goes on from it; clearing the last level or starting over drops
+ * the saved level at once. `Saving.kt` has both files. The autopilot neither reads nor writes them.
  *
  * The towers stand, tumble and break by the physics engine of `klyph-physics`, in a world the play
  * scene owns and steps in every fixed step. The screens are the scenes of [GameScenes]. Only what
@@ -61,7 +63,7 @@ fun main() {
             // The autopilot runs as a test, so it neither reads nor writes what the player saved.
             if (!isAutopilot) {
                 game.bestScore = app.storage.readBestScore()
-                game.resumeCampaign(app.storage.readProgress())
+                game.restoreCampaign(app.storage.readProgress())
             }
             app.resources.insert(game)
             app.camera.zoom = Tuning.CAMERA_ZOOM
@@ -78,7 +80,7 @@ fun main() {
 
         addSystem(Phase.RENDER) { app -> drawSky(app) }
 
-        onSave { app -> if (!isAutopilot) app.storage.writeProgress(app.game.levelScores) }
+        onSave { app -> if (!isAutopilot) app.storage.writeProgress(app.game) }
 
         addSystem(Phase.SHUTDOWN) { app ->
             val game = app.game

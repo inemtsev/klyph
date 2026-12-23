@@ -149,8 +149,15 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
 
     var bestScore = 0
 
-    /** Whether the campaign saved by an earlier run waits on the title screen, to be gone on with. */
-    var hasSavedCampaign = false
+    /** The level this campaign goes on at, from 0: the first one not cleared, or the number of levels when all are. */
+    val nextLevelIndex: Int get() = levelScores.indexOf(0).let { if (it >= 0) it else levelScores.size }
+
+    /**
+     * Whether this campaign has a level cleared and another still to clear, whether it began in this
+     * run or was saved by an earlier one. The title screen then goes on with it, and it is what
+     * [writeProgress] saves; before the first level is cleared there is nothing to go on with.
+     */
+    val isCampaignUnderWay: Boolean get() = nextLevelIndex in 1 until Levels.all.size
 
     /** The total of the last campaign played to its end, or 0 before one has been. */
     var lastCampaignScore = 0
@@ -176,19 +183,21 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
         autopilotTries = 0
     }
 
+    /** Goes on with this campaign at the first level not cleared yet. */
+    fun continueCampaign() {
+        levelIndex = nextLevelIndex
+    }
+
     /**
      * Takes up the campaign an earlier run saved: [scores] are those of the levels it cleared, in
-     * order, as [readProgress] returns them, and the level after them is next. Does nothing when
-     * there are none.
+     * order, as [readProgress] returns them, and the level after them is next. An empty list leaves
+     * a campaign with no level cleared.
      */
-    fun resumeCampaign(scores: List<Int>) {
-        if (scores.isEmpty()) return
+    fun restoreCampaign(scores: List<Int>) {
         for ((index, score) in scores.withIndex()) {
             levelScores[index] = score
             levelStars[index] = starsFor(checkNotNull(stonesLeftOrNull(Levels.all[index], score)))
         }
-        levelIndex = scores.size
-        hasSavedCampaign = true
     }
 
     /** Fades the music in, unless it is already on. */

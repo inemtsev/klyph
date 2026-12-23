@@ -9,8 +9,9 @@ import klyph.platform.FileException
 //   only by the stones left over, and the best score is the fewest stones over the three levels.
 // - progress.txt: the score of each level cleared in the campaign the player is in, in order and
 //   with a space between, such as "3500 4000". The level after the last of them is the one the
-//   player is on; its stones are not kept, as a level is tried as often as it takes. There is no
-//   file while the player is on the first level or once the last is cleared.
+//   player is on; its stones are not kept, as a level is tried as often as it takes. It is written
+//   as the game goes to the background or ends. There is no file while the player is on the first
+//   level or once the last is cleared: starting over and clearing the last level remove it at once.
 //
 // A file that is missing or does not read so counts as nothing saved.
 
@@ -39,17 +40,16 @@ fun Storage.readProgress(): List<Int> {
 }
 
 /**
- * Saves the campaign whose score for each level is in [levelScores], 0 for one not cleared, or
- * removes the file when there is nothing to go on with: no level cleared yet, or all of them. Prints
- * one line instead of failing when the file cannot be written.
+ * Saves the scores of the levels cleared in the campaign of [game] while it is under way, as
+ * [Game.isCampaignUnderWay] says, or removes the file when there is nothing to go on with: no level
+ * cleared yet, or all of them. Prints one line instead of failing when the file cannot be written.
  */
-fun Storage.writeProgress(levelScores: IntArray) {
-    val cleared = levelScores.takeWhile { it > 0 }
+fun Storage.writeProgress(game: Game) {
     try {
-        if (cleared.isEmpty() || cleared.size == levelScores.size) {
-            delete(PROGRESS_FILE)
+        if (game.isCampaignUnderWay) {
+            writeText(PROGRESS_FILE, game.levelScores.take(game.nextLevelIndex).joinToString(" "))
         } else {
-            writeText(PROGRESS_FILE, cleared.joinToString(" "))
+            delete(PROGRESS_FILE)
         }
     } catch (e: FileException) {
         println("Could not save the level reached: ${e.message}")

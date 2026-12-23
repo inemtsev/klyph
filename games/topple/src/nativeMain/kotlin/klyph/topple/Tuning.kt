@@ -30,7 +30,7 @@ object Tuning {
     /** The top of the ground, where everything starts standing. */
     const val GROUND_Y = 320f
 
-    // Physics. Gravity is weaker than the engine's default, which suits a world drawn in points
+    // Physics. Gravity is weaker than the engine's default, which suits a world drawn at
     // twice this size: here it makes a throw hang in the air long enough to watch.
     const val GRAVITY = 700f
 

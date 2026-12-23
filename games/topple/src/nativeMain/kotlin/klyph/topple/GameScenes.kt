@@ -14,16 +14,19 @@ import klyph.scene.buildScene
  * The six screens of the game and the ways between them:
  *
  * - [title]: the name and how to play, over the scenery. Space, Enter, a click, a tap or Start
- *   replaces it with [play] at level 1, or, on the first press of a run with a saved campaign, at
- *   the level it had reached; Escape quits.
+ *   replaces it with [play] at level 1, or at the level reached while a campaign is under way, saved
+ *   by an earlier run or left for this screen in this one. N then starts a new campaign instead;
+ *   Escape quits.
  * - [play]: a try at the current level. Escape, P, Start, the window losing focus or, on a phone,
  *   the app not being the active one pushes [pause]; the last goblin down pushes [clear], the last
  *   stone settling with goblins left pushes [fail].
- * - [pause]: over the frozen level. Escape, P, Start or a tap pops it once the app is active; it
- *   never pops by itself.
+ * - [pause]: over the frozen level, with the stone of an unfinished pull back in the sling. Escape,
+ *   P, Start or a tap pops it once the app is active; it never pops by itself.
  * - [clear]: over the frozen level, the stars and the score. After a moment, a press replaces
- *   everything with [play] at the next level, or with [finale] after the last; Escape goes to [title].
- * - [fail]: over the frozen level. A press tries the level again; Escape goes to [title].
+ *   everything with [play] at the next level, or with [finale] after the last; Escape goes to
+ *   [title], which keeps the campaign.
+ * - [fail]: over the frozen level. A press tries the level again; Escape goes to [title], which
+ *   keeps the campaign.
  * - [finale]: every level's stars and score, and the total. A press starts again at level 1.
  *
  * The play scene owns the physics world, a fresh one for every try, and steps it in every fixed
@@ -44,6 +47,7 @@ class GameScenes {
                 isEscapePressed(app.input) -> app.quit()
                 // The autopilot presses through to the game on its first frame here.
                 app.game.isAutopilot || isStartPressed(app.input) -> startPlaying(app)
+                app.game.isCampaignUnderWay && isNewGamePressed(app.input) -> startOver(app)
             }
         }
         addSystem(Phase.LATE_UPDATE) { app -> lookAtSling(app) }
@@ -80,6 +84,8 @@ class GameScenes {
 
     val pause: Scene = buildScene("pause") {
         onEnter { app ->
+            // The button that pulls may be let go while paused, which would throw on the way back.
+            app.resources.getOrNull<Round>()?.sling?.putBack()
             // The music ducks instead of stopping, so resuming does not restart it.
             app.audio.music.volume = Tuning.QUIET_MUSIC_VOLUME
             println("Paused.")
@@ -144,11 +150,22 @@ class GameScenes {
         addSystem(Phase.RENDER) { app -> drawFinale(app) }
     }
 
-    /** Plays the saved campaign that waits, or else starts the levels again from the first. */
+    /**
+     * Goes on with the campaign under way, or else starts one at level 1, as the autopilot always
+     * does.
+     */
     private fun startPlaying(app: App) {
-        if (!app.game.hasSavedCampaign) app.game.startCampaign()
-        app.audio.play(app.game.sounds.button)
+        val game = app.game
+        if (game.isCampaignUnderWay && !game.isAutopilot) game.continueCampaign() else game.startCampaign()
+        app.audio.play(game.sounds.button)
         app.scenes.replace(play)
+    }
+
+    /** Gives up the campaign under way, its saved progress included, and starts a new one at level 1. */
+    private fun startOver(app: App) {
+        app.game.startCampaign()
+        app.storage.writeProgress(app.game)
+        startPlaying(app)
     }
 
     /**
@@ -157,8 +174,6 @@ class GameScenes {
      */
     private fun startRound(app: App) {
         val game = app.game
-        // From here the title screen starts a new campaign, as it does without a saved one.
-        game.hasSavedCampaign = false
         val round = buildRound(app, game, game.level)
         app.resources.insert(round)
         game.startMusic(app)

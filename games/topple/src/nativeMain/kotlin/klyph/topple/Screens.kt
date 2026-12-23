@@ -56,14 +56,14 @@ fun drawTitle(app: App) {
     val area = app.window.visibleArea
     val bandTop = top - TITLE_BAND_MARGIN
     app.canvas.drawRect(x = area.x, y = bandTop, width = area.width, height = bandHeight, color = Tuning.TITLE_BAND, layer = 1)
-    // The name bobs gently, a point or two.
+    // The name bobs gently, three design units each way.
     drawCentred(app, "TOPPLE", top + 3f * sin(seconds * 2f), scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
     drawCentred(app, "Knock the goblins off their towers!", subtitle, scale = Tuning.TEXT_SCALE)
     val game = app.game
     val text = game.text
     text.clear()
     text.append(if (isTouch(app)) "Tap to " else "Press Space or click to ")
-    if (game.hasSavedCampaign) text.append("continue at level ").append(game.level.number) else text.append("start")
+    if (game.isCampaignUnderWay) text.append("continue at level ").append(game.nextLevelIndex + 1) else text.append("start")
     drawCentred(app, text, height * 0.5f, scale = Tuning.TEXT_SCALE, color = Tuning.HINT_COLOR)
     val best = game.bestScore
     if (best > 0) {
@@ -77,10 +77,11 @@ fun drawTitle(app: App) {
     } else {
         drawHint(app, "Mouse: drag back from the sling, let go to throw", hints)
         drawHint(app, "Keys: arrows aim, hold Space to pull   Esc: pause", hints + 0.8f * Tuning.LINE_SPACING)
+        if (game.isCampaignUnderWay) drawHint(app, "N: new game", hints + 1.6f * Tuning.LINE_SPACING)
     }
 }
 
-/** How far the band behind the title reaches above the name and below the line under it, in points. */
+/** How far the band behind the title reaches above the name and below the line under it, in design units. */
 private const val TITLE_BAND_MARGIN = 28f
 
 /** Darkens the frozen level and draws the HUD, "Paused" and how to go on. */

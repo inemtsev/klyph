@@ -98,8 +98,7 @@ private const val KNOCKED_OUT_RISE = 12f
 
 /**
  * Clears the level: the stones left are added to the score, and the stars and score are kept for the
- * campaign. Clearing the last level finishes the campaign, whose score is saved at once if it is a
- * new best.
+ * campaign. Clearing the last level finishes the campaign.
  */
 private fun Round.clearLevel(app: App) {
     enter(RoundState.CLEARED)
@@ -107,13 +106,22 @@ private fun Round.clearLevel(app: App) {
     game.levelScores[level.number - 1] = total
     game.levelStars[level.number - 1] = stars
     game.levelsCleared++
-    if (game.levelIndex == Levels.all.lastIndex && game.campaignScore > game.bestScore) {
-        game.bestScore = game.campaignScore
-        if (!game.isAutopilot) app.storage.writeBestScore(game.bestScore)
-    }
+    if (game.levelIndex == Levels.all.lastIndex) finishCampaign(app)
     app.audio.music.volume = Tuning.QUIET_MUSIC_VOLUME
     app.audio.play(game.sounds.levelClear)
     println("Level ${level.number} cleared with $stonesLeft stones left: $total points, $stars stars.")
+}
+
+/**
+ * Keeps the finished campaign's score if it is a new best. Both files are written at once, so a game
+ * stopped here does not offer to go on with a campaign that is over.
+ */
+private fun Round.finishCampaign(app: App) {
+    val isBest = game.campaignScore > game.bestScore
+    if (isBest) game.bestScore = game.campaignScore
+    if (game.isAutopilot) return
+    if (isBest) app.storage.writeBestScore(game.bestScore)
+    app.storage.writeProgress(game)
 }
 
 /** Returns the stars for a level cleared with [stonesLeft]: one, and one more for each of the first two stones left over. */
