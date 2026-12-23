@@ -40,7 +40,8 @@ public class Haptics internal constructor(
 
     /**
      * Plays one short tap at [strength], from 0 (none) to 1 (the strongest the motor gives), 0.5
-     * by default; a value outside is clamped.
+     * by default; a value outside is clamped. On an iPhone a strength under about 0.15 can
+     * hardly be felt.
      *
      * The player feels it in what they are holding, as `App.input.lastUsedDevice` names it when
      * [play] is called: after a touch, the phone's motor gives one impact at [strength]; after a
