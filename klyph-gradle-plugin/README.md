@@ -132,7 +132,7 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
-| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas`, `moving`, `touch` and `haptics`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. A `klyph.screenshot` or `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, with the frame counted from 1, stops `run` and `runRelease` before the link, where the game would ignore it. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
+| `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas`, `moving`, `touch`, `haptics`, `design`, `window` and `pad`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. A `klyph.screenshot` or `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, with the frame counted from 1, stops `run` and `runRelease` before the link, where the game would ignore it. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
 | `klyph.ios.teamId=<id>` | The Apple team that signs the phone build. Put it in `~/.gradle/gradle.properties`; `checkIosSetup` prints the line for each team with a certificate in the keychain. It wins over `ios { teamId }`, as the other `-P` properties win over the build file; blank counts as not set. |
 | `-Pklyph.ios.device=<name or UDID>` | The phone `runIosDevice` and `assembleIosDevice` build for, when several are paired: its name (case ignored), UDID or CoreDevice identifier. |
@@ -236,7 +236,9 @@ folder>`, and the engine's `sdl3.def` links `-framework SDL3` there and `-lSDL3`
 
 ## iOS apps
 
-On a Mac with Xcode, one line makes the game an iPhone app:
+On a Mac with Xcode, one line makes the game an iPhone app. This section is the reference;
+[Run on your iPhone](../docs/iphone.md) in the guide walks through the setup, the first run and the
+errors for somebody new to iOS. The app needs iOS 15.0 or newer.
 
 ```kotlin
 klyph {
@@ -255,7 +257,7 @@ klyph {
 |---|---|
 | `bundleId` | The app's id: letters, digits, hyphens and periods, in at least two parts. An id belongs to the first Apple team that signs it, so pick one under a domain or name of your own. `-Pklyph.ios.bundleId` replaces it for one run, in every game of the build that sets one. |
 | `displayName` | The name under the icon on the home screen. It may not hold a `$`, which Xcode would replace. |
-| `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. |
+| `icon` | A PNG of 1024 by 1024 pixels; Xcode makes every smaller size from it. Without it the app has the system's blank icon. A missing file, one that is not a PNG or one of another size stops the app builds before anything links. |
 | `orientation` | Which way the phone or iPad is held: `landscape`, the default, `portrait` or `any`, written as a bare name inside the block. Landscape allows both ways round; portrait is the right way up on an iPhone and both ways round on an iPad; `any` allows all of these. It goes into the app's `Info.plist`, so the launch screen comes up the right way, and the engine reads nothing about it at run time. A turn publishes `WindowResized` and `WindowSafeAreaChanged` when the size or the area changes, as between portrait and landscape, and may publish nothing between the two landscapes. A game locked to an orientation runs full screen on an iPad, with no Split View. |
 | `teamId` | The id of the Apple team that signs the phone build: ten capital letters and digits, not the team's name. Keep it out of the repository with a line `klyph.ios.teamId=ABCDE12345` in `~/.gradle/gradle.properties`. That property wins over `teamId`, so a contributor signs a project whose build file names its owner's team; since the line then applies to every build on the machine, a phone build prints the team it signs with and where the id came from, as in `Signing with team ABCDE12345, from the Gradle property klyph.ios.teamId.` Without an id, `checkIosSetup` and the phone tasks print that line for the team of every Apple Development certificate in the keychain, or say how Xcode makes one; the plugin uses no id you did not set and never writes the file. |
 
@@ -276,6 +278,10 @@ iPhone SDK's version, which keeps new phones from showing the app letterboxed.
 | `assembleIosSimulatorDebug` | The same with the debug executable. |
 | `openIosProject` | Links the phone executables, writes the Xcode project and opens it in Xcode, for its debugger and Instruments. Xcode builds from the executables linked then; run the task again after changing the game. When one is missing, Xcode's issue list names the Gradle command that links it. |
 | `generateIosProject` | Writes the Xcode project alone. The other tasks run it. |
+
+The tasks exist in a project whose build file has an `ios { }` block. The phone tasks start with two
+helpers, whose names show up in their output: `selectIosDevice` picks the phone, and `checkIosRun`
+checks the run properties before anything links.
 
 The phone builds pick the paired iPhone or iPad, one on a cable before one on Wi-Fi, print which
 they chose and which unpaired phone they left out, and stop when two are equally close;

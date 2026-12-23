@@ -41,7 +41,7 @@ Release executables look for SDL3 in their own folder first (`@executable_path` 
 folder runs on a machine with no SDL3 installed. On macOS the plugin rewrites the copied
 executable to load SDL3 through `@rpath` and signs it again ad hoc.
 
-The plugin does not sign or notarize for distribution and builds no `.app` bundle. A player on
+The plugin does not sign or notarize for distribution and builds no macOS `.app` bundle. A player on
 macOS who downloads the zip from the web may need to allow the executable in System Settings,
 Privacy and Security, the first time. On Linux the SDL3 the plugin copies is the one it linked
 against; SDL loads the X11, Wayland and audio backends it finds on the player's system.
@@ -58,6 +58,9 @@ can also be cross-built from macOS or Linux with SDL's MinGW package:
 
 The plugin's [README](https://github.com/inemtsev/klyph/blob/main/klyph-gradle-plugin/README.md)
 covers targets, cross builds and the SDL3 search in full.
+
+klyph does not cover the App Store yet: no task uploads a game there or to TestFlight. To put a game
+on your own phone with a cable and a free Apple ID, see [Run on your iPhone](iphone.md).
 
 ## Configuration from the environment
 
@@ -171,9 +174,12 @@ Control Center, the notification list, the app switcher or the lock screen cover
 ```kotlin
 val pause = buildScene("pause") {
     addSystem(Phase.INPUT) { app ->
-        // A tap presses the mouse's left button. The pop applies at the end of the frame, and
-        // the play scene stays frozen until then, so the tap does not also reach its systems.
-        if (app.isActive && app.input.mouse.isJustPressed(MouseButton.LEFT)) app.scenes.pop()
+        val input = app.input
+        // A tap, Start or Escape. A mouse click does not resume, since in most games it fires.
+        val resume = input.fingers.any { it.isJustPressed } ||
+            input.gamepads.isJustPressed(GamepadButton.START) || input.keyboard.isJustPressed(Scancode.ESCAPE)
+        // The pop applies at the end of the frame, so the play scene's INPUT system does not see this press.
+        if (app.isActive && resume) app.scenes.pop()
     }
 }
 val play = buildScene("play") {
@@ -181,12 +187,12 @@ val play = buildScene("play") {
 }
 ```
 
-Keep the game paused until the player taps, as above, instead of resuming when `app.isActive` turns
-`true` again: when the screen is locked, the phone makes the game active again for a frame or two
-about a second later, then sends it to the background. `app.isActive` is state, not an event, so a
-scene that starts while the game is inactive can read it as well as one that was running. No trip
-goes unseen: the first frame that runs after the game stopped being active reads `false`, even
-when the game went to the background and came back between two frames.
+Keep the game paused until the player taps or presses a button, as above, instead of resuming when
+`app.isActive` turns `true` again: when the screen is locked, the phone makes the game active again
+for a frame or two about a second later, then sends it to the background. `app.isActive` is state,
+not an event, so a scene that starts while the game is inactive can read it as well as one that was
+running. No trip goes unseen: the first frame that runs after the game stopped being active reads
+`false`, even when the game went to the background and came back between two frames.
 
 On the way to the background the save actions have about five seconds, enough to write a few
 files, and read `app.isActive` as `false`. They cannot draw: a draw call throws there, as it does
@@ -295,4 +301,4 @@ Without an audio device the game prints one line and runs silently, so CI needs 
 - [App](../klyph/klyph.app/-app/index.html) and
   [Storage](../klyph/klyph.app/-storage/index.html)
 - [Image](../klyph-platform/klyph.platform/-image/index.html)
-- Next: [Performance](performance.md)
+- Next: [Run on your iPhone](iphone.md)
