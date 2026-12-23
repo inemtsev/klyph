@@ -79,11 +79,29 @@ fun isStartPressed(app: App): Boolean =
         app.input.gamepads.isJustPressed(GamepadButton.START)
 
 /**
- * Returns `true` if the play scene should pause: Escape, P, Start, or the window going to the
- * background. The autopilot never pauses, so smoke runs play on in the background.
+ * Returns `true` if the play scene should pause: Escape, P, Start, the window losing the focus, or
+ * the app not being the active one on a phone, which `app.isActive` reads in every frame, so a run
+ * that starts under Control Center pauses too. The autopilot never pauses, so smoke runs play on in
+ * the background.
  */
 fun isPauseRequested(app: App): Boolean =
-    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>())
+    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>() || !app.isActive)
+
+/**
+ * Returns `true` if the pause screen should give way to play: Escape, P, Start or a finger's tap,
+ * once the app is active. A click does not resume.
+ */
+fun isResumeRequested(app: App): Boolean =
+    app.isActive && (isPausePressed(app.input) || isTapped(app.input))
+
+/** Returns `true` if a finger touched the screen this frame. The loop is by index, so asking in every frame allocates nothing. */
+private fun isTapped(input: Input): Boolean {
+    val fingers = input.fingers
+    for (index in fingers.indices) {
+        if (fingers[index].isJustPressed) return true
+    }
+    return false
+}
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {

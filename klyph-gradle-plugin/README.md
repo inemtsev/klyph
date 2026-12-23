@@ -356,7 +356,7 @@ simulator yet.
 A free team, an Apple ID without the paid Apple Developer Program, has limits: at most 3 of its
 apps on a phone at a time, at most 10 new app ids in 7 days (every bundle id is one), and
 profiles that last 7 days. When the profile ends, the installed game no longer opens from its
-icon; `runIosDevice` signs it again with a new profile. In the klyph repository, `games:flipper`, `games:shooter`, `games:squish`, `games:topple` and
+icon; `runIosDevice` signs it again with a new profile. In the klyph repository, `games:flipper`, `games:roller`, `games:shooter`, `games:squish`, `games:topple` and
 `sandbox` have bundle ids under the project's own prefix, which only its team can sign. To run them, put a prefix of
 your own in `~/.gradle/gradle.properties`:
 

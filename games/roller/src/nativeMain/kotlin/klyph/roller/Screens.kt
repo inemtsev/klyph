@@ -1,6 +1,8 @@
 package klyph.roller
 
 import klyph.app.App
+import klyph.app.visibleArea
+import klyph.input.InputDevice
 import klyph.platform.Color
 import klyph.render.aspectRatio
 import klyph.scene.elapsedSeconds
@@ -9,9 +11,10 @@ import klyph.text.TextShadow
 import kotlin.math.min
 import kotlin.math.sin
 
-// Everything drawn through app.canvas in screen space, in points from the window's top-left
-// corner: the HUD and the text of each screen, with the engine's built-in font and a drop shadow
-// so it reads on the sky and on the bricks.
+// Everything drawn through app.canvas in screen space, in design units from the design rectangle's
+// top-left corner, which the engine keeps inside a phone's safe area: the HUD and the text of each
+// screen, with the engine's built-in font and a drop shadow so it reads on the sky and on the
+// bricks. While the player last used a finger, the lines that name keys say what to touch instead.
 
 /**
  * Draws the HUD: a heart for each of the hero's hearts in the top-left corner, empty ones dimmed,
@@ -23,8 +26,7 @@ fun Run.drawHud(app: App) {
     val canvas = app.canvas
     val art = game.art
     val margin = Tuning.HUD_MARGIN
-    val windowWidth = app.window.width.toFloat()
-    val windowHeight = app.window.height.toFloat()
+    val width = Tuning.WINDOW_WIDTH.toFloat()
     val heartSize = Tuning.HUD_HEART_SIZE
     for (index in 0 until Tuning.MAX_HEARTS) {
         canvas.drawSprite(
@@ -39,7 +41,7 @@ fun Run.drawHud(app: App) {
     }
     drawShadowed(
         app, RooftopRun.NAME,
-        x = windowWidth / 2, y = margin + 6f, scale = Tuning.SMALL_TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.HINT_COLOR,
+        x = width / 2, y = margin + 6f, scale = Tuning.SMALL_TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.HINT_COLOR,
     )
 
     val text = game.text
@@ -52,18 +54,18 @@ fun Run.drawHud(app: App) {
     val textY = margin + heartSize / 2 - 4f * Tuning.TEXT_SCALE
     drawShadowed(app, text, x = ringX + ringSize / 2 + 8f, y = textY, scale = Tuning.TEXT_SCALE, align = TextAlign.LEFT)
 
-    val bottom = windowHeight - margin - 8f * Tuning.TEXT_SCALE
+    val bottom = Tuning.WINDOW_HEIGHT - margin - 8f * Tuning.TEXT_SCALE
     text.clear()
     text.append(score)
-    drawShadowed(app, text, x = windowWidth / 2, y = bottom, scale = Tuning.TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.SCORE_COLOR)
+    drawShadowed(app, text, x = width / 2, y = bottom, scale = Tuning.TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.SCORE_COLOR)
 }
 
 /** Draws the game's name, the hero, how to start, the best score so far and the controls. */
 fun drawTitle(app: App) {
     val seconds = app.scenes.current.elapsedSeconds
     val game = app.game
-    val width = app.window.width.toFloat()
-    val height = app.window.height.toFloat()
+    val width = Tuning.WINDOW_WIDTH.toFloat()
+    val height = Tuning.WINDOW_HEIGHT.toFloat()
     shade(app, TITLE_SHADE)
     drawCentred(app, "ROOFTOP ROLLER", height * 0.12f, scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
     drawCentred(app, SUBTITLE, height * 0.12f + 2.1f * Tuning.LINE_SPACING, scale = Tuning.SMALL_TEXT_SCALE)
@@ -74,7 +76,8 @@ fun drawTitle(app: App) {
         frame, x = width / 2, y = height * 0.5f + 3f * sin(seconds * 8f),
         width = heroHeight * frame.aspectRatio, height = heroHeight, layer = 1,
     )
-    drawCentred(app, "Press Space or A to roll", height * 0.72f, scale = Tuning.TEXT_SCALE)
+    val start = if (isTouch(app)) "Tap JUMP to roll" else "Press Space or A to roll"
+    drawCentred(app, start, height * 0.72f, scale = Tuning.TEXT_SCALE)
     if (game.bestScore > 0) {
         game.text.clear()
         game.text.append("Best ").append(game.bestScore)
@@ -82,7 +85,7 @@ fun drawTitle(app: App) {
     }
     drawCentred(
         app,
-        "Arrows or A/D: roll   Space: jump   Esc: pause",
+        if (isTouch(app)) "Left thumb: roll   JUMP: jump" else "Arrows or A/D: roll   Space: jump   Esc: pause",
         height - Tuning.HUD_MARGIN - Tuning.LINE_SPACING / 2,
         scale = Tuning.SMALL_TEXT_SCALE,
         color = Tuning.HINT_COLOR,
@@ -97,9 +100,10 @@ private val TITLE_SHADE = Color(0x1A103058u)
 fun drawPause(app: App) {
     shade(app, Tuning.PAUSE_SHADE)
     app.resources.getOrNull<Run>()?.drawHud(app)
-    val middle = app.window.height / 2f
+    val middle = Tuning.WINDOW_HEIGHT / 2f
     drawCentred(app, "PAUSED", middle - 2 * Tuning.LINE_SPACING, scale = Tuning.BIG_TEXT_SCALE)
-    drawCentred(app, "Esc or Start: keep rolling", middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
+    val hint = if (isTouch(app)) "Tap to keep rolling" else "Esc or Start: keep rolling"
+    drawHint(app, hint, middle + Tuning.LINE_SPACING / 2)
 }
 
 /**
@@ -111,7 +115,7 @@ fun drawComplete(app: App) {
     val game = app.game
     val run = app.run
     val text = game.text
-    val middle = app.window.height / 2f
+    val middle = Tuning.WINDOW_HEIGHT / 2f
     val spacing = Tuning.LINE_SPACING
     shade(app, Tuning.END_SHADE)
     drawCentred(app, "LEVEL COMPLETE!", middle - 5f * spacing, scale = Tuning.BIG_TEXT_SCALE, color = Tuning.TITLE_COLOR)
@@ -135,7 +139,8 @@ fun drawComplete(app: App) {
     text.append("Best ").append(game.bestScore)
     drawCentred(app, text, middle + 2.6f * spacing, scale = Tuning.SMALL_TEXT_SCALE)
     if (scene.elapsed >= Tuning.END_INPUT_DELAY) {
-        drawCentred(app, "Space or A: roll again    Esc: title", middle + 4f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
+        val hint = if (isTouch(app)) "Tap JUMP to roll again" else "Space or A: roll again    Esc: title"
+        drawHint(app, hint, middle + 4f * spacing)
     }
 }
 
@@ -145,7 +150,7 @@ fun drawGameOver(app: App) {
     val game = app.game
     val run = app.run
     val text = game.text
-    val middle = app.window.height / 2f
+    val middle = Tuning.WINDOW_HEIGHT / 2f
     val spacing = Tuning.LINE_SPACING
     shade(app, Tuning.END_SHADE)
     drawCentred(app, "GAME OVER", middle - 3f * spacing, scale = Tuning.BIG_TEXT_SCALE, color = GAME_OVER_COLOR)
@@ -156,20 +161,30 @@ fun drawGameOver(app: App) {
     text.append("Best ").append(game.bestScore)
     drawCentred(app, text, middle + 0.8f * spacing, scale = Tuning.SMALL_TEXT_SCALE)
     if (scene.elapsed >= Tuning.END_INPUT_DELAY) {
-        drawCentred(app, "Space or A: try again    Esc: title", middle + 2.5f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
+        val hint = if (isTouch(app)) "Tap JUMP to try again" else "Space or A: try again    Esc: title"
+        drawHint(app, hint, middle + 2.5f * spacing)
     }
 }
 
 private val GAME_OVER_COLOR = Color(0xFF6A5AFFu)
 
-/** Covers the whole window with [color], under the screen's text. */
+/** Returns `true` while the player last used a finger, so the screens say what to touch. */
+private fun isTouch(app: App): Boolean = app.input.lastUsedDevice == InputDevice.TOUCH
+
+/** Covers everything the screen shows with [color], under the screen's text. */
 private fun shade(app: App, color: Color) {
-    app.canvas.drawRect(x = 0f, y = 0f, width = app.window.width.toFloat(), height = app.window.height.toFloat(), color = color, layer = 0)
+    val area = app.window.visibleArea
+    app.canvas.drawRect(x = area.x, y = area.y, width = area.width, height = area.height, color = color, layer = 0)
 }
 
-/** Draws [text] centred across the window with its top at [y]. */
+/** Draws [text] centred across the screen with its top at [y]. */
 private fun drawCentred(app: App, text: CharSequence, y: Float, scale: Float, color: Color = Color.WHITE) {
-    drawShadowed(app, text, x = app.window.width / 2f, y = y, scale = scale, color = color, align = TextAlign.CENTER)
+    drawShadowed(app, text, x = Tuning.WINDOW_WIDTH / 2f, y = y, scale = scale, color = color, align = TextAlign.CENTER)
+}
+
+/** Draws the line [text] of how to go on, small and pale, centred across the screen with its top at [y]. */
+private fun drawHint(app: App, text: CharSequence, y: Float) {
+    drawCentred(app, text, y, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
 }
 
 /** Draws [text] with its anchor at ([x], [y]) over a dark copy a little down and to the right. */

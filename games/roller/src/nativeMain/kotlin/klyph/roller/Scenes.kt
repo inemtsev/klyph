@@ -10,9 +10,11 @@ import klyph.scene.buildScene
  *
  * - [title]: the name, the hero and how to start, over the level drifting past. A jump, Enter or
  *   Start replaces it with [play]; Escape quits.
- * - [play]: a run of the level. Escape, P, Start or the window losing focus pushes [pause]; the
- *   hero reaching the sign pushes [complete], losing the last heart pushes [gameOver].
- * - [pause]: over the frozen run. Escape, P or Start pops it.
+ * - [play]: a run of the level. Escape, P, Start, the window losing focus or, on a phone, the app
+ *   not being the active one pushes [pause]; the hero reaching the sign pushes [complete], losing
+ *   the last heart pushes [gameOver].
+ * - [pause]: over the frozen run. Escape, P, Start or a tap pops it once the app is active; it
+ *   never pops by itself.
  * - [complete]: over the frozen run, the tally. After a moment a jump replaces everything with
  *   a new [play], Escape with [title].
  * - [gameOver]: over the frozen run, the score. The same ways on as [complete].
@@ -90,7 +92,7 @@ class GameScenes {
         }
         // On a touch screen: START resumes. Nothing here reads a jump, so there is no JUMP button.
         addTouchGamepad { button(GamepadButton.START) }
-        addSystem(Phase.INPUT) { app -> if (isPausePressed(app.input)) app.scenes.pop() }
+        addSystem(Phase.INPUT) { app -> if (isResumeRequested(app)) app.scenes.pop() }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }
 
@@ -103,7 +105,7 @@ class GameScenes {
         onEnter { app ->
             val game = app.game
             game.gameOvers++
-            game.bestScore = maxOf(game.bestScore, app.run.score)
+            game.recordScore(app, app.run.score)
             app.audio.music.volume = Tuning.END_MUSIC_VOLUME
             app.audio.play(game.sounds.gameOver)
             println("Game over: score ${app.run.score}, ${app.run.rings} rings, ${app.run.stomps} stomps.")

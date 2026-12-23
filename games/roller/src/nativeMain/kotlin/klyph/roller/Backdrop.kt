@@ -1,6 +1,7 @@
 package klyph.roller
 
 import klyph.app.App
+import klyph.app.visibleArea
 import klyph.entity.Commands
 import klyph.entity.Transform
 import klyph.platform.Color
@@ -35,10 +36,11 @@ private val NEAR_CLOUDS = listOf(
 
 private val FAR_CLOUD_TINT = Color(0xF4F0FFC8u)
 
-/** App-level RENDER system: draws the sky across the whole window, under everything else. */
+/** App-level RENDER system: draws the sky across everything the screen shows, under everything else. */
 fun drawSky(app: App) {
+    val area = app.window.visibleArea
     app.canvas.drawSprite(
-        app.game.art.sky, x = 0f, y = 0f, width = app.window.width.toFloat(), height = app.window.height.toFloat(),
+        app.game.art.sky, x = area.x, y = area.y, width = area.width, height = area.height,
         space = DrawSpace.BACKGROUND, originX = 0f, originY = 0f,
     )
 }
@@ -57,7 +59,7 @@ fun Commands.spawnBackdrop(art: Art, startX: Float) {
 /**
  * Spawns a layer of clouds that moves at [parallax] of the camera's speed along x and repeats every
  * [Tuning.CLOUD_PERIOD] units. A cloud stays at its height on the screen, which its spot counts from
- * the top of the view, so its y is that height less half the view's.
+ * the top of the design rectangle, so its y is that height less half the design's.
  */
 private fun Commands.spawnClouds(art: Art, clouds: List<CloudSpot>, parallax: Float, color: Color, layer: Int, startX: Float) {
     for (cloud in clouds) {

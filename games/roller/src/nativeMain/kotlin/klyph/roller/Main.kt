@@ -6,6 +6,7 @@ import klyph.app.addTouchGamepad
 import klyph.app.runApp
 import klyph.platform.GamepadButton
 import klyph.platform.Sdl
+import klyph.render.DesignSize
 
 /**
  * Rooftop Roller, a side-scrolling platformer of one level, Rooftop Run. A ninja on rollerblades
@@ -16,16 +17,21 @@ import klyph.platform.Sdl
  * sign at the end completes the level with a bonus for the hearts kept and the time.
  *
  * A/D, the arrows, a left stick or the d-pad roll; Space, W, Up or the south button jump; Escape,
- * P or Start pauses, and so does the window going to the background. F11 switches to fullscreen
+ * P or Start pauses, and so does the window going to the background or, on a phone, the app
+ * stopping being the active one; one of those keys or a tap resumes. F11 switches to fullscreen
  * and back, F3 shows the engine's debug overlay, and Escape on the title screen quits.
  *
  * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: a left stick,
  * a JUMP button and Start in play, Start alone on the pause screen, and JUMP and Start on the
  * other screens.
  *
+ * The best score of a finished run is saved as soon as a run beats it, and read at startup. The
+ * autopilot neither reads nor writes it.
+ *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
- * here: loading, the touch gamepad of the screens, the scenery and the backdrop behind it, the controls, the camera's zoom, the sky
- * and the line printed at exit.
+ * here: loading, the touch gamepad of the screens, the scenery and the backdrop behind it, the
+ * controls, the sky and the line printed at exit. The design size of 960 by 540, the window's own
+ * size, shows the level's whole height in a window or on a phone of any shape.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
  * `KLYPH_FRAMES=<n>`, `KLYPH_SECONDS=<s>`, `KLYPH_VALIDATION=1` and
@@ -41,6 +47,9 @@ fun main() {
             width = Tuning.WINDOW_WIDTH,
             height = Tuning.WINDOW_HEIGHT,
             clearColor = Tuning.SKY_BOTTOM,
+            // Screen text is laid out in these units, and the engine scales them to the window and
+            // keeps them inside a phone's safe area. A screen of another shape shows more of the level.
+            designSize = DesignSize(Tuning.WINDOW_WIDTH, Tuning.WINDOW_HEIGHT),
         ),
     )
     val scenes = GameScenes()
@@ -60,8 +69,6 @@ fun main() {
 
         addSystem(Phase.INPUT) { app -> readControls(app) }
         addSystem(Phase.INPUT) { app -> toggleFullscreen(app) }
-
-        addSystem(Phase.LATE_UPDATE) { app -> fitCamera(app) }
 
         addSystem(Phase.RENDER) { app -> drawSky(app) }
 
