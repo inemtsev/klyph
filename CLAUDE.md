@@ -361,7 +361,8 @@ for the iOS Simulator: a library's simulator test binary links only when a targe
 the target or is `all`, never for `ios` alone. On a Mac with Xcode a plain root `check` compiles
 the iOS main and test sources of `klyph-platform`, `klyph`, `klyph-physics` and `samples` for both
 iOS targets, their iOS cinterops and the shared metadata, about 10 s when those tasks run cold
-and nothing when warm, and runs no simulator test). GPU, window, event and audio device functions, `runApp`, `App`,
+and nothing when warm, and runs no simulator test; CI's `macos` job runs them in a step of its
+own, naming the simulator target). GPU, window, event and audio device functions, `runApp`, `App`,
 `Assets`, `Haptics` and `HapticDevice` have no samples because they need a display or a device; `Audio` has samples because it
 also mixes without a device. `buildSrc` serves the engine modules (`klyph-platform`, `klyph`, `klyph-physics`,
 `samples`) and depends on the plugin's classes through `buildSrc/settings.gradle.kts`, which
@@ -399,6 +400,10 @@ the SDL3 library. `local` needs `./gradlew publishToMavenLocal -Pklyph.targets=a
 `./gradlew -p klyph-gradle-plugin publishToMavenLocal` first. `SDL3_PREFIX` in the environment
 becomes `sdl3.prefix`, and `KLYPH_CONSUMER_RUN=0` links instead of running, which is how every
 CI job (no display, no GPU) uses it; the Windows job runs it in bash like its other steps.
+`tools/consumer-test.sh ios local|central [version]`, on a Mac with Xcode, gives that project an
+`ios { }` bundle id, runs `assembleIosSimulator` and checks that the `.app` holds the executable,
+`assets/ship.png`, `SDL3.framework` and the bundle id; CI's `macos` job runs it from `mavenLocal` and `release.yml`
+against Central.
 
 ```
 ./gradlew :sandbox:run -Pklyph.frames=120

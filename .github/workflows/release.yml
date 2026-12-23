@@ -1,7 +1,8 @@
 name: Release
 
 # Publishes klyph and the Gradle plugin to Maven Central for a v* tag (v1.0.0 publishes 1.0.0),
-# waits until Central serves both, then builds the shooter against them with the consumer test.
+# waits until Central serves both, then builds the shooter against them with the consumer test,
+# for the desktop and for the iOS Simulator.
 #
 # Repository secrets to add (Settings, Secrets and variables, Actions):
 #   MAVEN_CENTRAL_USERNAME           Central Portal user token name
@@ -96,3 +97,9 @@ jobs:
           KLYPH_CONSUMER_RUN: "0"
           VERSION: ${{ steps.version.outputs.version }}
         run: tools/consumer-test.sh central "$VERSION"
+
+      # The same project with an ios { } block, built into an unsigned iOS Simulator app.
+      - name: iOS consumer test against Maven Central
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: tools/consumer-test.sh ios central "$VERSION"
