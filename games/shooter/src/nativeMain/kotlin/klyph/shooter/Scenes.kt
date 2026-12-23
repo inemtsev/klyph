@@ -1,6 +1,7 @@
 package klyph.shooter
 
 import klyph.app.Phase
+import klyph.input.Input
 import klyph.platform.GamepadButton
 import klyph.scene.Scene
 import klyph.scene.buildScene
@@ -86,8 +87,7 @@ class GameScenes {
         addSystem(Phase.INPUT) { app ->
             // A tap resumes and a click does not, so this reads the fingers, not the mouse. While
             // inactive the game would only pause again in its next frame.
-            val isTapped = app.input.fingers.any { it.isJustPressed }
-            if (app.isActive && (isPausePressed(app.input) || isTapped)) app.scenes.pop()
+            if (app.isActive && (isPausePressed(app.input) || isTapped(app.input))) app.scenes.pop()
         }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }
@@ -107,4 +107,13 @@ class GameScenes {
     }
 
     override fun toString(): String = "GameScenes(title=$title, play=$play, pause=$pause, gameOver=$gameOver)"
+}
+
+/** Returns `true` if a finger touched the screen this frame. The loop is by index, so asking in every frame allocates nothing. */
+private fun isTapped(input: Input): Boolean {
+    val fingers = input.fingers
+    for (index in fingers.indices) {
+        if (fingers[index].isJustPressed) return true
+    }
+    return false
 }
