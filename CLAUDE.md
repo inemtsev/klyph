@@ -107,7 +107,8 @@ on-screen gamepad: shown, listed first in `input.gamepads` as a new `Gamepad` na
 gamepad` (ids counting down from `UInt.MAX_VALUE`, with `GamepadConnected`/`GamepadDisconnected`)
 and fed through the same `ButtonStates` edges while `lastUsedDevice` is `TOUCH`; a key press or a
 controller's button or stick hides it, releasing what it held, a controller that only connects
-changes nothing, and the next finger, which stays the game's, brings it back; `TouchGamepad.take`
+changes nothing, and the next finger, which stays the game's, brings it back; a button press gives a
+haptic tap (see `app.haptics`); `TouchGamepad.take`
 claims a finger as it touches (buttons first, on hit circles 8 points, or 10 for the small ones,
 wider than drawn and never under 22 radius, nearest centre wins; then a declared stick by the half
 of the area, the right stick's half less the buttons, its base moved in until the ring is inside
@@ -156,7 +157,10 @@ routed by `input.lastUsedDevice` (`TOUCH` the phone's motor, `GAMEPAD` every rum
 too, `KEYBOARD_MOUSE` nothing) through the internal `HapticOutput` seam (`tapPhone`, `rumbleGamepads`)
 to the loop's `DeviceHaptics`, which holds the `HapticDevice` `runApp` makes on the main thread and the
 `EventPump` once it exists, so taps in `setup` and STARTUP rumble no pad, and `isEnabled`, the
-switch, starting as `AppConfig.haptics` (`HapticsStart.ENABLED` or `DISABLED`, `KLYPH_HAPTICS`) says,
+switch, starting as `AppConfig.haptics` (`HapticsStart.ENABLED` or `DISABLED`, `KLYPH_HAPTICS`) says
+(every press of a touch gamepad button also plays one tap at `PAD_TAP_STRENGTH`, 0.3, sticks and releases
+none: `App` sets `TouchGamepad.onButtonPressed` once, through the internal `Haptics.tapOnPressesOf`, to `play`,
+which goes to the phone because `Input` sets `lastUsedDevice` to `TOUCH` before the pad takes the finger),
 `app.scenes`, a scene stack whose top scene (`current`, or `currentOrNull` when it may be empty) runs its systems
 (a scene's `onEnter` and `onExit` actions, several of each, run in the order added, commands applied after each, with `onPrepare`
 actions run before every `onEnter`) and whose scenes own

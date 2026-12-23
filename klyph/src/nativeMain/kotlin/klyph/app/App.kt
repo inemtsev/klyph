@@ -201,6 +201,7 @@ public class App internal constructor(
      * `haptics.isEnabled` starts as [AppConfig.haptics] says and switches the taps off and on.
      */
     public val haptics: Haptics = Haptics(hapticOutput, config.haptics) { input.lastUsedDevice }
+        .apply { tapOnPressesOf(input.touchGamepad) }
 
     /**
      * Holds state that belongs to no entity, such as a score or the game's settings, one value per
@@ -457,7 +458,8 @@ public fun App.drawnPositionOf(entity: Entity): Vec2 = world.drawnPositionOf(ent
  * of the screen units, and lays it out again when the window or the safe area changes, as when
  * a phone turns. The fingers on its controls stay in `input.fingers` and publish their events,
  * but never drive `input.mouse`; a finger that lands outside every control reaches the game as
- * before.
+ * before. A press of one of its buttons gives a light haptic tap on a phone, off when
+ * `app.haptics.isEnabled` is `false`; its sticks give none.
  *
  * It is shown while `input.lastUsedDevice` is `InputDevice.TOUCH`, as from the start on an
  * iPhone or iPad and under `TouchSimulation.MOUSE`: a key press, or a button press or stick push

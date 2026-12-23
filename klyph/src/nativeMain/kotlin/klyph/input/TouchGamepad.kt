@@ -51,11 +51,12 @@ internal class TouchGamepad(
         private set
 
     /**
-     * Called once each time one of the pad's buttons goes down, with that button, from inside the
-     * input intake. Nothing listens yet; it is the seam for a haptic tick (`app.haptics`), wired once
-     * that lands.
+     * Called once each time one of the pad's buttons goes down, from inside the input intake, after
+     * `Input.lastUsedDevice` reads `TOUCH` for the finger that presses it. The app sets it to its
+     * haptic tap with `Haptics.tapOnPressesOf`. It takes no button, since a value class passed to a
+     * function type is boxed.
      */
-    var onButtonPressed: (GamepadButton) -> Unit = NO_TICK
+    var onButtonPressed: () -> Unit = NO_TICK
 
     /** The dead zone a new gamepad starts with, kept equal to `Input.deadZone` by [Input]. */
     var deadZone: Float = 0f
@@ -121,7 +122,7 @@ internal class TouchGamepad(
             }
             if (buttonFingers[index] == null) {
                 buttonFingers[index] = finger
-                if (events.press(gamepad, button)) onButtonPressed(button)
+                if (events.press(gamepad, button)) onButtonPressed()
             }
         }
         return index >= 0 || takeStick(gamepad, spec, finger, x, y)
@@ -244,7 +245,7 @@ internal class TouchGamepad(
         /** The name the pad's gamepad reports, as `Gamepad.name` and `GamepadConnected.name`. */
         const val NAME: String = "klyph touch gamepad"
 
-        private val NO_TICK: (GamepadButton) -> Unit = {}
+        private val NO_TICK: () -> Unit = {}
     }
 }
 

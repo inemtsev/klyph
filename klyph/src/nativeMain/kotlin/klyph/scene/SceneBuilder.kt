@@ -101,9 +101,10 @@ public class SceneBuilder internal constructor(private val name: String) {
      * shown while `App.input.lastUsedDevice` is `InputDevice.TOUCH`: a key press, or a press or
      * stick push on a controller, hides it and takes it out of the list, and the next touch brings
      * it back as a new gamepad. [TouchGamepadBuilder] says where each control goes and how it
-     * behaves. From the first frame the scene is on top, its pad takes the touches: the controls
-     * the old pad held are released, and when the scene leaves the top, the pad of the new top
-     * scene, or the app's, is shown in its place.
+     * behaves. A press of one of its buttons gives a light haptic tap on a phone, off when
+     * `app.haptics.isEnabled` is `false`; its sticks give none. From the first frame the scene is on
+     * top, its pad takes the touches: the controls the old pad held are released, and when the scene
+     * leaves the top, the pad of the new top scene, or the app's, is shown in its place.
      *
      * A scene has one touch gamepad: a second call throws. So does a [builder] that adds nothing,
      * adds a stick or a button twice, adds a button with no place on the pad, such as a d-pad

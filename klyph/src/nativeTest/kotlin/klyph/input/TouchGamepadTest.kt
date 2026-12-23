@@ -1,5 +1,10 @@
 package klyph.input
 
+import klyph.app.HapticOutput
+import klyph.app.Haptics
+import klyph.app.HapticsStart
+import klyph.app.PAD_TAP_STRENGTH
+import klyph.app.tapOnPressesOf
 import klyph.event.Events
 import klyph.event.FingerMoved
 import klyph.event.FingerPressed
@@ -263,12 +268,65 @@ class TouchGamepadTest {
     @Test
     fun aButtonPressReachesTheButtonsPressCallbackOnce() {
         show()
-        val ticks = mutableListOf<GamepadButton>()
-        pad.onButtonPressed = { ticks += it }
+        var ticks = 0
+        pad.onButtonPressed = { ticks++ }
         frame(down(1, 696f, 346f), down(2, 756f, 44f))
         frame(move(1, 700f, 346f))
         frame(down(3, 697f, 347f))
-        assertEquals(listOf(GamepadButton.SOUTH, GamepadButton.START), ticks)
+        assertEquals(2, ticks, "SOUTH and START went down once each.")
+    }
+
+    /** Wires the pad to haptics as the app does and returns them with every tap that reaches a motor. */
+    private fun wireHaptics(): Pair<Haptics, List<String>> {
+        val taps = mutableListOf<String>()
+        val output = object : HapticOutput {
+            override fun tapPhone(strength: Float) {
+                taps += "phone $strength"
+            }
+
+            override fun rumbleGamepads(strength: Float) {
+                taps += "pads $strength"
+            }
+        }
+        val haptics = Haptics(output, HapticsStart.ENABLED) { input.lastUsedDevice }
+        haptics.tapOnPressesOf(pad)
+        return haptics to taps
+    }
+
+    @Test
+    fun eachButtonPressTapsThePhoneLightlyAndSticksAndReleasesDoNot() {
+        show()
+        val (_, taps) = wireHaptics()
+        frame(down(1, 150f, 250f), down(2, 550f, 150f))
+        frame(move(1, 198f, 250f), move(2, 550f, 198f))
+        assertEquals(emptyList(), taps, "Sticks give no tap.")
+        frame(down(3, 696f, 346f))
+        assertEquals(listOf("phone $PAD_TAP_STRENGTH"), taps)
+        frame(down(4, 756f, 44f))
+        assertEquals(List(2) { "phone $PAD_TAP_STRENGTH" }, taps)
+        frame(up(1, 198f, 250f), up(2, 550f, 198f), up(3, 696f, 346f), up(4, 756f, 44f))
+        assertEquals(2, taps.size, "A release gives no tap.")
+    }
+
+    @Test
+    fun aButtonPressFollowsTheHapticsSwitchAsItIsAtThatMoment() {
+        show()
+        val (haptics, taps) = wireHaptics()
+        haptics.isEnabled = false
+        frame(down(1, 696f, 346f))
+        frame(up(1, 696f, 346f))
+        assertEquals(emptyList(), taps)
+        haptics.isEnabled = true
+        frame(down(2, 696f, 346f))
+        assertEquals(listOf("phone $PAD_TAP_STRENGTH"), taps)
+    }
+
+    @Test
+    fun aButtonPressAfterAKeyInTheSameFrameTapsThePhone() {
+        show()
+        val (_, taps) = wireHaptics()
+        frame(PlatformEvent.KeyDown(KeyCode(0u), isRepeat = false, scancode = Scancode.A), down(1, 696f, 346f))
+        assertEquals(listOf("phone $PAD_TAP_STRENGTH"), taps)
     }
 
     @Test
