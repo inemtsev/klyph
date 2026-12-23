@@ -342,12 +342,13 @@ plugged in again is, so read `input.gamepads` each frame rather than keep a `Gam
 | `LEFT_SHOULDER`, `RIGHT_SHOULDER` | Above the left stick and above the face buttons. |
 
 A stick follows its thumb up to 48 points away, full tilt, and goes home when the thumb lifts; a
-thumb that lands near an edge gets the stick's ring moved in until all of it is on screen. A
-button goes down when a finger touches it and up when the finger lifts or slides off it; a finger
-that slides onto a button does not press it. A button's touch target is a little larger than the
-drawn circle and never under 44 points across. A label is drawn in the button in the built-in font;
-without one a button is a plain circle, and START shows a pause sign. The other buttons, such as
-the d-pad, have no place and are rejected.
+thumb that lands near an edge gets the stick's ring moved in until all of it is on screen. A button
+goes down when a finger touches it and up when the finger lifts or slides off it; a finger that
+slides onto a button does not press it. Each button press gives a light haptic tap on a phone, and a
+stick gives none; see [Haptics](#haptics) for the switch. A button's touch target is a little larger
+than the drawn circle and never under 44 points across. A label is drawn in the button in the
+built-in font; without one a button is a plain circle, and START shows a pause sign. The other
+buttons, such as the d-pad, have no place and are rejected.
 
 Everything sits inside the window's safe area and is sized in points, a stick 128 points across and
 a face button 60, so a thumb finds it at the same size whatever the design size; on a small screen
@@ -430,7 +431,11 @@ addSystem(Phase.UPDATE) { app ->
 }
 ```
 
-Some players turn haptics off, so put `app.haptics.isEnabled` in your settings screen.
+The [touch gamepad](#touch-gamepad) already gives a light tap on each button press, so a game adds
+none for those.
+
+Some players turn haptics off, so put `app.haptics.isEnabled` in your settings screen; it silences
+the touch gamepad's taps too.
 `AppConfig(haptics = HapticsStart.DISABLED)` starts with it off, as a game's autopilot or test run
 does, and `KLYPH_HAPTICS=0` (`-Pklyph.haptics=0`) turns it off for one run.
 

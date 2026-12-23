@@ -1,6 +1,7 @@
 package klyph.app
 
 import klyph.input.InputDevice
+import klyph.input.TouchGamepad
 
 /**
  * The short taps the player feels, such as a jolt when the ship is hit. The player feels a tap in
@@ -34,7 +35,8 @@ public class Haptics internal constructor(
     /**
      * Whether [play] taps. When `false`, every [play] does nothing. It starts as
      * [AppConfig.haptics] says, `true` by default, and says nothing about whether a motor is
-     * there: gamepads come and go while the game runs.
+     * there: gamepads come and go while the game runs. It also switches the tap a press of a touch
+     * gamepad button gives, see [addTouchGamepad].
      */
     public var isEnabled: Boolean = start == HapticsStart.ENABLED
 
@@ -67,6 +69,19 @@ public class Haptics internal constructor(
 
     /** Returns `Haptics(isEnabled=true)`. The format may change. */
     override fun toString(): String = "Haptics(isEnabled=$isEnabled)"
+}
+
+/** The strength of the tap a press of a touch gamepad button plays: light, yet felt on an iPhone. */
+internal const val PAD_TAP_STRENGTH: Float = 0.3f
+
+/**
+ * Makes every press of a button of [pad] play one tap of [PAD_TAP_STRENGTH], as [Haptics.play]
+ * does, so [Haptics.isEnabled] is read at each press. The tap goes to the phone's motor, because
+ * the last used device reads `TOUCH` when a finger presses a button. The one action set here
+ * serves every press, so a press allocates nothing for it.
+ */
+internal fun Haptics.tapOnPressesOf(pad: TouchGamepad) {
+    pad.onButtonPressed = { play(PAD_TAP_STRENGTH) }
 }
 
 /**
