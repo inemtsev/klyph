@@ -67,6 +67,14 @@ private fun dedent(lines: List<String>): String {
     return lines.map { if (it.isBlank()) "" else it.substring(indent) }.dropLastWhile { it.isEmpty() }.joinToString("\n")
 }
 
+/** Matches what a heading's HTML holds besides its text: a tag, or an entity, each of which stands for punctuation. */
+private val TAG_OR_ENTITY = Regex("""<[^>]*>|&#?\w+;""")
+
+/** Returns the id GitHub gives a heading whose content renders to [html], before numbering repeats. */
+private fun slugOf(html: String): String = html.replace(TAG_OR_ENTITY, "").trim().lowercase()
+    .filter { it.isLetterOrDigit() || it == ' ' || it == '-' || it == '_' }
+    .replace(' ', '-')
+
 /** A snippet marker of a page and the code of the fence after it. */
 private class PageSnippet(val name: String, val line: Int, val code: String?)
 
@@ -150,7 +158,8 @@ abstract class CheckGuideSnippetsTask : DefaultTask() {
  * the guide has the site's look, search and theme switch. Links to other pages, `name.md`, become
  * `name.html`; after rendering, every relative link of the guide and of the landing page,
  * [landing], must point at a file of the site, counting the guide as if it were already in place,
- * or the task fails.
+ * or the task fails. Headings get the ids GitHub gives them, and a fragment that points into a guide
+ * page must be one of them; fragments into the API reference are not checked.
  */
 abstract class RenderGuideTask : DefaultTask() {
     /** The guide pages, in reading order. */
@@ -239,11 +248,23 @@ abstract class RenderGuideTask : DefaultTask() {
         for (target in HREF.findAll(landingText).map { it.groupValues[1] }) {
             if (!resolves(site, site, output, target)) broken.add("docs/index.md links to $target")
         }
+        // The template's footer links to #content, which is no heading, so only the pages' own HTML is read.
+        val headings = rendered.associate { guide.resolve("${it.name}.html") to it.headings }
+        for (page in rendered) {
+            for (target in HREF.findAll(page.body).map { it.groupValues[1] }) {
+                if (!namesHeading(headings, guide.resolve("${page.name}.html"), target)) {
+                    broken.add("docs/${page.name}.md links to ${target.replace(".html#", ".md#")}, which names no heading")
+                }
+            }
+        }
+        for (target in HREF.findAll(landingText).map { it.groupValues[1] }) {
+            if (!namesHeading(headings, site.resolve("index.html"), target)) broken.add("docs/index.md links to $target, which names no heading")
+        }
         if (broken.isNotEmpty()) throw GradleException("Broken links in the guide:\n" + broken.joinToString("\n") { "  $it" })
     }
 
-    /** One rendered page: its file name without extension, its title, the first paragraph and the HTML. */
-    private class Page(val name: String, val title: String, val summary: String, val body: String)
+    /** One rendered page: its file name without extension, its title, the first paragraph, the HTML and its heading ids. */
+    private class Page(val name: String, val title: String, val summary: String, val body: String, val headings: Set<String>)
 
     /** Renders [file] to HTML, turning links to the other guide pages in [names] into `.html` links. */
     private fun renderPage(file: File, names: Set<String>): Page {
@@ -261,6 +282,15 @@ abstract class RenderGuideTask : DefaultTask() {
                 else -> match.value
             }
         }
+        val headings = HashSet<String>()
+        html = html.replace(HEADING) { match ->
+            val (level, content) = match.destructured
+            val slug = slugOf(content)
+            var id = slug
+            var repeats = 0
+            while (!headings.add(id)) id = "$slug-${++repeats}"
+            "<h$level id=\"$id\">$content</h$level>"
+        }
         html = html.replace(CODE_BLOCK) { match ->
             val language = match.groupValues[1].ifEmpty { "text" }
             "<div class=\"sample-container\"><pre><code class=\"monospace block lang-$language\" theme=\"idea\">${match.groupValues[2]}</code></pre>" +
@@ -272,7 +302,7 @@ abstract class RenderGuideTask : DefaultTask() {
             ?: throw GradleException("${file.name}: the page has no paragraph after its title.")
         // The contents page shows the first sentence of the page's first paragraph.
         val summary = paragraph.replace('\n', ' ').let { if (". " in it) it.substringBefore(". ") + "." else it }
-        return Page(file.nameWithoutExtension, title, summary, html)
+        return Page(file.nameWithoutExtension, title, summary, html, headings)
     }
 
     /**
@@ -289,10 +319,24 @@ abstract class RenderGuideTask : DefaultTask() {
         return if (file.startsWith(guide)) output.resolve(file.relativeTo(guide)).exists() else file.exists()
     }
 
+    /**
+     * Returns whether the fragment of the link [target], written in the file [from] of the site, is a
+     * heading id of the guide page it points at, by the ids in [headings]; a link without a fragment,
+     * or to anything but a guide page, counts as named.
+     */
+    private fun namesHeading(headings: Map<File, Set<String>>, from: File, target: String): Boolean {
+        if ('#' !in target || "://" in target) return true
+        val path = target.substringBefore('#')
+        val page = if (path.isEmpty()) from else from.parentFile.resolve(path).normalize()
+        val ids = headings[page] ?: return true
+        return target.substringAfter('#') in ids
+    }
+
     private companion object {
         val HREF = Regex("""href="([^"]+)"""")
         val MARKDOWN_LINK = Regex("""\]\(([^)\s]+)\)""")
         val LOCAL_MARKDOWN_LINK = Regex("""href="([\w-]+)\.md(#[^"]*)?"""")
+        val HEADING = Regex("""<h([1-6])>(.*?)</h\1>""", RegexOption.DOT_MATCHES_ALL)
         val CODE_BLOCK = Regex("""<pre><code(?: class="language-([\w-]+)")?>(.*?)</code></pre>""", RegexOption.DOT_MATCHES_ALL)
         val FIRST_PARAGRAPH = Regex("""<p>(.*?)</p>""", RegexOption.DOT_MATCHES_ALL)
 
