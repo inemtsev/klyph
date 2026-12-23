@@ -126,7 +126,8 @@ class Sounds(
 
 /**
  * What lasts for the whole process, across every scene and every level: the art, sounds and
- * controls, which level is being played, the best score of each level in this campaign, and the
+ * controls, which level is being played, the score of each level in this campaign, the best
+ * campaign score, and the
  * totals the exit line reports. It is an `App.resources` resource, inserted at startup and read
  * through [App.game]. The state of one try at a level lives in [Round].
  */
@@ -147,6 +148,16 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
     val campaignScore: Int get() = levelScores.sum()
 
     var bestScore = 0
+
+    /** The level this campaign goes on at, from 0: the first one not cleared, or the number of levels when all are. */
+    val nextLevelIndex: Int get() = levelScores.indexOf(0).let { if (it >= 0) it else levelScores.size }
+
+    /**
+     * Whether this campaign has a level cleared and another still to clear, whether it began in this
+     * run or was saved by an earlier one. The title screen then goes on with it, and it is what
+     * [writeProgress] saves; before the first level is cleared there is nothing to go on with.
+     */
+    val isCampaignUnderWay: Boolean get() = nextLevelIndex in 1 until Levels.all.size
 
     /** The total of the last campaign played to its end, or 0 before one has been. */
     var lastCampaignScore = 0
@@ -170,6 +181,23 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
         levelScores.fill(0)
         levelStars.fill(0)
         autopilotTries = 0
+    }
+
+    /** Goes on with this campaign at the first level not cleared yet. */
+    fun continueCampaign() {
+        levelIndex = nextLevelIndex
+    }
+
+    /**
+     * Takes up the campaign an earlier run saved: [scores] are those of the levels it cleared, in
+     * order, as [readProgress] returns them, and the level after them is next. An empty list leaves
+     * a campaign with no level cleared.
+     */
+    fun restoreCampaign(scores: List<Int>) {
+        for ((index, score) in scores.withIndex()) {
+            levelScores[index] = score
+            levelStars[index] = starsFor(checkNotNull(stonesLeftOrNull(Levels.all[index], score)))
+        }
     }
 
     /** Fades the music in, unless it is already on. */
@@ -257,8 +285,8 @@ class Round(val game: Game, val level: Level) {
     /** Bonus for the stones left, set when the level is cleared. */
     val stoneBonus: Int get() = if (state == RoundState.CLEARED) stonesLeft * Tuning.STONE_BONUS else 0
 
-    /** Stars for a cleared level: one, and one more for each of the first two stones left over. */
-    val stars: Int get() = if (state == RoundState.CLEARED) 1 + minOf(stonesLeft, 2) else 0
+    /** Stars for a cleared level, as [starsFor] counts them. */
+    val stars: Int get() = if (state == RoundState.CLEARED) starsFor(stonesLeft) else 0
 
     /** Moves the try on to [next], starting its clock again. */
     fun enter(next: RoundState) {

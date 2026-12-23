@@ -8,12 +8,13 @@ import kotlin.time.Duration.Companion.seconds
 
 /**
  * Every tuning value of the game in one place. Distances are world units, and one world unit is one
- * texel of the pixel art: the camera zooms so that the world's [WORLD_HEIGHT] fills the window, which
- * at the window's own size draws every texel as two by two points. Speeds are units per second,
+ * texel of the pixel art: the camera's [CAMERA_ZOOM] draws it two design units across, which at the
+ * window's own size is two by two points. Speeds are units per second,
  * angles are radians, and times are seconds unless they are a [Duration]. y points down, so
  * gravity is positive and a throw upwards has a negative vertical speed.
  */
 object Tuning {
+    /** The window's size in points, and the design size the screen text is laid out in. */
     const val WINDOW_WIDTH = 1280
     const val WINDOW_HEIGHT = 720
 
@@ -29,7 +30,7 @@ object Tuning {
     /** The top of the ground, where everything starts standing. */
     const val GROUND_Y = 320f
 
-    // Physics. Gravity is weaker than the engine's default, which suits a world drawn in points
+    // Physics. Gravity is weaker than the engine's default, which suits a world drawn at
     // twice this size: here it makes a throw hang in the air long enough to watch.
     const val GRAVITY = 700f
 
@@ -127,6 +128,12 @@ object Tuning {
     // The camera.
     const val CAMERA_SMOOTHING = 5f
 
+    /** Design units per world unit, so the design size shows the world's whole height. */
+    const val CAMERA_ZOOM = WINDOW_HEIGHT / WORLD_HEIGHT
+
+    /** How far above the world the camera may look: more than the tallest window shows. */
+    const val SKY_HEADROOM = 10_000f
+
     /** At the start of a level the camera shows the castle this long, then eases back to the sling. */
     const val INTRO_SECONDS = 1.6f
 
@@ -172,7 +179,7 @@ object Tuning {
     val KNOCKED_OUT_FADE: Duration = 500.milliseconds
     val SPENT_SHOT_FADE: Duration = 400.milliseconds
 
-    // Screen text, in points from the window's top-left corner, with the built-in 8x8 font.
+    // Screen text, in design units from the design rectangle's top-left corner, with the built-in 8x8 font.
     const val TITLE_TEXT_SCALE = 9f
     const val BIG_TEXT_SCALE = 5f
     const val TEXT_SCALE = 3f

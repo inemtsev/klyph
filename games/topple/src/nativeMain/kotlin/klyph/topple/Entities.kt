@@ -1,6 +1,7 @@
 package klyph.topple
 
 import klyph.app.App
+import klyph.app.visibleArea
 import klyph.entity.Commands
 import klyph.entity.Transform
 import klyph.entity.Velocity
@@ -25,10 +26,11 @@ import kotlin.time.Duration.Companion.milliseconds
 // effects the play scene spawns: score popups and bursts of sparks and dust. Every factory queues
 // its entity on App.commands, so it is safe to call inside a World.forEach.
 
-/** App-level RENDER system: draws the sky across the whole window, under everything else. */
+/** App-level RENDER system: draws the sky across everything the screen shows, under everything else. */
 fun drawSky(app: App) {
+    val area = app.window.visibleArea
     app.canvas.drawSprite(
-        app.game.art.sky, x = 0f, y = 0f, width = app.window.width.toFloat(), height = app.window.height.toFloat(),
+        app.game.art.sky, x = area.x, y = area.y, width = area.width, height = area.height,
         space = DrawSpace.BACKGROUND, originX = 0f, originY = 0f,
     )
 }
@@ -88,7 +90,8 @@ private fun Commands.spawnBackdrop(region: TextureRegion, x: Float, bottom: Floa
     spawn {
         add(Transform, Transform(x, bottom))
         add(Sprite, sprite)
-        add(ParallaxLayer, ParallaxLayer(factorX = distance.factor, factorY = 0f, anchorX = anchorX, anchorY = Tuning.WORLD_HEIGHT / 2))
+        // Up and down it stands in the world, so it stays on the ground where a tall screen shows more sky.
+        add(ParallaxLayer, ParallaxLayer(factorX = distance.factor, factorY = 1f, anchorX = anchorX, anchorY = Tuning.WORLD_HEIGHT / 2))
     }
     return sprite
 }
