@@ -20,7 +20,8 @@ import klyph.platform.Sdl
  * and back, F3 shows the engine's debug overlay, and Escape on the title screen quits.
  *
  * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: a left stick,
- * a JUMP button and Start in play, and JUMP and Start alone on the other screens.
+ * a JUMP button and Start in play, Start alone on the pause screen, and JUMP and Start on the
+ * other screens.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
  * here: loading, the touch gamepad of the screens, the scenery and the backdrop behind it, the controls, the camera's zoom, the sky
@@ -45,8 +46,8 @@ fun main() {
     val scenes = GameScenes()
 
     runApp(config) {
-        // On a touch screen the menus and end screens get JUMP, which starts and goes on, and
-        // Start, which resumes; play adds its left stick.
+        // On a touch screen the title and end screens get JUMP and Start, which both start and go
+        // on. Play and pause have pads of their own: play adds a left stick, pause has Start alone.
         addTouchGamepad {
             button(GamepadButton.SOUTH, label = "JUMP")
             button(GamepadButton.START)

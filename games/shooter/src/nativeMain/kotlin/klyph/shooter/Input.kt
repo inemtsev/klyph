@@ -44,9 +44,10 @@ fun isStartPressed(input: Input): Boolean =
     input.keyboard.isJustPressed(Scancode.SPACE) || input.mouse.isJustPressed(MouseButton.LEFT) ||
         input.gamepads.isJustPressed(GamepadButton.START) || input.gamepads.isJustPressed(GamepadButton.SOUTH)
 
-/** Returns `true` if the game over screen should start another game: Space or Start. */
+/** Returns `true` if the game over screen should start another game: Space, a left click or Start. */
 fun isRetryPressed(input: Input): Boolean =
-    input.keyboard.isJustPressed(Scancode.SPACE) || input.gamepads.isJustPressed(GamepadButton.START)
+    input.keyboard.isJustPressed(Scancode.SPACE) || input.mouse.isJustPressed(MouseButton.LEFT) ||
+        input.gamepads.isJustPressed(GamepadButton.START)
 
 /** Returns `true` if Escape or a gamepad's Start went down: pause during play, resume while paused. */
 fun isPausePressed(input: Input): Boolean =

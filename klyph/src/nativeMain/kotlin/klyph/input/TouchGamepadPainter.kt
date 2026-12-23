@@ -137,7 +137,7 @@ internal class TouchGamepadPainter(private val pad: TouchGamepad) {
         val gap = radius * PAUSE_GAP
         val barY = y - 0.5f * height
         canvas.drawRect(x = x - 0.5f * gap - width, y = barY, width = width, height = height, color = LABEL, layer = LABEL_LAYER)
-        canvas.drawRect(x = x + 0.5f * gap, y = y - 0.5f * height, width = width, height = height, color = LABEL, layer = LABEL_LAYER)
+        canvas.drawRect(x = x + 0.5f * gap, y = barY, width = width, height = height, color = LABEL, layer = LABEL_LAYER)
     }
 
     /** Measures every label of [spec] with [font] for the current layout, once per layout. */

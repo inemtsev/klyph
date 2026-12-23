@@ -32,7 +32,7 @@ public class TouchGamepadBuilder internal constructor() {
 
     /**
      * Adds the left stick, read as [Gamepad.leftStick] and the left stick's axes, which floats in
-     * the left half of the screen.
+     * the left half of the screen. A pad has one left stick: a second call throws.
      *
      * @throws IllegalArgumentException if the left stick was added already.
      *
@@ -45,7 +45,8 @@ public class TouchGamepadBuilder internal constructor() {
 
     /**
      * Adds the right stick, read as [Gamepad.rightStick] and the right stick's axes, which floats in
-     * the right half of the screen, outside the buttons.
+     * the right half of the screen, outside the buttons. A pad has one right stick: a second call
+     * throws.
      *
      * @throws IllegalArgumentException if the right stick was added already.
      *
@@ -64,6 +65,9 @@ public class TouchGamepadBuilder internal constructor() {
      *
      * The button goes down when a finger touches it and up when that finger lifts or slides off it;
      * a finger that slides onto it from elsewhere does not press it, as on most phones.
+     *
+     * A button the pad has no place for, such as a d-pad button, throws, and so do a button that was
+     * added already and a blank [label].
      *
      * @throws IllegalArgumentException if [button] is not one of [GamepadButton.SOUTH],
      *   [GamepadButton.EAST], [GamepadButton.WEST], [GamepadButton.NORTH], [GamepadButton.START],

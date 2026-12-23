@@ -13,14 +13,11 @@ import klyph.render.ScreenMapping
 import klyph.render.Texture
 import klyph.text.BuiltInFont
 import kotlin.math.abs
-import kotlin.native.runtime.GC
-import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.hours
 
 /**
  * Where the touch gamepad puts its controls: inside an uneven safe area in portrait and in
@@ -178,6 +175,27 @@ class TouchGamepadLayoutTest {
     }
 
     @Test
+    fun anAreaTooSmallForEitherArrangementStacksTheRightStickWhenItIsTallerThanWide() {
+        val tall = shown(mapping(120, 200, Rect(0f, 0f, 120f, 200f), density = 1f)).touchGamepad.layout
+        assertEquals(TouchGamepadLayout.MIN_SCALE, tall.scale)
+        assertTrue(tall.isStacked, "Taller than wide, the right stick goes above the diamond.")
+        val stickRight = tall.leftStick.homeX + tall.leftStick.baseRadius
+        assertTrue(stickRight > tall.buttonX[2] - tall.buttonRadius[2], "Too small: the left stick and WEST overlap.")
+
+        val wide = shown(mapping(200, 120, Rect(0f, 0f, 200f, 120f), density = 1f)).touchGamepad.layout
+        assertEquals(TouchGamepadLayout.MIN_SCALE, wide.scale)
+        assertFalse(wide.isStacked, "Wider than tall, it stays beside the diamond.")
+
+        val noFace = touchGamepadSpecOf {
+            leftStick()
+            rightStick()
+        }
+        val sticks = shown(mapping(60, 100, Rect(0f, 0f, 60f, 100f), density = 1f), noFace).touchGamepad.layout
+        assertEquals(TouchGamepadLayout.MIN_SCALE, sticks.scale)
+        assertFalse(sticks.isStacked, "With no face buttons there is nothing to stack above.")
+    }
+
+    @Test
     fun aHitCircleIsNeverUnder44PointsAcross() {
         val pad = shown(mapping(200, 120, Rect(0f, 0f, 200f, 120f), density = 1f)).touchGamepad
         assertEquals(TouchGamepadLayout.MIN_SCALE, pad.layout.scale)
@@ -332,32 +350,6 @@ class TouchGamepadLayoutTest {
             val count = allocationsOf { drawFrames() } - floor
             assertEquals(0L, count, "$frames frames of the pad over $screen made $count objects.")
             assertTrue(quads > 0)
-        }
-    }
-
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-    private fun allocationsOf(block: () -> Unit): Long {
-        val interval = GC.regularGCInterval
-        val target = GC.targetHeapBytes
-        val autotune = GC.autotune
-        GC.autotune = false
-        GC.regularGCInterval = 24.hours
-        GC.targetHeapBytes = 1L shl 34
-        try {
-            GC.collect()
-            val before = checkNotNull(GC.lastGCInfo)
-            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
-            block()
-            GC.collect()
-            val after = checkNotNull(GC.lastGCInfo)
-            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
-            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
-            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
-            return swept + (keptAfter - keptBefore)
-        } finally {
-            GC.regularGCInterval = interval
-            GC.targetHeapBytes = target
-            GC.autotune = autotune
         }
     }
 

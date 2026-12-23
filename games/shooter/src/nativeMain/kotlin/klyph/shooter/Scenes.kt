@@ -14,8 +14,8 @@ import klyph.scene.buildScene
  *   lost replaces it with [gameOver]. On a touch screen it shows a touch gamepad of two sticks and
  *   Start, in place of the app's, which has only Start for the other screens.
  * - [pause]: over the frozen game. Escape or Start pops it.
- * - [gameOver]: the final and best scores. Space or Start replaces it with [play], Escape with
- *   [title].
+ * - [gameOver]: the final and best scores. After a moment, Space, a click or Start replaces it
+ *   with [play]; Escape replaces it with [title] at once.
  *
  * Only the top scene's systems run, and the engine freezes the exhaust, animations and colliders
  * of the entities [play] owns while [pause] is over it, so the game stands still with no paused
@@ -91,7 +91,8 @@ class GameScenes {
             val game = app.game
             when {
                 isEscapePressed(app.input) -> app.scenes.replace(title)
-                isRetryPressed(app.input) -> app.scenes.replace(play)
+                // A press meant for the game, such as a thumb back on the screen as the ship is lost, starts nothing.
+                app.time.elapsed - game.gameOverAt >= Tuning.RETRY_INPUT_DELAY && isRetryPressed(app.input) -> app.scenes.replace(play)
                 game.isAutopilot && app.time.elapsed - game.gameOverAt >= Tuning.AUTOPILOT_RETRY_DELAY -> app.scenes.replace(play)
             }
         }

@@ -19,15 +19,12 @@ import klyph.render.ScreenMapping
 import klyph.render.update
 import klyph.render.lookAt
 import kotlin.experimental.ExperimentalNativeApi
-import kotlin.native.runtime.GC
-import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 
 /**
  * Fingers and the device the player used last, driven as the frame loop drives [Input];
@@ -376,31 +373,5 @@ class FingerInputTest {
         assertTrue(movingCount < frames / 10, "$frames frames with three fingers moving made $movingCount objects beyond their events.")
         // The touches of the first frame, which ran no step, reached the first step and no other.
         assertEquals(1, pressedInStep)
-    }
-
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-    private fun allocationsOf(block: () -> Unit): Long {
-        val interval = GC.regularGCInterval
-        val target = GC.targetHeapBytes
-        val autotune = GC.autotune
-        GC.autotune = false
-        GC.regularGCInterval = 24.hours
-        GC.targetHeapBytes = 1L shl 34
-        try {
-            GC.collect()
-            val before = checkNotNull(GC.lastGCInfo)
-            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
-            block()
-            GC.collect()
-            val after = checkNotNull(GC.lastGCInfo)
-            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
-            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
-            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
-            return swept + (keptAfter - keptBefore)
-        } finally {
-            GC.regularGCInterval = interval
-            GC.targetHeapBytes = target
-            GC.autotune = autotune
-        }
     }
 }

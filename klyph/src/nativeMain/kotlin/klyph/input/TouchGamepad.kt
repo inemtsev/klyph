@@ -25,8 +25,8 @@ import klyph.render.ScreenMapping
  *
  * [take] sees every finger as it touches, in the order of the platform's events, and keeps the
  * ones that land on a control away from the mouse: a button is pressed at once, a stick's base
- * jumps under the thumb, and a control whose finger lifted earlier in the same events is free for
- * it. [update] then follows the fingers it holds: a button is released when its
+ * jumps under the thumb, and a control whose finger lifted or slid off it earlier in the same
+ * events is free for it. [update] then follows the fingers it holds: a button is released when its
  * finger lifts or leaves it, a stick follows its thumb up to its travel and goes home when the
  * thumb lifts. When the declaration that applies changes, as at a scene change, or the area the
  * controls are laid out in changes, as when a phone turns, every control is released and the
@@ -92,7 +92,7 @@ internal class TouchGamepad(
     private var layoutVersion = -1
     private val area = PadArea()
 
-    /** Returns `true` while [button], at its index in [spec], is held by a finger. */
+    /** Returns `true` while the button at [index] in [spec] is held by a finger. */
     fun isHeld(index: Int): Boolean = index < buttonFingers.size && buttonFingers[index] != null
 
     /**
@@ -100,9 +100,10 @@ internal class TouchGamepad(
      * its controls, and returns `true` if it did, so the finger is kept from the mouse. A finger on
      * a button presses it, unless another finger still holds it, and is kept either way; a finger
      * in a stick's half, outside the buttons, takes that stick unless another finger still holds
-     * it. A control whose finger lifted earlier in this frame's events counts as free: it is let go
-     * first, so a lift and a touch in one frame read as a release and a press, as on a real pad. Any
-     * other finger is left to the game.
+     * it. A control whose finger lifted or slid off it earlier in this frame's events counts as
+     * free: it is let go first, so that and a touch in one frame read as a release and a press, as
+     * on a real pad. Only a button can be slid off; a stick follows its thumb anywhere. Any other
+     * finger is left to the game.
      */
     fun take(finger: Finger): Boolean {
         val gamepad = gamepadOrNull
@@ -114,7 +115,7 @@ internal class TouchGamepad(
         if (index >= 0) {
             val holder = buttonFingers[index]
             val button = spec.buttons[index].button
-            if (holder != null && !holder.isDown) {
+            if (holder != null && !holdsButton(holder, index)) {
                 buttonFingers[index] = null
                 events.release(gamepad, button)
             }
@@ -191,7 +192,7 @@ internal class TouchGamepad(
     private fun follow(gamepad: Gamepad, spec: TouchGamepadSpec) {
         for (i in 0 until spec.buttons.size) {
             val finger = buttonFingers[i] ?: continue
-            if (!finger.isDown || !layout.isOnButton(i, screen.pointXOf(finger.x), screen.pointYOf(finger.y))) {
+            if (!holdsButton(finger, i)) {
                 buttonFingers[i] = null
                 events.release(gamepad, spec.buttons[i].button)
             }
@@ -364,6 +365,10 @@ internal fun ScreenMapping.pointXOf(screenX: Float): Float = (screenX - offsetX)
 
 /** Returns the window y in points of the screen y [screenY], as fingers report it. */
 internal fun ScreenMapping.pointYOf(screenY: Float): Float = (screenY - offsetY) / scaleY
+
+/** Returns `true` while [finger], which pressed the button at [index] in the declaration in use, is down and still on it. */
+private fun TouchGamepad.holdsButton(finger: Finger, index: Int): Boolean =
+    finger.isDown && layout.isOnButton(index, screen.pointXOf(finger.x), screen.pointYOf(finger.y))
 
 /**
  * Presses [button] on the touch gamepad's [gamepad] and publishes it, unless it is down already,

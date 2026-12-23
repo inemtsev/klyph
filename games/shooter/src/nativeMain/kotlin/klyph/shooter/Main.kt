@@ -22,7 +22,8 @@ import klyph.platform.Sdl
  * F3 shows the engine's debug overlay; Escape on the title screen quits.
  *
  * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: two sticks and
- * Start in play, where aiming with the touch gamepad's right stick fires, and Start alone on the other screens, where a tap also starts.
+ * Start in play, where aiming with the touch gamepad's right stick fires, and Start alone on the
+ * other screens. On the title and game over screens a tap anywhere else starts a game too.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
  * here: loading, the Start button of the touch gamepad and the line printed at exit.

@@ -446,7 +446,8 @@ does, and `KLYPH_HAPTICS=0` (`-Pklyph.haptics=0`) turns it off for one run.
   [InputDevice](../klyph/klyph.input/-input-device/index.html)
 - [Gamepad](../klyph/klyph.input/-gamepad/index.html) and the
   [list queries](../klyph/klyph.input/is-just-pressed.html)
-- [TouchGamepadBuilder](../klyph/klyph.input/-touch-gamepad-builder/index.html) and
+- [TouchGamepadBuilder](../klyph/klyph.input/-touch-gamepad-builder/index.html),
+  [App.addTouchGamepad](../klyph/klyph.app/add-touch-gamepad.html) and
   [SceneBuilder.addTouchGamepad](../klyph/klyph.scene/-scene-builder/add-touch-gamepad.html)
 - [Scancode](../klyph-platform/klyph.platform/-scancode/index.html),
   [KeyCode](../klyph-platform/klyph.platform/-key-code/index.html) and

@@ -13,7 +13,8 @@ import kotlin.math.sqrt
  * phone held upright. With a right stick and face buttons, the stick's home goes left of the
  * diamond when the area is wide enough and above it otherwise. A button's hit circle shrinks with
  * it but never below [MIN_HIT_RADIUS], a 44 point target. When the controls do not fit even at
- * [MIN_SCALE] they are placed at that scale anyway and may overlap: where two hit circles overlap a
+ * [MIN_SCALE] they are placed at that scale anyway, the right stick's home above the diamond in an
+ * area taller than wide and beside it otherwise, and may overlap: where two hit circles overlap a
  * touch goes to the button whose center is nearer ([buttonAt]), and a touch on a button goes to
  * the button before any stick. Placing allocates only when the declaration has more buttons than
  * the last; reading allocates nothing.
@@ -95,7 +96,8 @@ internal class TouchGamepadLayout {
         if (!hasArea) return
         val hasFace = spec.buttons.any { it.place.isFace }
         // Beside the diamond is tried first at each size, so a size is given up only when neither fits.
-        val arrangements = if (hasFace && spec.hasRightStick) 2 else 1
+        val canStack = hasFace && spec.hasRightStick
+        val arrangements = if (canStack) 2 else 1
         var s = 1f
         while (true) {
             for (arrangement in 0 until arrangements) {
@@ -108,8 +110,9 @@ internal class TouchGamepadLayout {
             if (s <= MIN_SCALE) break
             s = maxOf(MIN_SCALE, s - SCALE_STEP)
         }
-        // Nothing fits even at the smallest size: keep it, beside the diamond, and let it overlap.
-        placeAt(spec, MIN_SCALE, stacked = false)
+        // Nothing fits even at the smallest size: keep that size and let the controls overlap, the
+        // right stick above the diamond in an area taller than wide, where that overlaps less.
+        placeAt(spec, MIN_SCALE, stacked = canStack && right - left < bottom - top)
         scale = MIN_SCALE
     }
 

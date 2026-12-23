@@ -23,8 +23,6 @@ import klyph.render.Camera
 import klyph.render.ScreenMapping
 import klyph.render.lookAt
 import kotlin.math.abs
-import kotlin.native.runtime.GC
-import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -34,7 +32,6 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.hours
 
 /**
  * The touch gamepad fed by scripted fingers through the real [Input], as the frame loop feeds it:
@@ -434,6 +431,27 @@ class TouchGamepadTest {
     }
 
     @Test
+    fun aThumbThatLandsOnAButtonAsAnotherSlidesOffItInOneFramePressesIt() {
+        val gamepad = show()
+        frame(down(1, 696f, 346f))
+        frame(move(1, 760f, 380f), down(2, 700f, 350f))
+        val (first, second) = input.fingers
+        assertTrue(first.isDown, "The first thumb is off the button but still down.")
+        assertTrue(second.isDown)
+        assertTrue(gamepad.isDown(GamepadButton.SOUTH), "The new thumb holds it.")
+        assertTrue(gamepad.isJustReleased(GamepadButton.SOUTH), "The frame sees the release.")
+        assertTrue(gamepad.isJustPressed(GamepadButton.SOUTH), "And the press.")
+        assertEquals(1, published<GamepadButtonReleased>().size)
+        assertEquals(1, published<GamepadButtonPressed>().size)
+        assertNull(input.mouse.fingerOrNull, "Neither thumb drives the mouse.")
+        frame(up(1, 760f, 380f))
+        assertTrue(gamepad.isDown(GamepadButton.SOUTH), "The first thumb's lift is none of the button's.")
+        frame(up(2, 700f, 350f))
+        assertFalse(gamepad.isDown(GamepadButton.SOUTH))
+        assertEquals(1, published<GamepadButtonReleased>().size)
+    }
+
+    @Test
     fun aThumbThatLandsOnAStickAsAnotherLiftsFromItInOneFrameTakesIt() {
         val gamepad = show()
         frame(down(1, 150f, 250f), move(1, 198f, 250f))
@@ -575,31 +593,5 @@ class TouchGamepadTest {
         val count = allocationsOf { moving() } - eventCount
         assertEquals(0L, count, "$frames frames with three thumbs moving made $count objects beyond their finger events.")
         assertNotNull(sum)
-    }
-
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-    private fun allocationsOf(block: () -> Unit): Long {
-        val interval = GC.regularGCInterval
-        val target = GC.targetHeapBytes
-        val autotune = GC.autotune
-        GC.autotune = false
-        GC.regularGCInterval = 24.hours
-        GC.targetHeapBytes = 1L shl 34
-        try {
-            GC.collect()
-            val before = checkNotNull(GC.lastGCInfo)
-            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
-            block()
-            GC.collect()
-            val after = checkNotNull(GC.lastGCInfo)
-            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
-            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
-            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
-            return swept + (keptAfter - keptBefore)
-        } finally {
-            GC.regularGCInterval = interval
-            GC.targetHeapBytes = target
-            GC.autotune = autotune
-        }
     }
 }

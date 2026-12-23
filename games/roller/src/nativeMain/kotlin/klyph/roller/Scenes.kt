@@ -88,6 +88,8 @@ class GameScenes {
             app.audio.music.volume = Tuning.MUSIC_VOLUME
             println("Resumed.")
         }
+        // On a touch screen: START resumes. Nothing here reads a jump, so there is no JUMP button.
+        addTouchGamepad { button(GamepadButton.START) }
         addSystem(Phase.INPUT) { app -> if (isPausePressed(app.input)) app.scenes.pop() }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }
