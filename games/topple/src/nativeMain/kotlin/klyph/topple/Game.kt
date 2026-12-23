@@ -126,7 +126,8 @@ class Sounds(
 
 /**
  * What lasts for the whole process, across every scene and every level: the art, sounds and
- * controls, which level is being played, the best score of each level in this campaign, and the
+ * controls, which level is being played, the score of each level in this campaign, the best
+ * campaign score, and the
  * totals the exit line reports. It is an `App.resources` resource, inserted at startup and read
  * through [App.game]. The state of one try at a level lives in [Round].
  */
@@ -147,6 +148,9 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
     val campaignScore: Int get() = levelScores.sum()
 
     var bestScore = 0
+
+    /** Whether the campaign saved by an earlier run waits on the title screen, to be gone on with. */
+    var hasSavedCampaign = false
 
     /** The total of the last campaign played to its end, or 0 before one has been. */
     var lastCampaignScore = 0
@@ -170,6 +174,21 @@ class Game(val art: Art, val sounds: Sounds, val isAutopilot: Boolean) {
         levelScores.fill(0)
         levelStars.fill(0)
         autopilotTries = 0
+    }
+
+    /**
+     * Takes up the campaign an earlier run saved: [scores] are those of the levels it cleared, in
+     * order, as [readProgress] returns them, and the level after them is next. Does nothing when
+     * there are none.
+     */
+    fun resumeCampaign(scores: List<Int>) {
+        if (scores.isEmpty()) return
+        for ((index, score) in scores.withIndex()) {
+            levelScores[index] = score
+            levelStars[index] = starsFor(checkNotNull(stonesLeftOrNull(Levels.all[index], score)))
+        }
+        levelIndex = scores.size
+        hasSavedCampaign = true
     }
 
     /** Fades the music in, unless it is already on. */
@@ -257,8 +276,8 @@ class Round(val game: Game, val level: Level) {
     /** Bonus for the stones left, set when the level is cleared. */
     val stoneBonus: Int get() = if (state == RoundState.CLEARED) stonesLeft * Tuning.STONE_BONUS else 0
 
-    /** Stars for a cleared level: one, and one more for each of the first two stones left over. */
-    val stars: Int get() = if (state == RoundState.CLEARED) 1 + minOf(stonesLeft, 2) else 0
+    /** Stars for a cleared level, as [starsFor] counts them. */
+    val stars: Int get() = if (state == RoundState.CLEARED) starsFor(stonesLeft) else 0
 
     /** Moves the try on to [next], starting its clock again. */
     fun enter(next: RoundState) {

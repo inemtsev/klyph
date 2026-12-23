@@ -17,10 +17,11 @@ import kotlin.math.sqrt
 // where a throw will go.
 
 /**
- * Play scene UPDATE system: while a stone sits in the sling, aims and throws it. The mouse takes
- * hold with a press near the pouch, aims and pulls by dragging back and throws on release; the keys
- * and gamepads turn the aim and pull back while their button is held, and throw when it is let go.
- * The autopilot moves the sling itself.
+ * Play scene UPDATE system: while a stone sits in the sling, aims and throws it. The mouse, which a
+ * finger drives on a phone, takes hold with a press near the pouch, aims and pulls by dragging back
+ * and throws on release; the keys and gamepads turn the aim and pull back while their button is
+ * held, and throw when it is let go. A pull cut off by the system, rather than let go by the player,
+ * puts the stone back. The autopilot moves the sling itself.
  */
 fun Round.aimSling(app: App) {
     if (state != RoundState.AIMING || game.isAutopilot) return
@@ -30,10 +31,18 @@ fun Round.aimSling(app: App) {
         sling.isHeldByMouse = true
         startPull(app)
     }
-    if (sling.isHeldByMouse) {
-        if (mouse.isDown(MouseButton.LEFT)) sling.pullTowards(position.x, position.y) else letGo(app)
-        return
+    // A phone that covers the game or takes a touch away lets go of the button; that is no throw.
+    val isCutOff = !app.isActive || (sling.isHeldByMouse && mouse.fingerOrNull?.isCancelled == true)
+    when {
+        isCutOff -> sling.putBack()
+        !sling.isHeldByMouse -> aimByKeys(app)
+        mouse.isDown(MouseButton.LEFT) -> sling.pullTowards(position.x, position.y)
+        else -> letGo(app)
     }
+}
+
+/** Turns the aim and pulls the sling back as the keys or a gamepad ask, and throws when the pull button is let go. */
+private fun Round.aimByKeys(app: App) {
     val controls = game.controls
     val dt = app.time.deltaSeconds
     controls.stickAngle?.let { sling.angle = it }
@@ -71,9 +80,14 @@ fun Sling.pullTowards(x: Float, y: Float) {
 fun Round.letGo(app: App) {
     val isThrow = sling.power >= Tuning.MIN_POWER
     if (isThrow) throwStone(app)
-    sling.isPulling = false
-    sling.isHeldByMouse = false
-    sling.power = 0f
+    sling.putBack()
+}
+
+/** Ends the pull without a throw, with the stone back in the pouch. */
+fun Sling.putBack() {
+    isPulling = false
+    isHeldByMouse = false
+    power = 0f
 }
 
 /** Throws the stone in the sling at the sling's angle and pull. */

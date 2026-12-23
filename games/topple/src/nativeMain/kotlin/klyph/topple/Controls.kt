@@ -3,6 +3,7 @@ package klyph.topple
 import klyph.app.App
 import klyph.event.WindowFocusLost
 import klyph.input.Input
+import klyph.input.InputDevice
 import klyph.input.isJustPressed
 import klyph.platform.GamepadButton
 import klyph.platform.MouseButton
@@ -63,6 +64,9 @@ fun readControls(app: App) {
 /** A stick pushed less than this far aims nowhere. */
 private const val STICK_DEAD_ZONE = 0.5f
 
+/** Returns `true` while the player last used a finger, so the screens name no keys. */
+fun isTouch(app: App): Boolean = app.input.lastUsedDevice == InputDevice.TOUCH
+
 // Menu keys. Every check is for a press this frame, so holding a key does not run through screens.
 
 /** Returns `true` if Escape, P or a gamepad's Start went down: pause during play, resume while paused. */
@@ -80,11 +84,20 @@ fun isStartPressed(input: Input): Boolean =
         input.gamepads.isJustPressed(GamepadButton.START)
 
 /**
- * Returns `true` if the play scene should pause: Escape, P, Start, or the window going to the
- * background. The autopilot never pauses, so smoke runs play on in the background.
+ * Returns `true` if the play scene should pause: Escape, P, Start, the window going to the
+ * background, or the app not being the active one on a phone, which `app.isActive` reads in every
+ * frame, so a level that starts under Control Center pauses too. The autopilot never pauses, so
+ * smoke runs play on in the background.
  */
 fun isPauseRequested(app: App): Boolean =
-    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>())
+    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>() || !app.isActive)
+
+/**
+ * Returns `true` if the pause screen should give way to play: Escape, P, Start or a finger's tap,
+ * once the app is active. A click does not resume.
+ */
+fun isResumeRequested(app: App): Boolean =
+    app.isActive && (isPausePressed(app.input) || app.input.fingers.any { it.isJustPressed })
 
 /** App-level INPUT system: F11 switches between a window and fullscreen, on any screen. */
 fun toggleFullscreen(app: App) {

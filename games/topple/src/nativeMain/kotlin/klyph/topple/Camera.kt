@@ -8,17 +8,9 @@ import klyph.render.lookAt
 import klyph.render.visibleWidth
 import kotlin.math.max
 
-// Where the camera looks. The world is as tall as the view, so the camera only ever moves across:
-// over the castle as a level starts, after the stone while it flies, and back to the sling.
-
-/**
- * App-level LATE_UPDATE system: zooms the camera so the world's height fills the window, whatever
- * its size; a wider window shows more of the level to the sides. The viewport is in points, so the
- * zoom is points per world unit: 2 at the window's own size, which draws each texel as 2 by 2 points.
- */
-fun fitCamera(app: App) {
-    app.camera.zoom = app.camera.viewportHeight / Tuning.WORLD_HEIGHT
-}
+// Where the camera looks. The design size keeps the world's height in view, so the camera only
+// ever moves across: over the castle as a level starts, after the stone while it flies, and back to
+// the sling.
 
 /**
  * Points the camera: at the castle as the level starts, then back at the sling; after the stone

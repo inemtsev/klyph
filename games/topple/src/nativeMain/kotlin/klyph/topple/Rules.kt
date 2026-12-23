@@ -96,14 +96,25 @@ private fun Round.knockOut(app: App, entity: Entity, goblin: Goblin, transform: 
 
 private const val KNOCKED_OUT_RISE = 12f
 
-/** Clears the level: the stones left are added to the score, and the stars and score are kept for the campaign. */
+/**
+ * Clears the level: the stones left are added to the score, and the stars and score are kept for the
+ * campaign. Clearing the last level finishes the campaign, whose score is saved at once if it is a
+ * new best.
+ */
 private fun Round.clearLevel(app: App) {
     enter(RoundState.CLEARED)
     val total = score + stoneBonus
     game.levelScores[level.number - 1] = total
     game.levelStars[level.number - 1] = stars
     game.levelsCleared++
+    if (game.levelIndex == Levels.all.lastIndex && game.campaignScore > game.bestScore) {
+        game.bestScore = game.campaignScore
+        if (!game.isAutopilot) app.storage.writeBestScore(game.bestScore)
+    }
     app.audio.music.volume = Tuning.QUIET_MUSIC_VOLUME
     app.audio.play(game.sounds.levelClear)
     println("Level ${level.number} cleared with $stonesLeft stones left: $total points, $stars stars.")
 }
+
+/** Returns the stars for a level cleared with [stonesLeft]: one, and one more for each of the first two stones left over. */
+fun starsFor(stonesLeft: Int): Int = 1 + minOf(stonesLeft, 2)
