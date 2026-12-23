@@ -74,7 +74,7 @@ public class Haptics internal constructor(
  * `App.haptics.isEnabled` changes it later.
  */
 public enum class HapticsStart {
-    /** Taps play from the first frame. */
+    /** Taps play from the start. */
     ENABLED,
 
     /** Taps do nothing until `App.haptics.isEnabled` is set to `true`, as in a run that tests the game. */

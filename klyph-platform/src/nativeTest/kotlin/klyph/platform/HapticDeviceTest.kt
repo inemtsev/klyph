@@ -40,6 +40,14 @@ class HapticDeviceTest {
     }
 
     @Test
+    fun aStrengthTooSmallToRumbleGivesNoSpeed() {
+        assertEquals(0u.toUShort(), rumbleSpeedOf(0f))
+        assertEquals(0u.toUShort(), rumbleSpeedOf(0.000005f))
+        assertEquals(32768u.toUShort(), rumbleSpeedOf(0.5f))
+        assertEquals(UShort.MAX_VALUE, rumbleSpeedOf(1f))
+    }
+
+    @Test
     fun aPumpWithNoGamepadRumblesNothing() {
         Sdl.init(setOf(Subsystem.EVENTS))
         try {

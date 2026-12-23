@@ -370,5 +370,6 @@ does, and `KLYPH_HAPTICS=0` (`-Pklyph.haptics=0`) turns it off for one run.
   [KeyCode](../klyph-platform/klyph.platform/-key-code/index.html) and
   [GamepadButton](../klyph-platform/klyph.platform/-gamepad-button/index.html)
 - [Input events](../klyph/klyph.event/index.html)
-- [Haptics](../klyph/klyph.app/-haptics/index.html)
+- [Haptics](../klyph/klyph.app/-haptics/index.html) and
+  [HapticsStart](../klyph/klyph.app/-haptics-start/index.html)
 - Next: [Audio](audio.md)
