@@ -125,7 +125,7 @@ inside the safe area (and the visible area under a design size) in window points
 fits and clears the others; other buttons fail a `require` naming them; `TouchGamepadPainter`
 draws it after RENDER and under the overlay in `DrawSpace.SCREEN` from a 260 by 130 disc-and-ring
 texture made at the first show, labels in the default font, START unlabelled as a pause sign;
-`TouchGamepad.onButtonPressed` is the unwired haptic seam), `app.commands`, the world command
+`TouchGamepad.onButtonPressed` is the haptic seam `App` wires, see `app.haptics`), `app.commands`, the world command
 queue applied after every system, `app.resources`, shared state keyed by class, `app.audio`,
 sound effects and music, with sounds and tracks loaded through `app.assets.sound` and
 `app.assets.musicTrack`, `app.storage`, the files a game saves between runs (`Storage`: `readText`,
@@ -382,7 +382,7 @@ section out of validation because the plugin build, which reads the same file, d
 `samples/src/nativeTest/kotlin`, module documentation from `docs/klyph.md`,
 `docs/klyph-platform.md` and `docs/klyph-physics.md`, and source links to GitHub. `./gradlew dokkaGenerate` writes the
 aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page; it is not part of
-`check`. The guide pages under `docs/` are rendered by the root `renderGuide` task into
+`check`. The guide pages under `docs/` (`docs/iphone.md` is the walkthrough for a phone) are rendered by the root `renderGuide` task into
 `build/guide/` and copied by `installGuide` into `build/dokka/html/guide/`; their Kotlin snippets
 are checked against `samples/src/nativeTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
 part of `check`. The published javadoc jars hold

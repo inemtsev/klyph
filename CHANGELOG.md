@@ -23,7 +23,7 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets on a Mac, and the target name `ios`, which selects both where Xcode can build them and nothing elsewhere: `klyph { targets = listOf("host", "ios") }` gives a game's library module its iOS code.
 - Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
 - Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
-- Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as an iPhone app, with `displayName`, `icon` and `teamId` optional.
+- Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as an iPhone app, with `displayName`, `icon` and `teamId` optional; see the [Run on your iPhone guide](https://inemtsev.github.io/klyph/guide/iphone.html).
 - Gradle plugin: `runIosDevice` runs the game on the paired iPhone with its output in the terminal and fails unless it exits with code 0.
 - Gradle plugin: `runIosDevice` passes `-Pklyph.<name>` to the phone and copies a relative `-Pklyph.screenshot` back.
 - Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.

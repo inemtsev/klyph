@@ -7,10 +7,11 @@ import klyph.app.AppConfig
 import klyph.app.Phase
 import klyph.app.Screenshot
 import klyph.app.runApp
+import klyph.input.isJustPressed
 import klyph.platform.Color
 import klyph.platform.CursorMode
+import klyph.platform.GamepadButton
 import klyph.platform.Image
-import klyph.platform.MouseButton
 import klyph.platform.Scancode
 import klyph.platform.WindowMode
 import klyph.scene.buildScene
@@ -73,9 +74,12 @@ class Shipping {
         // snippet: pause-when-inactive
         val pause = buildScene("pause") {
             addSystem(Phase.INPUT) { app ->
-                // A tap presses the mouse's left button. The pop applies at the end of the frame, and
-                // the play scene stays frozen until then, so the tap does not also reach its systems.
-                if (app.isActive && app.input.mouse.isJustPressed(MouseButton.LEFT)) app.scenes.pop()
+                val input = app.input
+                // A tap, Start or Escape. A mouse click does not resume, since in most games it fires.
+                val resume = input.fingers.any { it.isJustPressed } ||
+                    input.gamepads.isJustPressed(GamepadButton.START) || input.keyboard.isJustPressed(Scancode.ESCAPE)
+                // The pop applies at the end of the frame, so the play scene's INPUT system does not see this press.
+                if (app.isActive && resume) app.scenes.pop()
             }
         }
         val play = buildScene("play") {

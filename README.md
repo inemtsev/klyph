@@ -1,7 +1,8 @@
 # klyph
 
 **Make games in Kotlin.** klyph is a small, fast 2D game engine. Your game compiles to a native
-program for Windows, macOS and Linux, with no JVM and nothing extra to install.
+program for Windows, macOS and Linux, with no JVM and nothing extra to install. From 1.6, now in
+pre-release, it also runs on a real iPhone: see [Run on your iPhone](docs/iphone.md).
 
 [![Maven Central](https://img.shields.io/maven-central/v/com.eventslooped.klyph/klyph)](https://central.sonatype.com/artifact/com.eventslooped.klyph/klyph)
 [![CI](https://github.com/inemtsev/klyph/actions/workflows/ci.yml/badge.svg)](https://github.com/inemtsev/klyph/actions/workflows/ci.yml)

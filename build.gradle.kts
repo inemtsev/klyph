@@ -51,6 +51,7 @@ val guidePages: List<String> = listOf(
     "tilemaps",
     "text-canvas-and-overlay",
     "shipping",
+    "iphone",
     "performance",
 )
 

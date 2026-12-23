@@ -207,6 +207,9 @@ The executables land in `build/bin/<target>/debugExecutable/` and `releaseExecut
 after the project (`my-game.kexe` on macOS and Linux, `my-game.exe` on Windows), with `assets/`
 beside them. You can start them directly.
 
+On a Mac with Xcode the same game also runs on your iPhone, from klyph 1.6 on;
+[Run on your iPhone](iphone.md) goes through it step by step.
+
 ## Settings from the environment
 
 `AppConfig.fromEnvironment(base)` returns `base` with the settings that `KLYPH_*` environment

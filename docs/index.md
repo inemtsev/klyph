@@ -2,7 +2,7 @@
 
 klyph is a 2D game engine in pure Kotlin/Native on SDL3 and SDL_GPU. A game is a Gradle project
 with one plugin and one dependency, and it compiles to a native executable for macOS, Linux or
-Windows. This site holds the guide and the API reference.
+Windows, and from 1.6 to an iPhone app. This site holds the guide and the API reference.
 
 ## Guide
 
@@ -33,7 +33,9 @@ the same list.
     drawing on `app.canvas` and the debug overlay.
 12. <a href="guide/shipping.html">Shipping</a>: the distribution zip, SDL3 at runtime, fullscreen, the cursor
     and screenshots on CI.
-13. <a href="guide/performance.html">Performance</a>: what each engine stage costs and how to keep a
+13. <a href="guide/iphone.html">Run on your iPhone</a>: the setup of the Mac and the phone with a free
+    Apple ID, the tasks that run the game there, errors with their fixes and what differs on a phone.
+14. <a href="guide/performance.html">Performance</a>: what each engine stage costs and how to keep a
     frame cheap.
 
 ## API reference
