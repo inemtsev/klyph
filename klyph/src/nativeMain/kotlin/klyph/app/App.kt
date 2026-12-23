@@ -84,9 +84,10 @@ public class App internal constructor(
     /**
      * Keeps the files the game saves between runs, such as a best score, in a folder of its own
      * that [AppConfig.storageName] names. Reading and writing work in any system, [Phase.SHUTDOWN]
-     * included, and in an [onSuspend] action. A phone may stop a game without running that phase,
-     * so a game saves when the thing worth keeping changes, and on an iPhone or iPad also in
-     * [onSuspend], which runs as the app goes to the background.
+     * included, and in an [onSave] or [onSuspend] action. A phone may stop a game without running
+     * that phase, so a game saves when the thing worth keeping changes, or in [onSave], which runs
+     * as an iPhone or iPad sends the app to the background and at the end of a run on every
+     * system.
      */
     public val storage: Storage,
 ) {
@@ -125,8 +126,42 @@ public class App internal constructor(
      */
     public val commands: Commands = Commands(world)
 
+    /** The [onSave] actions. */
+    private val saveActions = ActionList<App>(commands)
+
     /** The [onSuspend] actions. */
     private val suspendActions = ActionList<App>(commands)
+
+    /**
+     * The signals the phone has sent, which [isActive] reads. [runApp] sets it once the app
+     * exists; while it is `null` the app counts as active.
+     */
+    internal var lifecycle: AppLifecycle? = null
+
+    /**
+     * Whether the app is the one the player is using. On an iPhone or iPad it is `false` while
+     * Control Center, the notification list, the app switcher or the lock screen covers the game,
+     * and in an [onSave] or [onSuspend] action that runs as the app goes to the background; it is
+     * `true` again once the app is active. On a desktop it is always `true`, whether or not the
+     * window has the keyboard focus, so a run whose window never gets the focus, such as one on a
+     * build machine, plays on; a desktop game that pauses when the player switches windows does it
+     * on `WindowFocusLost`.
+     *
+     * Unlike `WindowFocusLost` and `WindowFocusGained`, which last one frame, it is state: a
+     * system reads it in any frame, so a scene that starts while the app is inactive can see that
+     * too. No departure goes unseen: after the app stops being active, the first frame whose
+     * systems run reads `false` even if the app is active again by then, as after a trip to the
+     * background and back, and the frame after reads `true`. When the player locks the screen, it
+     * turns `false`, `true` again about a second later for a frame or two, then the app goes to the
+     * background, where no system runs. So pause when it is `false` and leave the game paused
+     * until the player taps or presses a button, rather than resuming when it turns `true`:
+     * `if (!app.isActive) app.scenes.push(pause)` in a play scene's [Phase.INPUT] system, with a
+     * pause scene that a tap pops.
+     *
+     * @sample samples.guide.Shipping.pauseWhenInactive
+     */
+    public val isActive: Boolean
+        get() = lifecycle?.isActive ?: true
 
     /**
      * The event bus. The engine publishes `klyph.event` events into it during [Phase.INPUT], and
@@ -231,8 +266,9 @@ public class App internal constructor(
 
     /**
      * Ends the loop after the current frame. The rest of the frame, including rendering, still
-     * runs, then every [Phase.SHUTDOWN] system runs and [runApp] returns. Called from
-     * [Phase.STARTUP], it ends the app before the first frame. Calling it again has no effect.
+     * runs, then the [onSave] actions run, the scenes leave [scenes], every [Phase.SHUTDOWN] system
+     * runs and [runApp] returns. Called from [Phase.STARTUP], it ends the app before the first
+     * frame, and those steps still run. Calling it again has no effect.
      *
      * On an iPhone or iPad the app closes and the player is back on the home screen, as [runApp]
      * ends the process there. People leave an app on those with the system's own gesture, so a
@@ -243,17 +279,63 @@ public class App internal constructor(
      * [AppConfig.timeLimit].
      *
      * On an iPhone or iPad, a quit that arrives as the app goes to the background, or while it is
-     * there, ends the loop with no further frame: no system sees its `QuitRequested`, and the
-     * scenes still leave the stack and [Phase.SHUTDOWN] still runs.
+     * there, ends the loop with no further frame: no system sees its `QuitRequested`, the [onSave]
+     * actions, which ran on the way to the background, do not run again, and the scenes still leave
+     * the stack and [Phase.SHUTDOWN] still runs.
      */
     public fun quit() {
         isQuitRequested = true
     }
 
     /**
-     * Adds an action that runs when an iPhone or iPad sends the app to the background, the place to
-     * save what must survive. The next frame may never come: a suspended app gets no more time,
-     * and the system may end it later without another word, and without running [Phase.SHUTDOWN].
+     * Adds an action that runs at the moments a game may end, the one place to save what it keeps
+     * between runs: as an iPhone or iPad sends the app to the background, and on every system after
+     * the last frame of a run that ends by itself, as when the player closes the window or a system
+     * calls [quit]. A run that ends at [AppConfig.frameLimit] or [AppConfig.timeLimit], as
+     * `KLYPH_FRAMES` and `KLYPH_SECONDS` runs do, saves too, into the player's real [storage], so a
+     * game's autopilot or test mode skips its own saving. Each call adds one more action; they run
+     * in the order added, and the engine applies [commands] after each one.
+     *
+     * On an iPhone or iPad they run as the app goes to the background, just before the [onSuspend]
+     * actions and under the same rules, which [onSuspend] describes: between two frames, once
+     * however often the system reports the change, with about five seconds for all of them and no
+     * drawing. [isActive] reads `false` there. When the system ends the app, as when the player
+     * closes it from the app switcher, they run before the [onSuspend] actions too, unless they have
+     * run since the app was last active.
+     *
+     * After the last frame of a run they run before the scenes leave [scenes] and before
+     * [Phase.SHUTDOWN], so the scenes and their entities are still there to save from. They run
+     * there unless they have run and no frame has run its systems since: a quit that arrives while a
+     * phone has the app in the background, or together with its return, runs them no second time.
+     * A run that ends because a system threw runs none of them, as it runs no scene's `onExit`
+     * action and no [Phase.SHUTDOWN] system, so a broken state is not saved.
+     *
+     * The engine runs them at no other moment, such as on a timer or when a scene changes; a game
+     * that wants a save then writes it through [storage] itself. Add actions from the `setup` block
+     * of [runApp] or from a system; one added by an action runs from the next time on. If an action
+     * throws, the actions after it and the [onSuspend] actions do not run, and the exception ends the
+     * app as one thrown by a system does: after the last frame, the scenes do not leave and no
+     * [Phase.SHUTDOWN] system runs. When the system is ending the app, the engine prints the
+     * exception and its stack trace to standard error at once and ends the process with status 2,
+     * as [onSuspend] describes.
+     *
+     * @sample samples.guide.Shipping.saveProgress
+     */
+    public fun onSave(action: (App) -> Unit) {
+        saveActions.add(action)
+    }
+
+    /** Runs the [onSave] actions in the order they were added, applying [commands] after each one. */
+    internal fun runSaveActions() {
+        saveActions.runAll(this)
+    }
+
+    /**
+     * Adds an action that runs when an iPhone or iPad sends the app to the background, for work
+     * that only a phone needs, such as stopping a download. Save in [onSave], which runs just before at the
+     * same moment and also at the end of a run on every system. The next frame may never come: a
+     * suspended app gets no more time, and the system may end it later without another word, and
+     * without running [Phase.SHUTDOWN].
      *
      * The app goes to the background when the player goes to the home screen or to another app,
      * locks the screen or takes a call that covers the game. Control Center, the app switcher or a
@@ -265,35 +347,36 @@ public class App internal constructor(
      * `klyph: iOS ended the app before it ended by itself, so no SHUTDOWN system ran.` and exits
      * with status 2. Each time it runs once, however often the system reports the change.
      *
-     * The actions run in the order they were added, between two frames: after the last frame was
-     * drawn and before any system of the next one runs, with [time], [world] and the scene clocks
-     * as that frame left them. [events] and [input] are already those of the frame being taken
-     * in, half filled, so an action reads neither events nor "just pressed" edges; it saves the
-     * game's own state. The engine applies [commands] after each one, pauses the sound after the
+     * The actions run in the order they were added, right after the [onSave] actions, between two
+     * frames: after the last frame was drawn and before any system of the next one runs, with
+     * [time], [world] and the scene clocks as that frame left them. [events] and [input] are
+     * already those of the frame being taken in, half filled, so an action reads neither events
+     * nor "just pressed" edges; it works on the game's own state. The engine applies [commands] after each one, pauses the sound after the
      * last one and draws nothing until the app is active again. Then the frames go on, the first
      * one as long as the last one before the break, so [time] and the scene clocks do not jump,
      * and the sound resumes.
      *
-     * The system gives an app about five seconds in all once it is in the background, so an action
-     * writes its files through [storage] and returns. It has no time for loading, network calls or
-     * waiting. It cannot draw either: [canvas] is closed there, as everywhere outside
-     * [Phase.RENDER], so a draw call throws. To greet the player with a pause screen, set a flag
-     * in the action, or pause on `WindowFocusLost`, and draw the screen in a RENDER system after
-     * the return. The engine publishes no event of its own for the return: `WindowFocusGained`
+     * The system gives an app about five seconds in all once it is in the background, for the
+     * [onSave] actions and these together, so an action does its work and returns. It has no time
+     * for loading, network calls or waiting. It cannot draw either: [canvas] is closed there, as
+     * everywhere outside [Phase.RENDER], so a draw call throws. To greet the player with a pause
+     * screen, pause when [isActive] turns `false`, or set a flag in the action, and draw the screen
+     * in a RENDER system once the player is back. The engine publishes no event of its own for the
+     * return: `WindowFocusGained`
      * arrives both after the background and after Control Center closes, so a game that must
      * tell them apart sets a flag in the action, and reads and clears it when `WindowFocusGained`
      * arrives.
      *
-     * It never runs on a desktop, where an app is never suspended. A desktop game saves when the
-     * thing worth keeping changes, as [storage] describes, or in a [Phase.SHUTDOWN] system, which
-     * runs when the player quits.
+     * It never runs on a desktop, where an app is never suspended; [onSave] runs there at the end of
+     * a run.
      *
      * Add actions from the `setup` block of [runApp] or from a system; one added by an action runs
      * from the next time on. If an action throws, the actions after it do not run, the sound is
      * still paused, and the exception ends the app as one thrown by a system does: it leaves
      * [runApp], which on an iPhone or iPad prints it with its stack trace. When the system is
      * ending the app, the engine prints the exception and its stack trace to standard error at
-     * once, then ends the process with status 2 as above.
+     * once, then ends the process with status 2 as above. An [onSave] action that throws keeps
+     * these actions from running.
      *
      * Samples live in the sandbox because they need a display.
      */

@@ -106,13 +106,15 @@ import kotlin.time.TimeSource
  * to 0, so a scene pushed over a shaking one, or uncovered by a pop, is drawn centered unless its
  * `onEnter` action or its systems set an offset again. Otherwise an offset keeps its value from
  * frame to frame until the game changes it.
- * After the last frame every scene leaves the stack, top first, running its `onExit` action and
- * losing its entities, and then SHUTDOWN runs.
+ * After the last frame the [App.onSave] actions run, then every scene leaves the stack, top first,
+ * running its `onExit` action and losing its entities, and then SHUTDOWN runs.
  *
  * On an iPhone or iPad the loop follows the app's standing with the system. While the app is only
- * inactive, under Control Center, the app switcher, a notification or a call, frames run as usual
- * and the game has had `WindowFocusLost`. When the app goes to the background, the engine runs the
- * [App.onSuspend] actions and pauses the audio device at once, from inside the frame's event
+ * inactive, under Control Center, the notification list, the app switcher or the lock screen,
+ * frames run as usual and the game has had `WindowFocusLost`; [App.isActive] reads `false` until
+ * the app is active again, and also in the first frame after a departure that no frame saw, such as
+ * a trip to the background that began and ended between two frames. When the app goes to the background, the engine runs the [App.onSave] actions, then the
+ * [App.onSuspend] actions, and pauses the audio device at once, from inside the frame's event
  * intake. That frame ends there, before any system runs, and counts as no frame: [App.time] still
  * reads as the frame before left it. Until the app is active again no frame runs, nothing is drawn
  * and the GPU is not used; the loop polls for events and sleeps. The events of the cut frame and
@@ -150,9 +152,10 @@ import kotlin.time.TimeSource
  *
  * The SDL video, gamepad and audio subsystems, the window, the GPU device, the audio device,
  * [App.assets], [App.audio] and the renderer exist only while this call runs, and only one app may
- * run at a time. Exceptions thrown by [setup], a system or an [App.onSuspend] action end
- * the loop without running SHUTDOWN; everything is still released, and the exception propagates,
- * or on iOS ends the process as described above.
+ * run at a time. Exceptions thrown by [setup], a system or an [App.onSave] or [App.onSuspend]
+ * action end the loop without running the [App.onSave] actions that follow the last frame, the
+ * scenes' `onExit` actions or SHUTDOWN; everything is still released, and the exception
+ * propagates, or on iOS ends the process as described above.
  * Initialization fails with an exception if SDL, the window or the GPU device cannot be created.
  *
  * Samples live in the sandbox because they need a display.
@@ -192,7 +195,12 @@ private fun runAppOnMain(config: AppConfig, setup: App.() -> Unit) {
                                     // The folder is still only found when a capture asks for it.
                                     if (Files.isBasePathReadOnly) window.captureDirectory = { storage.root }
                                     val app = App(config, window, presentMode, assets, startCamera(window), audio, storage)
-                                    val lifecycle = AppLifecycle(suspend = app::runSuspendActions, audio = DeviceAudioSwitch(audioDevice))
+                                    val lifecycle = AppLifecycle(
+                                        save = app::runSaveActions,
+                                        suspend = app::runSuspendActions,
+                                        audio = DeviceAudioSwitch(audioDevice),
+                                    )
+                                    app.lifecycle = lifecycle
                                     app.setup()
                                     if (!app.commands.isEmpty()) app.commands.apply()
                                     // The pump hands the phone's lifecycle signals to the app as they arrive, from inside its polls.
@@ -283,6 +291,17 @@ private fun startCamera(window: Window): Camera {
  * advances game time by; [Time.beginFrame] clamps it and the fixed-step counter takes it as it comes.
  */
 internal fun AppConfig.frameDeltaOf(measured: Duration): Duration = frameDelta ?: measured
+
+/**
+ * Ends a run whose loop ended by itself: runs [lifecycle]'s save actions unless they have run and
+ * no frame has gone on to its systems since, then [exitScenes], then [shutdown], each only when the
+ * one before it returned, so an exception from one propagates and skips the rest.
+ */
+internal fun endRun(lifecycle: AppLifecycle, exitScenes: () -> Unit, shutdown: () -> Unit) {
+    lifecycle.saveAtEnd()
+    exitScenes()
+    shutdown()
+}
 
 /**
  * Returns `true` once [time] has counted [AppConfig.frameLimit] frames or its [Time.elapsed] has
@@ -405,8 +424,7 @@ private class FrameLoop(
             sleep = { duration -> Sdl.delay(duration.inWholeMilliseconds.toInt()) },
         )
         driver.run(isQuitRequested = { app.isQuitRequested }, frame = ::frame)
-        app.exitScenes()
-        app.run(Phase.SHUTDOWN)
+        endRun(lifecycle, exitScenes = app::exitScenes, shutdown = { app.run(Phase.SHUTDOWN) })
     }
 
     private fun frame(delta: Duration) {

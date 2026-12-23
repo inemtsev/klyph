@@ -13,7 +13,8 @@ import klyph.render.DesignSize
  * the swatter and a click (or a tap) swats; the arrow keys, WASD, a gamepad's left stick or d-pad
  * move it too, and Space, Enter or the south button swat. A round lasts a minute or until the
  * food is gone, and bugs come faster and more often as it goes on. Escape, P or Start pauses, and
- * so does the window going to the background. The system's cursor is hidden over the window,
+ * so does the window going to the background or, on a phone, the app stopping being the active one;
+ * a tap, a click or one of those keys resumes. The system's cursor is hidden over the window,
  * since the swatter is the pointer. F11 switches to fullscreen and back, F3 shows the engine's
  * debug overlay, and Escape on the title screen quits.
  *

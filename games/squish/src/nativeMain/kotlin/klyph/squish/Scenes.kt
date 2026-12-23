@@ -9,9 +9,11 @@ import klyph.scene.buildScene
  *
  * - [title]: the name, bugs walking round the picnic, how to start and the best score. A swat
  *   (click, Space, Enter, South) or Start replaces it with [play]; Escape quits.
- * - [play]: a round. Escape, P, Start or the window losing focus pushes [pause]; the time running
- *   out or the last bite of food pushes [end].
- * - [pause]: over the frozen round. Escape, P, Start or a swat pops it.
+ * - [play]: a round. Escape, P, Start, the window losing focus or, on a phone, the app not being
+ *   the active one pushes [pause]; the time running out or the last bite of food pushes [end].
+ * - [pause]: over the frozen round. Escape, P, Start or a swat, which a tap is on a phone, pops it
+ *   once the app is active. It never pops by itself, so a phone game the player comes back to
+ *   waits for them.
  * - [end]: over the frozen round, the score and the medals. After a moment a swat or Start
  *   replaces everything with a new [play], Escape with [title].
  *
@@ -71,7 +73,8 @@ class GameScenes {
             println("Resumed.")
         }
         addSystem(Phase.INPUT) { app ->
-            if (isPausePressed(app.input) || app.game.controls.isSwatPressed) app.scenes.pop()
+            // While inactive the round would only pause again in its next frame.
+            if (app.isActive && (isPausePressed(app.input) || app.game.controls.isSwatPressed)) app.scenes.pop()
         }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }

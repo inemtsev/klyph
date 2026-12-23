@@ -2,6 +2,7 @@ package klyph.squish
 
 import klyph.app.App
 import klyph.app.visibleArea
+import klyph.input.InputDevice
 import klyph.platform.Color
 import klyph.render.DrawSpace
 import klyph.text.TextAlign
@@ -126,7 +127,8 @@ fun drawPause(app: App) {
     app.resources.getOrNull<Round>()?.drawHud(app)
     val middle = Tuning.WORLD_HEIGHT / 2f
     drawCentred(app, "Paused", middle - 2 * Tuning.LINE_SPACING, scale = Tuning.BIG_TEXT_SCALE)
-    drawCentred(app, "Click or press Esc to keep playing", middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
+    val hint = if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to keep playing" else "Click or press Esc to keep playing"
+    drawCentred(app, hint, middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
 }
 
 /**

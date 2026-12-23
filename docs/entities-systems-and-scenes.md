@@ -77,7 +77,7 @@ What each phase is for:
 | `UPDATE` | Once per frame | Reacting to `Overlap` events, game rules, scoring. |
 | `LATE_UPDATE` | Once per frame | Work that needs final positions, such as a camera that follows. |
 | `RENDER` | Once per frame, last | Drawing on `app.canvas`, the only phase it accepts calls in. |
-| `SHUTDOWN` | Once, after the last frame | Saving, printing a summary. |
+| `SHUTDOWN` | Once, after the last frame | Printing a summary. Saving goes in `app.onSave`, which also runs on a phone. |
 
 ## The order of a frame
 

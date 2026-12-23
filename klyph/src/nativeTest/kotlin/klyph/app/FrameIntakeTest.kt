@@ -30,7 +30,7 @@ class FrameIntakeTest {
     private val input = Input()
     private val camera = Camera(viewportWidth = 800f, viewportHeight = 600f)
     private val log = mutableListOf<String>()
-    private val lifecycle = AppLifecycle(suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log))
+    private val lifecycle = AppLifecycle(save = { log += "save" }, suspend = { log += "suspend" }, audio = RecordingAudioSwitch(log))
     private val intake = FrameIntake(time, events, input, SceneStack(), lifecycle)
 
     /** Opens a frame of [FRAME] whose events [translate] takes in, ending it as the loop does when it goes on. */
@@ -182,7 +182,7 @@ class FrameIntakeTest {
         }
         assertTrue(goesOn)
         assertEquals(2L, time.frameCount)
-        assertEquals(listOf("suspend", "pause", "resume"), log)
+        assertEquals(listOf("save", "suspend", "pause", "resume"), log)
     }
 
     @Test
