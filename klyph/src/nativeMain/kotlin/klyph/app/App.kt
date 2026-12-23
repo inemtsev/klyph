@@ -277,47 +277,6 @@ public class App internal constructor(
     }
 
     /**
-     * Gives the app an on-screen gamepad with the sticks and buttons [builder] adds, shown in every
-     * scene that has none of its own from `SceneBuilder.addTouchGamepad`, and with no scene on the
-     * stack, while the player plays with a finger.
-     *
-     * While shown, the pad is a [klyph.input.Gamepad] in `input.gamepads` like a controller, first
-     * in the list, and read the same way, so the game's gamepad code needs no change, and code that
-     * reads `gamepads.firstOrNull()` reads it even with a controller connected. Each show is a new
-     * gamepad, so read the list each frame instead of keeping one. Its sticks are `leftStick` and
-     * `rightStick` with [Input.deadZone], its buttons go down and up with their edges, also in
-     * [Phase.FIXED_UPDATE], and connecting and disconnecting it publishes the events a controller's
-     * do. The engine draws it over the game's own drawing and under [overlay], inside the window's
-     * safe area, half transparent and the same physical size whatever [AppConfig.designSize] makes
-     * of the screen units, and lays it out again when the window or the safe area changes, as when
-     * a phone turns. The fingers on its controls stay in `input.fingers` and publish their events,
-     * but never drive `input.mouse`; a finger that lands outside every control reaches the game as
-     * before.
-     *
-     * It is shown while `input.lastUsedDevice` is `InputDevice.TOUCH`, as from the start on an
-     * iPhone or iPad and under `TouchSimulation.MOUSE`: a key press, or a button press or stick push
-     * on a controller, hides it and takes it out of the list, releasing what it held, while a
-     * controller that only connects changes nothing. The next finger brings it back, a finger that
-     * the game gets, since the player could not see the pad. A desktop shows it only once a touch
-     * screen is touched. [TouchGamepadBuilder] says where each control goes and how it behaves.
-     *
-     * An app has one touch gamepad: a second call throws. So does a [builder] that adds nothing,
-     * adds a stick or a button twice, adds a button with no place on the pad, such as a d-pad
-     * button, or gives a button a blank label.
-     *
-     * Samples live in the sandbox because the pad needs a display; the declaration is shown with
-     * `SceneBuilder.addTouchGamepad`.
-     *
-     * @throws IllegalArgumentException if the app has a touch gamepad already, or [builder] adds
-     *   nothing, adds a stick or a button twice, adds a button with no place or gives a label that
-     *   is blank.
-     */
-    public fun addTouchGamepad(builder: TouchGamepadBuilder.() -> Unit) {
-        require(input.touchGamepad.appSpec == null) { "App already has a touch gamepad." }
-        input.touchGamepad.appSpec = touchGamepadSpecOf(builder)
-    }
-
-    /**
      * Ends the loop after the current frame. The rest of the frame, including rendering, still
      * runs, then the [onSave] actions run, the scenes leave [scenes], every [Phase.SHUTDOWN] system
      * runs and [runApp] returns. Called from [Phase.STARTUP], it ends the app before the first
@@ -481,3 +440,44 @@ public class App internal constructor(
  * @throws NoSuchElementException if [entity] is not alive or has no `Transform`.
  */
 public fun App.drawnPositionOf(entity: Entity): Vec2 = world.drawnPositionOf(entity, time.fixedStepAlpha)
+
+/**
+ * Gives the app an on-screen gamepad with the sticks and buttons [builder] adds, shown in every
+ * scene that has none of its own from `SceneBuilder.addTouchGamepad`, and with no scene on the
+ * stack, while the player plays with a finger.
+ *
+ * While shown, the pad is a [klyph.input.Gamepad] in `input.gamepads` like a controller, first
+ * in the list, and read the same way, so the game's gamepad code needs no change, and code that
+ * reads `gamepads.firstOrNull()` reads it even with a controller connected. Each show is a new
+ * gamepad, so read the list each frame instead of keeping one. Its sticks are `leftStick` and
+ * `rightStick` with [Input.deadZone], its buttons go down and up with their edges, also in
+ * [Phase.FIXED_UPDATE], and connecting and disconnecting it publishes the events a controller's
+ * do. The engine draws it over the game's own drawing and under [App.overlay], inside the window's
+ * safe area, half transparent and the same physical size whatever [AppConfig.designSize] makes
+ * of the screen units, and lays it out again when the window or the safe area changes, as when
+ * a phone turns. The fingers on its controls stay in `input.fingers` and publish their events,
+ * but never drive `input.mouse`; a finger that lands outside every control reaches the game as
+ * before.
+ *
+ * It is shown while `input.lastUsedDevice` is `InputDevice.TOUCH`, as from the start on an
+ * iPhone or iPad and under `TouchSimulation.MOUSE`: a key press, or a button press or stick push
+ * on a controller, hides it and takes it out of the list, releasing what it held, while a
+ * controller that only connects changes nothing. The next finger brings it back, a finger that
+ * the game gets, since the player could not see the pad. A desktop shows it only once a touch
+ * screen is touched. [TouchGamepadBuilder] says where each control goes and how it behaves.
+ *
+ * An app has one touch gamepad: a second call throws. So does a [builder] that adds nothing,
+ * adds a stick or a button twice, adds a button with no place on the pad, such as a d-pad
+ * button, or gives a button a blank label.
+ *
+ * Samples live in the sandbox because the pad needs a display; the declaration is shown with
+ * `SceneBuilder.addTouchGamepad`.
+ *
+ * @throws IllegalArgumentException if the app has a touch gamepad already, or [builder] adds
+ *   nothing, adds a stick or a button twice, adds a button with no place or gives a label that
+ *   is blank.
+ */
+public fun App.addTouchGamepad(builder: TouchGamepadBuilder.() -> Unit) {
+    require(input.touchGamepad.appSpec == null) { "App already has a touch gamepad." }
+    input.touchGamepad.appSpec = touchGamepadSpecOf(builder)
+}

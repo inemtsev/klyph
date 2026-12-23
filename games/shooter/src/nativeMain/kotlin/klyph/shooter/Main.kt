@@ -3,6 +3,7 @@ package klyph.shooter
 import klyph.app.AppConfig
 import klyph.app.HapticsStart
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.runApp
 import klyph.platform.GamepadButton
 import klyph.platform.Sdl

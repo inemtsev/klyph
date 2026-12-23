@@ -96,7 +96,7 @@ import kotlin.time.TimeSource
  * on [App.canvas] after the last RENDER system, so it is drawn over everything else, at the
  * top-left corner of the window's safe area.
  *
- * While a touch gamepad declared with [App.addTouchGamepad] or [klyph.scene.SceneBuilder.addTouchGamepad] is
+ * While a touch gamepad declared with [addTouchGamepad] or [klyph.scene.SceneBuilder.addTouchGamepad] is
  * shown, the engine queues it on [App.canvas] after the last RENDER system and before the overlay,
  * so it is drawn over the game and under the overlay.
  *

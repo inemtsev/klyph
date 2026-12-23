@@ -3,6 +3,7 @@ package klyph.sandbox
 import klyph.app.App
 import klyph.app.AppConfig
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.deltaSeconds
 import klyph.app.runApp
 import klyph.app.safeArea
