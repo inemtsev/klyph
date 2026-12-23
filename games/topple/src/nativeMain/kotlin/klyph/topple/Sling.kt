@@ -2,6 +2,7 @@ package klyph.topple
 
 import klyph.app.App
 import klyph.app.deltaSeconds
+import klyph.event.GamepadDisconnected
 import klyph.event.WindowFocusLost
 import klyph.physics.physics
 import klyph.platform.MouseButton
@@ -22,14 +23,15 @@ import kotlin.math.sqrt
  * finger drives on a phone, takes hold with a press near the pouch, aims and pulls by dragging back
  * and throws on release; the keys and gamepads turn the aim and pull back while their button is
  * held, and throw when it is let go. A pull cut off by the system, rather than let go by the player,
- * puts the stone back: the window losing focus, a phone's app no longer being the active one, or a
- * touch taken away. The autopilot moves the sling itself.
+ * puts the stone back: the window losing focus, a phone's app no longer being the active one, a
+ * gamepad unplugged, or a touch taken away. The autopilot moves the sling itself.
  */
 fun Round.aimSling(app: App) {
     if (state != RoundState.AIMING || game.isAutopilot) return
     // Losing the focus lets go of every button and key, and the pause it asks for opens only after
-    // this frame. That is no throw, and no moment to take hold of the sling either.
-    if (!app.isActive || app.events.any<WindowFocusLost>()) {
+    // this frame. A gamepad that is unplugged takes its held button with it. Neither is a throw,
+    // and no moment to take hold of the sling either.
+    if (!app.isActive || app.events.any<WindowFocusLost>() || app.events.any<GamepadDisconnected>()) {
         sling.putBack()
         return
     }
