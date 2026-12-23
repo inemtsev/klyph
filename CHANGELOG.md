@@ -62,6 +62,7 @@ All notable changes to klyph are recorded here. The format follows
 - Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
 - Topple plays on an iPhone with touch, and keeps its best score and the level reached between runs.
 - The Last Orbit plays on an iPhone, with touch flippers and plunger, and keeps its high score between runs.
+- The shooter runs on an iPhone, pauses there when covered, keeps its best score between runs and scales with its window.
 - On an iPhone or iPad Silent mode now mutes the game, which `1.6.0-alpha01` did not.
 
 ## [1.5.0] - 2026-12-09

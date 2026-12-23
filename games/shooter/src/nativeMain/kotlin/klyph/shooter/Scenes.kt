@@ -10,10 +10,12 @@ import klyph.scene.buildScene
  *
  * - [title]: the name, how to start and the best score. Space, a click, Start or South replaces
  *   it with [play]; Escape quits.
- * - [play]: the game. Escape, Start or the window losing focus pushes [pause]; the last life
- *   lost replaces it with [gameOver]. On a touch screen it shows a touch gamepad of two sticks and
- *   Start, in place of the app's, which has only Start for the other screens.
- * - [pause]: over the frozen game. Escape or Start pops it.
+ * - [play]: the game. Escape, Start, the window losing focus or, on a phone, the app not being
+ *   the active one pushes [pause]; the last life lost replaces it with [gameOver]. On a touch
+ *   screen it shows a touch gamepad of two sticks and Start, in place of the app's, which has only
+ *   Start for the other screens.
+ * - [pause]: over the frozen game. Escape, Start or a tap pops it once the app is active. It never
+ *   pops by itself, so a phone game the player comes back to waits for them.
  * - [gameOver]: the final and best scores. After a moment, Space, a click or Start replaces it
  *   with [play]; Escape replaces it with [title] at once.
  *
@@ -81,7 +83,12 @@ class GameScenes {
             app.audio.music.volume = 1f
             println("Resumed.")
         }
-        addSystem(Phase.INPUT) { app -> if (isPausePressed(app.input)) app.scenes.pop() }
+        addSystem(Phase.INPUT) { app ->
+            // A tap resumes and a click does not, so this reads the fingers, not the mouse. While
+            // inactive the game would only pause again in its next frame.
+            val isTapped = app.input.fingers.any { it.isJustPressed }
+            if (app.isActive && (isPausePressed(app.input) || isTapped)) app.scenes.pop()
+        }
         addSystem(Phase.RENDER) { app -> drawPause(app) }
     }
 

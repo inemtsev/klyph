@@ -11,8 +11,15 @@ import kotlin.time.Duration.Companion.seconds
  * they are a [Duration], and angles are radians unless the name says degrees.
  */
 object Tuning {
-    const val WINDOW_WIDTH = 1280
-    const val WINDOW_HEIGHT = 720
+    /**
+     * The design size, in design units, which the engine scales to the window: the view of the
+     * arena at the camera's zoom of 1 and the space the screens' text is laid out in.
+     */
+    const val DESIGN_WIDTH = 1280
+    const val DESIGN_HEIGHT = 720
+    /** The window's size in points at startup, at which one design unit is one point. */
+    const val WINDOW_WIDTH = DESIGN_WIDTH
+    const val WINDOW_HEIGHT = DESIGN_HEIGHT
     val SPACE_COLOR = Color(red = 0.015f, green = 0.015f, blue = 0.05f)
 
     /** Rate at which the camera closes the gap to the player, per second. */
@@ -163,9 +170,9 @@ object Tuning {
     const val TEXT_SCALE = 2f
     /** Color of hints and small print, dimmer than the rest of the text. */
     val HINT_COLOR = Color(red = 0.6f, green = 0.65f, blue = 0.75f)
-    /** Vertical distance between lines of screen text at [TEXT_SCALE], in points. */
+    /** Vertical distance between lines of screen text at [TEXT_SCALE], in design units. */
     const val LINE_SPACING = 28f
-    /** Distance of the score and lives from the window's top-left corner, in points. */
+    /** Distance of the score and lives from the design rectangle's top-left corner, in design units. */
     const val HUD_MARGIN = 16f
     /** Darkening laid over the frozen game while it is paused. */
     val PAUSE_SHADE = Color.BLACK.withAlpha(0.5f)

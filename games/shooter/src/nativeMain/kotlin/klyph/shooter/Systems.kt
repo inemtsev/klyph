@@ -31,12 +31,14 @@ import kotlin.math.sin
 // STARTUP
 
 /**
- * Loads the art and sounds, shares the [Game], keeps the camera inside the arena and fills the
- * sky. The stars are spawned outside any scene, so they stay behind every screen for the whole
- * process.
+ * Loads the art and sounds, shares the [Game] with the saved best score, keeps the camera inside
+ * the arena and fills the sky. The stars are spawned outside any scene, so they stay behind every
+ * screen for the whole process.
  */
 fun startGame(app: App, isAutopilot: Boolean) {
     val game = Game(Art.load(app.assets), Sounds.load(app.assets), isAutopilot)
+    // The autopilot runs as a test, so it neither reads nor writes the player's saved score.
+    if (!isAutopilot) game.bestScore = app.storage.readBestScore()
     app.resources.insert(game)
     app.camera.bounds = Rect(0f, 0f, Tuning.ARENA_WIDTH, Tuning.ARENA_HEIGHT)
     app.commands.spawnStars(game.art, game.random)
@@ -74,7 +76,7 @@ fun Round.updatePlayer(app: App) {
     if (!ship.isAlive) {
         ship.respawnTimer -= dt
         if (ship.isAlive) {
-            if (lives > 0) respawn(app, ship) else end(ship)
+            if (lives > 0) respawn(app, ship) else end(app, ship)
         }
         return
     }
@@ -123,13 +125,17 @@ private fun Round.respawn(app: App, ship: Player) {
 }
 
 /**
- * Keeps the ship down for good, records the score and marks the round over for the play scene.
- * Bullets still in flight after the last life is lost can score until here.
+ * Keeps the ship down for good, records the score, saving it when it is a new best, and marks the
+ * round over for the play scene. Bullets still in flight after the last life is lost can score
+ * until here.
  */
-private fun Round.end(ship: Player) {
+private fun Round.end(app: App, ship: Player) {
     ship.respawnTimer = Float.POSITIVE_INFINITY
     game.lastScore = score
-    game.bestScore = maxOf(game.bestScore, score)
+    if (score > game.bestScore) {
+        game.bestScore = score
+        if (!game.isAutopilot) app.storage.writeBestScore(score)
+    }
     isOver = true
     println("Game over. Final score $score.")
 }

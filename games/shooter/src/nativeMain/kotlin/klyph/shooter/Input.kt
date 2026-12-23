@@ -57,11 +57,13 @@ fun isPausePressed(input: Input): Boolean =
 fun isEscapePressed(input: Input): Boolean = input.keyboard.isJustPressed(Scancode.ESCAPE)
 
 /**
- * Returns `true` if the play scene should pause: Escape, Start, or the window going to the
- * background. The autopilot never pauses, so demos and smoke runs play on in the background.
+ * Returns `true` if the play scene should pause: Escape, Start, the window going to the
+ * background, or the app not being the active one on a phone, which `app.isActive` reads in every
+ * frame, so a game that starts under Control Center pauses too. The autopilot never pauses, so
+ * demos and smoke runs play on in the background.
  */
 fun isPauseRequested(app: App): Boolean =
-    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>())
+    !app.game.isAutopilot && (isPausePressed(app.input) || app.events.any<WindowFocusLost>() || !app.isActive)
 
 private fun Round.steerFromInput(app: App) {
     val input = app.input

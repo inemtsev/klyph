@@ -1,6 +1,7 @@
 package klyph.shooter
 
 import klyph.app.App
+import klyph.app.visibleArea
 import klyph.entity.Transform
 import klyph.input.InputDevice
 import klyph.platform.Color
@@ -8,12 +9,13 @@ import klyph.render.DrawSpace
 import klyph.text.TextAlign
 
 // The text of every screen, drawn with the engine's built-in font in screen space from RENDER
-// systems, and the boss's health bar in world space. Lines are centred on the window and laid out
-// from its middle, in points.
+// systems, and the boss's health bar in world space. Lines are centred on the design size and laid
+// out from its middle, in design units, so they keep clear of a phone's camera housing and home
+// indicator.
 
 /**
- * Draws the score, the lives and the wave in the window's top-left corner, and while a wave starts
- * its number, and "Boss" on a boss wave, in the middle of the window.
+ * Draws the score, the lives and the wave in the top-left corner of the design rectangle, and while
+ * a wave starts its number, and "Boss" on a boss wave, in the middle of the screen.
  */
 fun Round.drawHud(app: App) {
     val text = game.text
@@ -24,7 +26,7 @@ fun Round.drawHud(app: App) {
     if (wave.bannerTimer <= 0f) return
     text.clear()
     text.append("Wave ").append(wave.number)
-    val top = app.window.height / 3f
+    val top = Tuning.DESIGN_HEIGHT / 3f
     drawCentred(app, text, top, scale = Tuning.TITLE_TEXT_SCALE)
     if (wave.isBoss) drawCentred(app, "Boss", top + 2 * Tuning.LINE_SPACING, color = Tuning.BOSS_BAR_FILL)
 }
@@ -41,43 +43,41 @@ fun drawBossBar(app: App) {
     }
 }
 
-/** Draws the game's name, how to start, the best score so far and the small print. */
+/** Draws the game's name, how to start, the best score so far and, unless the player uses touch, the keys in small print. */
 fun drawTitle(app: App) {
     val game = app.game
-    val middle = app.window.height / 2f
+    val middle = Tuning.DESIGN_HEIGHT / 2f
+    val isTouch = app.input.lastUsedDevice == InputDevice.TOUCH
     drawCentred(app, "KLYPH SHOOTER", middle - 3 * Tuning.LINE_SPACING, scale = Tuning.TITLE_TEXT_SCALE)
-    drawCentred(app, if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to start" else "Press Space or Start", middle)
+    drawCentred(app, if (isTouch) "Tap to start" else "Press Space or Start", middle)
     game.text.clear()
     game.text.append("Best ").append(game.bestScore)
     drawCentred(app, game.text, middle + Tuning.LINE_SPACING)
+    if (isTouch) return
     drawCentred(
         app,
         "F3: debug overlay    Escape: quit",
-        app.window.height - Tuning.HUD_MARGIN - Tuning.LINE_SPACING,
+        Tuning.DESIGN_HEIGHT - Tuning.HUD_MARGIN - Tuning.LINE_SPACING,
         color = Tuning.HINT_COLOR,
     )
 }
 
 /** Darkens the frozen game and draws the score, "Paused" and how to resume. */
 fun drawPause(app: App) {
-    app.canvas.drawRect(
-        x = 0f,
-        y = 0f,
-        width = app.window.width.toFloat(),
-        height = app.window.height.toFloat(),
-        color = Tuning.PAUSE_SHADE,
-    )
+    val area = app.window.visibleArea
+    app.canvas.drawRect(x = area.x, y = area.y, width = area.width, height = area.height, color = Tuning.PAUSE_SHADE)
     app.resources.getOrNull<Round>()?.drawHud(app)
-    val middle = app.window.height / 2f
+    val middle = Tuning.DESIGN_HEIGHT / 2f
     drawCentred(app, "Paused", middle - 2 * Tuning.LINE_SPACING, scale = Tuning.TITLE_TEXT_SCALE)
-    drawCentred(app, "Escape or Start to resume", middle, color = Tuning.HINT_COLOR)
+    val hint = if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to resume" else "Escape or Start to resume"
+    drawCentred(app, hint, middle, color = Tuning.HINT_COLOR)
 }
 
 /** Draws the final score, the best score and the way on. */
 fun drawGameOver(app: App) {
     val game = app.game
     val text = game.text
-    val middle = app.window.height / 2f
+    val middle = Tuning.DESIGN_HEIGHT / 2f
     drawCentred(app, "GAME OVER", middle - 3 * Tuning.LINE_SPACING, scale = Tuning.TITLE_TEXT_SCALE)
     text.clear()
     text.append("Score ").append(game.lastScore)
@@ -89,7 +89,8 @@ fun drawGameOver(app: App) {
     drawCentred(app, hint, middle + 3 * Tuning.LINE_SPACING, color = Tuning.HINT_COLOR)
 }
 
-/** Draws [text] centred across the window with its top at [y], above the pause shade. */
+/** Draws [text] centred across the design size with its top at [y], above the pause shade. */
 private fun drawCentred(app: App, text: CharSequence, y: Float, scale: Float = Tuning.TEXT_SCALE, color: Color = Color.WHITE) {
-    app.canvas.drawText(app.assets.defaultFont, text, x = app.window.width / 2f, y = y, color = color, scale = scale, align = TextAlign.CENTER, layer = 1)
+    val x = Tuning.DESIGN_WIDTH / 2f
+    app.canvas.drawText(app.assets.defaultFont, text, x = x, y = y, color = color, scale = scale, align = TextAlign.CENTER, layer = 1)
 }
