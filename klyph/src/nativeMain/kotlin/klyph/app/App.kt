@@ -157,6 +157,8 @@ public class App internal constructor(
      * until the player taps or presses a button, rather than resuming when it turns `true`:
      * `if (!app.isActive) app.scenes.push(pause)` in a play scene's [Phase.INPUT] system, with a
      * pause scene that a tap pops.
+     *
+     * @sample samples.guide.Shipping.pauseWhenInactive
      */
     public val isActive: Boolean
         get() = lifecycle?.isActive ?: true
@@ -317,7 +319,7 @@ public class App internal constructor(
      * exception and its stack trace to standard error at once and ends the process with status 2,
      * as [onSuspend] describes.
      *
-     * Samples live in the sandbox because they need a display.
+     * @sample samples.guide.Shipping.saveProgress
      */
     public fun onSave(action: (App) -> Unit) {
         saveActions.add(action)
@@ -354,12 +356,13 @@ public class App internal constructor(
      * one as long as the last one before the break, so [time] and the scene clocks do not jump,
      * and the sound resumes.
      *
-     * The system gives an app about five seconds in all once it is in the background, so an action
-     * writes its files through [storage] and returns. It has no time for loading, network calls or
-     * waiting. It cannot draw either: [canvas] is closed there, as everywhere outside
-     * [Phase.RENDER], so a draw call throws. To greet the player with a pause screen, set a flag
-     * in the action, or pause when [isActive] turns `false`, and draw the screen in a RENDER system
-     * after the return. The engine publishes no event of its own for the return: `WindowFocusGained`
+     * The system gives an app about five seconds in all once it is in the background, for the
+     * [onSave] actions and these together, so an action does its work and returns. It has no time
+     * for loading, network calls or waiting. It cannot draw either: [canvas] is closed there, as
+     * everywhere outside [Phase.RENDER], so a draw call throws. To greet the player with a pause
+     * screen, pause when [isActive] turns `false`, or set a flag in the action, and draw the screen
+     * in a RENDER system once the player is back. The engine publishes no event of its own for the
+     * return: `WindowFocusGained`
      * arrives both after the background and after Control Center closes, so a game that must
      * tell them apart sets a flag in the action, and reads and clears it when `WindowFocusGained`
      * arrives.

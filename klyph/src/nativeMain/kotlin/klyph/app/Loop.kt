@@ -293,9 +293,9 @@ private fun startCamera(window: Window): Camera {
 internal fun AppConfig.frameDeltaOf(measured: Duration): Duration = frameDelta ?: measured
 
 /**
- * Ends a run whose loop ended by itself: runs [lifecycle]'s save actions unless they have run since
- * the app was last active, then [exitScenes], then [shutdown], each only when the one before it
- * returned, so an exception from one propagates and skips the rest.
+ * Ends a run whose loop ended by itself: runs [lifecycle]'s save actions unless they have run and
+ * no frame has gone on to its systems since, then [exitScenes], then [shutdown], each only when the
+ * one before it returned, so an exception from one propagates and skips the rest.
  */
 internal fun endRun(lifecycle: AppLifecycle, exitScenes: () -> Unit, shutdown: () -> Unit) {
     lifecycle.saveAtEnd()

@@ -273,7 +273,7 @@ class FrameDriverTest {
     private companion object {
         val FRAME: Duration = 16.milliseconds
 
-        /** What the end of a run logs when the save actions have not run since the app was last active. */
+        /** What the end of a run logs when a frame has run its systems since the save actions last ran, or they never ran. */
         val END: List<String> = listOf("save", "exit", "shutdown")
     }
 }

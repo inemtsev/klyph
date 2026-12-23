@@ -190,8 +190,8 @@ when the game went to the background and came back between two frames.
 
 On the way to the background the save actions have about five seconds, enough to write a few
 files, and read `app.isActive` as `false`. They cannot draw: a draw call throws there, as it does
-everywhere outside RENDER, so draw the pause screen in a RENDER system after the return. While the app is in the background the
-engine draws nothing and pauses the sound. When the player comes back, the game goes on from the
+everywhere outside RENDER; the pause scene above draws its screen once the player is back. While
+the app is in the background the engine draws nothing and pauses the sound. When the player comes back, the game goes on from the
 frame it stopped at, with no jump in `app.time`, and `WindowFocusGained` arrives. When the phone
 runs low on memory, the engine publishes `MemoryWarningReceived`, and a game can drop what it can
 make again.
@@ -292,5 +292,7 @@ Without an audio device the game prints one line and runs silently, so CI needs 
   [CursorMode](../klyph-platform/klyph.platform/-cursor-mode/index.html)
 - [Screenshot](../klyph/klyph.app/-screenshot/index.html)
 - [AppConfig](../klyph/klyph.app/-app-config/index.html)
+- [App](../klyph/klyph.app/-app/index.html) and
+  [Storage](../klyph/klyph.app/-storage/index.html)
 - [Image](../klyph-platform/klyph.platform/-image/index.html)
 - Next: [Performance](performance.md)
