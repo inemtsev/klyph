@@ -28,6 +28,7 @@ import klyph.platform.MouseButton
 import klyph.platform.Scancode
 import klyph.render.DrawSpace
 import klyph.render.screenToWorld
+import klyph.scene.buildScene
 
 class InputGuide {
     fun App.readKeys() {
@@ -205,6 +206,26 @@ class InputGuide {
             app.events.forEach<FingerPressed> { app.haptics.play(0.2f) }
             if (app.input.gamepads.isJustPressed(GamepadButton.SOUTH)) app.haptics.play(0.8f)
         }
+        // end snippet
+    }
+
+    fun App.touchGamepad(player: Entity) {
+        // snippet: touch-gamepad
+        val play = buildScene("play") {
+            addTouchGamepad {
+                leftStick()
+                button(GamepadButton.SOUTH, label = "JUMP")
+                button(GamepadButton.START)
+            }
+            // Gamepad code as usual: it reads the touch gamepad and a controller alike.
+            addSystem(Phase.FIXED_UPDATE) { app ->
+                val pads = app.input.gamepads
+                for (pad in pads) app.world.get(player, Transform).x += pad.leftStick.x * 300f * app.time.deltaSeconds
+                if (pads.isJustPressed(GamepadButton.SOUTH)) println("Jump")
+                if (pads.isJustPressed(GamepadButton.START)) println("Pause")
+            }
+        }
+        scenes.push(play)
         // end snippet
     }
 }

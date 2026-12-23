@@ -75,6 +75,10 @@ import kotlin.time.Duration.Companion.seconds
  * as `1105x510` for the shape of a 19.5:9 phone, with or without a design size. Through Gradle
  * they are `-Pklyph.design` and `-Pklyph.window`, which `run` and `runIosDevice` pass on.
  *
+ * With `KLYPH_PAD=1` it runs the touch gamepad scene of [runTouchPadScene] instead, two sticks,
+ * a labelled SOUTH and START that move and color a square, with `KLYPH_DESIGN` and `KLYPH_WINDOW`
+ * applied; `KLYPH_TOUCH=1` shows the pad on a desktop. Through Gradle it is `-Pklyph.pad=1`.
+ *
  * With `KLYPH_EVENTS=1` it skips the engine and runs [printPlatformEvents] instead: a window with
  * no GPU work that prints every platform event, the manual check for keyboard, mouse, gamepad and
  * focus input.
@@ -98,14 +102,14 @@ import kotlin.time.Duration.Companion.seconds
  */
 fun main() {
     val config = AppConfig.fromEnvironment(sandboxConfig())
-    if (Sdl.environmentVariable("KLYPH_EVENTS") == "1") {
-        printPlatformEvents(config.frameLimit, config.timeLimit)
-        return
+    // The other modes, each in place of the main scene.
+    val mode: ((AppConfig) -> Unit)? = when {
+        Sdl.environmentVariable("KLYPH_EVENTS") == "1" -> ({ printPlatformEvents(it.frameLimit, it.timeLimit) })
+        Sdl.environmentVariable("KLYPH_PAD") == "1" -> ::runTouchPadScene
+        config.designSize != null -> ::runDesignScene
+        else -> null
     }
-    if (config.designSize != null) {
-        runDesignScene(config)
-        return
-    }
+    if (mode != null) return mode(config)
 
     runApp(config) {
         addWindowControls(this)

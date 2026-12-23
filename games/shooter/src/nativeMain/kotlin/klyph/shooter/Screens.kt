@@ -2,6 +2,7 @@ package klyph.shooter
 
 import klyph.app.App
 import klyph.entity.Transform
+import klyph.input.InputDevice
 import klyph.platform.Color
 import klyph.render.DrawSpace
 import klyph.text.TextAlign
@@ -45,7 +46,7 @@ fun drawTitle(app: App) {
     val game = app.game
     val middle = app.window.height / 2f
     drawCentred(app, "KLYPH SHOOTER", middle - 3 * Tuning.LINE_SPACING, scale = Tuning.TITLE_TEXT_SCALE)
-    drawCentred(app, "Press Space or Start", middle)
+    drawCentred(app, if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to start" else "Press Space or Start", middle)
     game.text.clear()
     game.text.append("Best ").append(game.bestScore)
     drawCentred(app, game.text, middle + Tuning.LINE_SPACING)
@@ -84,7 +85,8 @@ fun drawGameOver(app: App) {
     text.clear()
     text.append("Best ").append(game.bestScore)
     drawCentred(app, text, middle + Tuning.LINE_SPACING)
-    drawCentred(app, "Space to retry, Escape for title", middle + 3 * Tuning.LINE_SPACING, color = Tuning.HINT_COLOR)
+    val hint = if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to retry" else "Space to retry, Escape for title"
+    drawCentred(app, hint, middle + 3 * Tuning.LINE_SPACING, color = Tuning.HINT_COLOR)
 }
 
 /** Draws [text] centred across the window with its top at [y], above the pause shade. */

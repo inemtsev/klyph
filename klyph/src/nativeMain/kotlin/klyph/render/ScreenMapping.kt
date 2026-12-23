@@ -64,6 +64,26 @@ internal class ScreenMapping(
     var visibleArea: Rect = Rect(0f, 0f, 0f, 0f)
         private set
 
+    /** The window's width in points as of the last fit, 0 before the first. */
+    var pointWidth: Float = 0f
+        private set
+
+    /** The window's height in points as of the last fit, 0 before the first. */
+    var pointHeight: Float = 0f
+        private set
+
+    /** The left edge of the area kept clear, the safe area, in window points, as the last [update] gave it. */
+    val safeLeft: Float get() = insetLeft
+
+    /** The top edge of the safe area in window points. */
+    val safeTop: Float get() = insetTop
+
+    /** The right edge of the safe area in window points, for the window's size as of the last fit. */
+    val safeRight: Float get() = pointWidth - insetRight
+
+    /** The bottom edge of the safe area in window points, for the window's size as of the last fit. */
+    val safeBottom: Float get() = pointHeight - insetBottom
+
     private var density = 1f
 
     // How far the area to fit into lies inside each edge of the window, in points, kept so that
@@ -123,6 +143,8 @@ internal class ScreenMapping(
         version++
         val pointWidth = pointsOf(pixelWidth, pixelDensity)
         val pointHeight = pointsOf(pixelHeight, pixelDensity)
+        this.pointWidth = pointWidth
+        this.pointHeight = pointHeight
         val design = designSize
         if (design == null) {
             visibleArea = Rect(0f, 0f, pointWidth, pointHeight)

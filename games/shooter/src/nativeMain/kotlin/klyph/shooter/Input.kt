@@ -5,6 +5,7 @@ import klyph.entity.Transform
 import klyph.event.WindowFocusLost
 import klyph.input.Gamepad
 import klyph.input.Input
+import klyph.input.InputDevice
 import klyph.input.axis
 import klyph.input.isJustPressed
 import klyph.math.Vec2
@@ -43,9 +44,10 @@ fun isStartPressed(input: Input): Boolean =
     input.keyboard.isJustPressed(Scancode.SPACE) || input.mouse.isJustPressed(MouseButton.LEFT) ||
         input.gamepads.isJustPressed(GamepadButton.START) || input.gamepads.isJustPressed(GamepadButton.SOUTH)
 
-/** Returns `true` if the game over screen should start another game: Space or Start. */
+/** Returns `true` if the game over screen should start another game: Space, a left click or Start. */
 fun isRetryPressed(input: Input): Boolean =
-    input.keyboard.isJustPressed(Scancode.SPACE) || input.gamepads.isJustPressed(GamepadButton.START)
+    input.keyboard.isJustPressed(Scancode.SPACE) || input.mouse.isJustPressed(MouseButton.LEFT) ||
+        input.gamepads.isJustPressed(GamepadButton.START)
 
 /** Returns `true` if Escape or a gamepad's Start went down: pause during play, resume while paused. */
 fun isPausePressed(input: Input): Boolean =
@@ -75,7 +77,9 @@ private fun Round.steerFromInput(app: App) {
     controls.setMove(x, y)
     controls.heading = aimHeading(app, gamepad)
     controls.isFiring = input.keyboard.isDown(Scancode.SPACE) || input.mouse.isDown(MouseButton.LEFT) ||
-        gamepad != null && (gamepad.isDown(GamepadButton.SOUTH) || gamepad.axis(GamepadAxis.RIGHT_TRIGGER) > Tuning.TRIGGER_THRESHOLD)
+        gamepad != null && (gamepad.isDown(GamepadButton.SOUTH) || gamepad.axis(GamepadAxis.RIGHT_TRIGGER) > Tuning.TRIGGER_THRESHOLD) ||
+        // On a touch screen aiming fires, so two thumbs on the touch gamepad can move, aim and shoot.
+        input.lastUsedDevice == InputDevice.TOUCH && gamepad != null && gamepad.rightStick != Vec2.ZERO
 }
 
 /**

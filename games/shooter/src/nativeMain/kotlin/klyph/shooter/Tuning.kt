@@ -169,6 +169,9 @@ object Tuning {
     const val HUD_MARGIN = 16f
     /** Darkening laid over the frozen game while it is paused. */
     val PAUSE_SHADE = Color.BLACK.withAlpha(0.5f)
+    /** How long the game over screen ignores a retry press, so one meant for the game does not skip the scores. */
+    val RETRY_INPUT_DELAY: Duration = 600.milliseconds
+
     /** Seconds the game over screen waits before the autopilot starts another game. */
     val AUTOPILOT_RETRY_DELAY: Duration = 1.seconds
 

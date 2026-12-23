@@ -2,7 +2,9 @@ package klyph.roller
 
 import klyph.app.AppConfig
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.runApp
+import klyph.platform.GamepadButton
 import klyph.platform.Sdl
 
 /**
@@ -17,8 +19,12 @@ import klyph.platform.Sdl
  * P or Start pauses, and so does the window going to the background. F11 switches to fullscreen
  * and back, F3 shows the engine's debug overlay, and Escape on the title screen quits.
  *
+ * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: a left stick,
+ * a JUMP button and Start in play, Start alone on the pause screen, and JUMP and Start on the
+ * other screens.
+ *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
- * here: loading, the scenery and the backdrop behind it, the controls, the camera's zoom, the sky
+ * here: loading, the touch gamepad of the screens, the scenery and the backdrop behind it, the controls, the camera's zoom, the sky
  * and the line printed at exit.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
@@ -40,6 +46,13 @@ fun main() {
     val scenes = GameScenes()
 
     runApp(config) {
+        // On a touch screen the title and end screens get JUMP and Start, which both start and go
+        // on. Play and pause have pads of their own: play adds a left stick, pause has Start alone.
+        addTouchGamepad {
+            button(GamepadButton.SOUTH, label = "JUMP")
+            button(GamepadButton.START)
+        }
+
         addSystem(Phase.STARTUP) { app ->
             startGame(app, isAutopilot)
             app.scenes.replace(scenes.title)

@@ -15,8 +15,9 @@ import kotlin.math.sin
 
 /**
  * Draws the HUD: a heart for each of the hero's hearts in the top-left corner, empty ones dimmed,
- * the level's name in the top-right corner, the score at the bottom in the middle, and the rings
- * taken in the bottom-right corner next to a ring.
+ * the rings taken next to them, the level's name at the top in the middle and the score at the
+ * bottom in the middle. The top-right and bottom corners stay clear, where a touch screen shows
+ * the touch gamepad's Start button, stick and JUMP button.
  */
 fun Run.drawHud(app: App) {
     val canvas = app.canvas
@@ -36,20 +37,25 @@ fun Run.drawHud(app: App) {
             layer = 1,
         )
     }
-    drawShadowed(app, RooftopRun.NAME, x = windowWidth - margin, y = margin + 6f, scale = Tuning.SMALL_TEXT_SCALE, align = TextAlign.RIGHT, color = Tuning.HINT_COLOR)
+    drawShadowed(
+        app, RooftopRun.NAME,
+        x = windowWidth / 2, y = margin + 6f, scale = Tuning.SMALL_TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.HINT_COLOR,
+    )
 
     val text = game.text
+    // The rings sit in the hearts' row, a ring and then the count.
+    val ringSize = Tuning.HUD_RING_SIZE
+    val ringX = margin + Tuning.MAX_HEARTS * (heartSize + 6f) + 12f + ringSize / 2
+    canvas.drawSprite(art.ring, x = ringX, y = margin + heartSize / 2, width = ringSize, height = ringSize, layer = 1)
+    text.clear()
+    text.append("x ").append(rings)
+    val textY = margin + heartSize / 2 - 4f * Tuning.TEXT_SCALE
+    drawShadowed(app, text, x = ringX + ringSize / 2 + 8f, y = textY, scale = Tuning.TEXT_SCALE, align = TextAlign.LEFT)
+
     val bottom = windowHeight - margin - 8f * Tuning.TEXT_SCALE
     text.clear()
     text.append(score)
     drawShadowed(app, text, x = windowWidth / 2, y = bottom, scale = Tuning.TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.SCORE_COLOR)
-
-    text.clear()
-    text.append(rings).append(" x")
-    val ringSize = Tuning.HUD_RING_SIZE
-    val ringX = windowWidth - margin - ringSize / 2
-    drawShadowed(app, text, x = ringX - ringSize / 2 - 8f, y = bottom, scale = Tuning.TEXT_SCALE, align = TextAlign.RIGHT)
-    canvas.drawSprite(art.ring, x = ringX, y = bottom + 4f * Tuning.TEXT_SCALE, width = ringSize, height = ringSize, layer = 1)
 }
 
 /** Draws the game's name, the hero, how to start, the best score so far and the controls. */

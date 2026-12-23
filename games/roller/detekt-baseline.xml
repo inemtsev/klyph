@@ -19,7 +19,6 @@
     <ID>MaxLineLength:Screens.kt:drawCentred(app, "Esc or Start: keep rolling", middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)</ID>
     <ID>MaxLineLength:Screens.kt:drawCentred(app, "Space or A: roll again Esc: title", middle + 4f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)</ID>
     <ID>MaxLineLength:Screens.kt:drawCentred(app, "Space or A: try again Esc: title", middle + 2.5f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)</ID>
-    <ID>MaxLineLength:Screens.kt:drawShadowed(app, RooftopRun.NAME, x = windowWidth - margin, y = margin + 6f, scale = Tuning.SMALL_TEXT_SCALE, align = TextAlign.RIGHT, color = Tuning.HINT_COLOR)</ID>
     <ID>MaxLineLength:Screens.kt:drawShadowed(app, text, x = windowWidth / 2, y = bottom, scale = Tuning.TEXT_SCALE, align = TextAlign.CENTER, color = Tuning.SCORE_COLOR)</ID>
     <ID>MaxLineLength:Screens.kt:private</ID>
     <ID>NestedBlockDepth:Painting.kt:fun paintSkyline: Image</ID>

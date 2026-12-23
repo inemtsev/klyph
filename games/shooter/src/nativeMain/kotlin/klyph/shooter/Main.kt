@@ -3,7 +3,9 @@ package klyph.shooter
 import klyph.app.AppConfig
 import klyph.app.HapticsStart
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.runApp
+import klyph.platform.GamepadButton
 import klyph.platform.Sdl
 
 /**
@@ -19,8 +21,12 @@ import klyph.platform.Sdl
  * turned down while paused. A hit on the ship taps the phone or the gamepad.
  * F3 shows the engine's debug overlay; Escape on the title screen quits.
  *
+ * On a touch screen, and with `KLYPH_TOUCH=1` on a desktop, a touch gamepad shows: two sticks and
+ * Start in play, where aiming with the touch gamepad's right stick fires, and Start alone on the
+ * other screens. On the title and game over screens a tap anywhere else starts a game too.
+ *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
- * here: loading and the line printed at exit.
+ * here: loading, the Start button of the touch gamepad and the line printed at exit.
  *
  * Environment: the `KLYPH_*` variables `AppConfig.fromEnvironment` reads, among them
  * `KLYPH_FRAMES=<n>`, `KLYPH_SECONDS=<s>`, `KLYPH_VALIDATION=1` and
@@ -42,6 +48,9 @@ fun main() {
     val scenes = GameScenes()
 
     runApp(config) {
+        // On a touch screen every screen but play, which has its own, gets a Start button.
+        addTouchGamepad { button(GamepadButton.START) }
+
         addSystem(Phase.STARTUP) { app ->
             startGame(app, isAutopilot)
             app.scenes.replace(scenes.title)

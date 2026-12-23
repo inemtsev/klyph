@@ -67,6 +67,13 @@ public class Input internal constructor(
     /** The mouse as a finger drives it. */
     private val emulated = EmulatedMouse(mouse, events, screen)
 
+    /**
+     * The on-screen gamepad that `App.addTouchGamepad` and `SceneBuilder.addTouchGamepad` declare,
+     * fed from the fingers in [handle] and once a frame in [endFrame]; while it is shown its
+     * [Gamepad] is first in [gamepads].
+     */
+    internal val touchGamepad = TouchGamepad(clock, events, connected, screen).apply { deadZone = DEFAULT_DEAD_ZONE }
+
     // The mapping the positions held were converted with, so [followScreen] can convert them again
     // when the window changes size.
     private var screenVersion = screen.version
@@ -76,9 +83,14 @@ public class Input internal constructor(
     private var screenOffsetY = screen.offsetY
 
     /**
-     * The connected gamepads, in the order they were connected. The list is a read-only view that
+     * The connected gamepads: the controllers in the order they were connected, after the touch
+     * gamepad while it is shown. The list is a read-only view that
      * the engine updates at the start of a frame as pads come and go, so a reference to it stays
-     * current.
+     * current. While a touch gamepad that `addTouchGamepad` declares is shown on the screen, it is
+     * first in the list, named `klyph touch gamepad`, and reads as any other pad: it is shown only
+     * while touch is what the player uses, so code that reads `gamepads.firstOrNull()` reads it even
+     * with a controller connected. Each time it is shown it is a new [Gamepad], as a controller
+     * unplugged and plugged in again is, so read the list each frame instead of keeping a pad.
      */
     public val gamepads: List<Gamepad> = connected
 
@@ -120,7 +132,8 @@ public class Input internal constructor(
      * its wheel scrolls, when a gamepad button goes down or a stick is pushed past [deadZone], and
      * when a finger touches the screen; moving the mouse alone changes nothing, and neither do key
      * repeat and the triggers. A click of the mouse a finger drives counts as
-     * [InputDevice.TOUCH]. It starts as [InputDevice.TOUCH] on an iPhone or iPad and under
+     * [InputDevice.TOUCH], and so does a touch gamepad's stick or button, which a finger works. It
+     * starts as [InputDevice.TOUCH] on an iPhone or iPad and under
      * [TouchSimulation.MOUSE], and as [InputDevice.KEYBOARD_MOUSE] elsewhere. No event reports a
      * change; read it where the game draws its prompt.
      *
@@ -132,9 +145,10 @@ public class Input internal constructor(
     /**
      * Decides, for a finger at the moment it touches the screen and before the mouse emulation sees
      * it, whether to keep it away from [mouse]: when it returns `true` the finger never drives the
-     * mouse, and the next finger that touches may. The engine's own controls, such as an on-screen
-     * gamepad, set it to keep the fingers that land on them from clicking; `null`, the default,
-     * keeps none away.
+     * mouse, and the next finger that touches may. It is asked only for a finger the mouse
+     * emulation would take and that [touchGamepad] did not, which keeps the fingers on its own
+     * controls away itself; an engine control of another kind sets it. `null`, the default, keeps
+     * none away.
      */
     internal var keepsFromMouse: ((Finger) -> Boolean)? = null
 
@@ -152,6 +166,7 @@ public class Input internal constructor(
             require(value >= 0f && value < 1f) { "Dead zone $value is outside 0 until 1." }
             field = value
             for (i in 0 until connected.size) connected[i].deadZone = value
+            touchGamepad.deadZone = value
         }
 
     /** Returns the connected gamepad [id], or `null` when no gamepad with that id is connected. */
@@ -304,7 +319,10 @@ public class Input internal constructor(
         val finger = (if (x.isNaN() || y.isNaN()) null else touches.pressOrNull(id, x, y)) ?: return
         lastUsedDevice = InputDevice.TOUCH
         events.publish(FingerPressed(finger, x = x, y = y))
-        if (mouseEmulation == MouseEmulation.FIRST_FINGER && emulated.driverOrNull == null && keepsFromMouse?.invoke(finger) != true) {
+        // A finger the touch gamepad takes works one of its controls, and never the mouse.
+        val isOnControl = touchGamepad.take(finger)
+        val isMouseFree = mouseEmulation == MouseEmulation.FIRST_FINGER && emulated.driverOrNull == null
+        if (isMouseFree && !isOnControl && keepsFromMouse?.invoke(finger) != true) {
             emulated.take(finger, timestamp)
         }
     }
@@ -349,7 +367,8 @@ public class Input internal constructor(
     }
 
     private fun connect(id: GamepadId, name: String) {
-        if (gamepadOrNull(id) == null) connected.add(Gamepad(id, name, deadZone, clock))
+        if (gamepadOrNull(id) != null) return
+        connected.add(Gamepad(id, name, deadZone, clock))
     }
 
     private fun disconnect(id: GamepadId) {
@@ -388,6 +407,7 @@ public class Input internal constructor(
      */
     internal fun endFrame(camera: Camera) {
         followScreen()
+        touchGamepad.update(lastUsedDevice)
         mouse.endFrame(camera)
         touches.endFrame(camera)
     }

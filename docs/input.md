@@ -299,6 +299,86 @@ addSystem(Phase.INPUT) { app ->
 }
 ```
 
+## Touch gamepad
+
+A phone has no buttons, so a game made for a gamepad declares one for the screen. `addTouchGamepad`
+on a scene's builder, or on the app for every scene without one, names the sticks and buttons the
+game reads, and klyph places and draws them:
+
+<!-- snippet: touch-gamepad -->
+```kotlin
+val play = buildScene("play") {
+    addTouchGamepad {
+        leftStick()
+        button(GamepadButton.SOUTH, label = "JUMP")
+        button(GamepadButton.START)
+    }
+    // Gamepad code as usual: it reads the touch gamepad and a controller alike.
+    addSystem(Phase.FIXED_UPDATE) { app ->
+        val pads = app.input.gamepads
+        for (pad in pads) app.world.get(player, Transform).x += pad.leftStick.x * 300f * app.time.deltaSeconds
+        if (pads.isJustPressed(GamepadButton.SOUTH)) println("Jump")
+        if (pads.isJustPressed(GamepadButton.START)) println("Pause")
+    }
+}
+scenes.push(play)
+```
+
+While it is shown, the touch gamepad is first in `input.gamepads`, named `klyph touch gamepad`, and
+reads like a controller: `leftStick` and `rightStick` with the dead zone, the buttons with their
+edges, counted in fixed steps in FIXED_UPDATE, and `GamepadConnected` when it appears. Code that
+reads any gamepad needs no change, and code that reads `gamepads.firstOrNull()` reads the touch
+gamepad even with a controller connected, since it is shown only while touch is what the player
+uses. Each time it is shown it is a new `Gamepad` with a new id, as a controller unplugged and
+plugged in again is, so read `input.gamepads` each frame rather than keep a `Gamepad`.
+
+| Control | Where it goes |
+|---|---|
+| `leftStick()` | Rests at the bottom left; jumps under a thumb anywhere in the left half. |
+| `rightStick()` | Rests left of the face buttons, or above them on a narrow screen; jumps under a thumb anywhere in the right half outside the buttons. |
+| `SOUTH`, `EAST`, `WEST`, `NORTH` | The bottom right, in a controller's diamond. |
+| `START` | A small pause button at the top right. |
+| `BACK` | A small button at the top left. |
+| `LEFT_SHOULDER`, `RIGHT_SHOULDER` | Above the left stick and above the face buttons. |
+
+A stick follows its thumb up to 48 points away, full tilt, and goes home when the thumb lifts; a
+thumb that lands near an edge gets the stick's ring moved in until all of it is on screen. A
+button goes down when a finger touches it and up when the finger lifts or slides off it; a finger
+that slides onto a button does not press it. A button's touch target is a little larger than the
+drawn circle and never under 44 points across. A label is drawn in the button in the built-in font;
+without one a button is a plain circle, and START shows a pause sign. The other buttons, such as
+the d-pad, have no place and are rejected.
+
+Everything sits inside the window's safe area and is sized in points, a stick 128 points across and
+a face button 60, so a thumb finds it at the same size whatever the design size; on a small screen
+the whole pad shrinks to fit, down to half size. It is drawn over the game and under the debug
+overlay, and laid out again when the phone turns, which releases whatever was held.
+
+Keep a phone HUD out of the corners the pad uses. At full size, measured from the safe area's
+edges and with the touch targets included:
+
+| Corner | Keep clear | Holds |
+|---|---|---|
+| Top right | 74 by 74 points | `START` |
+| Top left | 74 by 74 points | `BACK` |
+| Bottom left | 152 by 152 points, 152 by 240 with `LEFT_SHOULDER` | The left stick at rest |
+| Bottom right | 192 by 192 points, 192 by 272 with `RIGHT_SHOULDER` | The face buttons |
+| Bottom right, with a right stick | 332 wide by 192 tall, or 192 wide by 332 tall on a narrow screen | The face buttons and the right stick at rest |
+
+A held stick's ring follows the thumb anywhere in its half. Rooftop Roller keeps its hearts, rings
+and level name along the top edge between the corners and its score at the bottom in the middle,
+the same on every device.
+
+The pad is shown while `input.lastUsedDevice` is `TOUCH`, as from the start on an iPhone or iPad. A
+key press, or a press or stick push on a controller, hides it and takes it out of the list; a
+controller that only connects changes nothing. The next touch brings the pad back, and that touch
+is the game's, since the player could not see the pad. A desktop shows it only after a touch on a
+touch screen, or under touch simulation. When another scene comes on top, its pad, or the app's, takes the place of
+the old one, and whatever the old one held is released. The fingers on the pad's controls stay in
+`input.fingers` and send their finger events, but never drive the mouse, so a game that aims with
+the mouse is not pulled along by a thumb on a stick; a finger that lands outside every control
+reaches the game as before. Try it on a desktop with `-Pklyph.touch=1`, where the mouse is one finger.
+
 ## Combining devices
 
 `input.lastUsedDevice` tells which kind of device the player used last: `InputDevice.KEYBOARD_MOUSE`,
@@ -366,6 +446,9 @@ does, and `KLYPH_HAPTICS=0` (`-Pklyph.haptics=0`) turns it off for one run.
   [InputDevice](../klyph/klyph.input/-input-device/index.html)
 - [Gamepad](../klyph/klyph.input/-gamepad/index.html) and the
   [list queries](../klyph/klyph.input/is-just-pressed.html)
+- [TouchGamepadBuilder](../klyph/klyph.input/-touch-gamepad-builder/index.html),
+  [App.addTouchGamepad](../klyph/klyph.app/add-touch-gamepad.html) and
+  [SceneBuilder.addTouchGamepad](../klyph/klyph.scene/-scene-builder/add-touch-gamepad.html)
 - [Scancode](../klyph-platform/klyph.platform/-scancode/index.html),
   [KeyCode](../klyph-platform/klyph.platform/-key-code/index.html) and
   [GamepadButton](../klyph-platform/klyph.platform/-gamepad-button/index.html)

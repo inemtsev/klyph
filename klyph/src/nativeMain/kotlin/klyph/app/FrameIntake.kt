@@ -8,9 +8,10 @@ import klyph.scene.SceneStack
 import kotlin.time.Duration
 
 /**
- * Opens a frame: drops the last frame's events and input edges, takes in the platform's events,
- * then starts the frame's clocks and tells [lifecycle] that a frame's systems begin, unless the app
- * went to the background while the events came in.
+ * Opens a frame: drops the last frame's events and input edges, hands the input the top scene's
+ * touch gamepad, takes in the platform's events, then starts the frame's clocks and tells
+ * [lifecycle] that a frame's systems begin, unless the app went to the background while the
+ * events came in.
  *
  * A frame the background cuts short ends right after its events. It advances neither [time] nor
  * the scene clocks and counts as no frame, so [time] still reads as the last frame left it. What
@@ -43,6 +44,9 @@ internal class FrameIntake(
             input.beginFrame()
             hasWarned = false
         }
+        // The scene the last frame's transitions left on top declares the touch gamepad of this one,
+        // applied before the events so this frame's touches meet the new scene's controls.
+        input.touchGamepad.declare(scenes.currentOrNull?.touchGamepad, input.lastUsedDevice)
         translate()
         publishMemoryWarning()
         input.endFrame(camera)
