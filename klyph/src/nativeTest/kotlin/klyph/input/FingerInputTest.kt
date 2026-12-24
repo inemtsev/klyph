@@ -87,7 +87,7 @@ class FingerInputTest {
         // The camera shows world (0, 0) at the window's top-left corner.
         assertEquals(Vec2(10f, 20f), finger.worldPosition)
         assertEquals(listOf(FingerPressed(finger, x = 10f, y = 20f)), published<FingerPressed>())
-        assertEquals("Finger(position=Vec2(10.0, 20.0), isDown=true, isCancelled=false)", finger.toString())
+        assertEquals("Finger(position=Vec2(10.0, 20.0), isDown=true, isCancelled=false, isOnTouchGamepad=false)", finger.toString())
 
         frame()
         assertFalse(finger.isJustPressed)

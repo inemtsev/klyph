@@ -187,6 +187,13 @@ object Tuning {
     const val LINE_SPACING = 36f
     const val HUD_MARGIN = 18f
     const val HUD_ICON = 24f
+
+    /**
+     * How far from the design rectangle's right edge the score ends while the pause button shows.
+     * The button keeps a fixed size in points, so on a small phone, where a design unit is about
+     * half a point, it and its touch target reach about this far in.
+     */
+    const val HUD_PAUSE_BUTTON_MARGIN = 150f
     const val TEXT_SHADOW_OFFSET = 3f
     val TEXT_SHADOW_COLOR = Color(0x1A1430CCu)
     val HINT_COLOR = Color(0xFFF3C0FFu)

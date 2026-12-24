@@ -23,7 +23,7 @@ import klyph.render.Camera
  * change, as [Keyboard.isJustPressed] describes for keys.
  *
  * [toString] gives the position and the state, for example
- * `Finger(position=Vec2(10.0, 20.0), isDown=true, isCancelled=false)`.
+ * `Finger(position=Vec2(10.0, 20.0), isDown=true, isCancelled=false, isOnTouchGamepad=false)`.
  *
  * @sample samples.guide.InputGuide.fingers
  */
@@ -114,6 +114,22 @@ public class Finger internal constructor(
         private set
 
     /**
+     * `true` for a finger that landed on a button of the touch gamepad or took one of its sticks,
+     * `false` for every other. The pad is the one declared with [klyph.app.addTouchGamepad] or
+     * [klyph.scene.SceneBuilder.addTouchGamepad]. A game that reads [Input.fingers] itself skips
+     * these fingers, so that a press of the pad's pause button does nothing else, such as flipping
+     * the flipper on that half of the screen.
+     *
+     * It is decided as the finger touches and does not change afterwards, even when the pad is
+     * hidden or another scene's pad takes its place: a finger that slides off a button stays
+     * `true`, and one that slides onto a button stays `false` and presses nothing. A finger that
+     * lands on a button another finger holds presses nothing and is `true` too. It stays readable
+     * after the finger lifts.
+     */
+    public var isOnTouchGamepad: Boolean = false
+        internal set
+
+    /**
      * `true` in the frame the finger touched the screen in.
      *
      * Inside `Phase.FIXED_UPDATE` it answers for fixed steps instead of frames: it is `true` in the
@@ -183,7 +199,8 @@ public class Finger internal constructor(
         worldY = camera.worldYOf(x, y)
     }
 
-    override fun toString(): String = "Finger(position=$position, isDown=$isDown, isCancelled=$isCancelled)"
+    override fun toString(): String =
+        "Finger(position=$position, isDown=$isDown, isCancelled=$isCancelled, isOnTouchGamepad=$isOnTouchGamepad)"
 
     private fun vectorOf(x: Float, y: Float): Vec2 = if (x == 0f && y == 0f) Vec2.ZERO else Vec2(x, y)
 }

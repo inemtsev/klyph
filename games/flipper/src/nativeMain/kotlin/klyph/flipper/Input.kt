@@ -56,7 +56,8 @@ fun readControls(app: App) {
 /**
  * The fingers on a touch screen during a game. A finger on the left half of the screen holds the
  * left flipper, one on the right half the right flippers. While the ball waits to be launched, a
- * finger put down in the lower right quarter pulls the plunger instead, until it lifts.
+ * finger put down in the lower right quarter pulls the plunger instead, until it lifts. A finger
+ * on the touch gamepad's pause button does neither, also when it slides off the button.
  */
 class TouchControls {
     private var plungerFinger: Finger? = null
@@ -69,7 +70,7 @@ class TouchControls {
         val middleY = screen.y + screen.height / 2f
         grabPlunger(app, middleX, middleY)
         for (finger in app.input.fingers) {
-            if (finger === plungerFinger || !finger.isDown) continue
+            if (finger === plungerFinger || !finger.isDown || finger.isOnTouchGamepad) continue
             if (finger.position.x < middleX) controls.isLeftHeld = true else controls.isRightHeld = true
         }
         pullPlunger(app, controls)
@@ -78,7 +79,9 @@ class TouchControls {
     /** While the ball waits, takes a finger just put down right of ([x], [y]) and below it for the plunger. */
     private fun grabPlunger(app: App, x: Float, y: Float) {
         if (plungerFinger != null || !app.match.isAwaitingLaunch) return
-        plungerFinger = app.input.fingers.firstOrNull { it.isJustPressed && it.position.x >= x && it.position.y >= y }
+        plungerFinger = app.input.fingers.firstOrNull {
+            it.isJustPressed && !it.isOnTouchGamepad && it.position.x >= x && it.position.y >= y
+        }
     }
 
     /** Holds the plunger in [controls] while its finger is down, and forgets the finger once it is up. */
@@ -108,11 +111,16 @@ val App.isTouch: Boolean get() = input.lastUsedDevice == InputDevice.TOUCH
 
 // Menu keys and taps. Every check is for a press this frame, so holding a key does not run through screens.
 
-/** Returns `true` if a finger touched the screen this frame. The loop is by index, so asking in every frame allocates nothing. */
+/**
+ * Returns `true` if a finger touched the screen this frame, not counting one on the touch gamepad,
+ * whose button says what it asks for itself. The loop is by index, so asking in every frame
+ * allocates nothing.
+ */
 fun isTapped(input: Input): Boolean {
     val fingers = input.fingers
     for (index in fingers.indices) {
-        if (fingers[index].isJustPressed) return true
+        val finger = fingers[index]
+        if (finger.isJustPressed && !finger.isOnTouchGamepad) return true
     }
     return false
 }

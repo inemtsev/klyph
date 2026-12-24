@@ -17,7 +17,7 @@ import klyph.render.DesignSize
  * Escape, P or Start pauses, F11 switches to fullscreen and back, and Escape on the title quits.
  * On a touch screen a finger on the left half of the screen holds the left flipper and one on the
  * right half the right ones, a finger put down in the lower right while the ball waits pulls the
- * plunger, and a tap starts a game and resumes a paused one.
+ * plunger, the button at the top right pauses, and a tap starts a game and resumes a paused one.
  *
  * The table is a `klyph-physics` world: the ball, the flippers and the gate are rigid bodies, the
  * flippers turn on hinges driven by motors, and the lanes, the saucer and the drain are sensors.

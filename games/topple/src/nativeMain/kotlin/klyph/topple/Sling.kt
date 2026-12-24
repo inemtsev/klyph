@@ -18,20 +18,28 @@ import kotlin.math.sqrt
 // letting go to throw, and drawing its bands, the stone in its pouch and the dotted arc that shows
 // where a throw will go.
 
+/** Whether the sling is still pulled by a button, the keys' or a gamepad's, that is no longer held. */
+private val Round.isButtonPullReleased: Boolean
+    get() = sling.isPulling && !sling.isHeldByMouse && !game.controls.isPullHeld
+
 /**
  * Play scene UPDATE system: while a stone sits in the sling, aims and throws it. The mouse, which a
  * finger drives on a phone, takes hold with a press near the pouch, aims and pulls by dragging back
  * and throws on release; the keys and gamepads turn the aim and pull back while their button is
  * held, and throw when it is let go. A pull cut off by the system, rather than let go by the player,
  * puts the stone back: the window losing focus, a phone's app no longer being the active one, a
- * gamepad unplugged, or a touch taken away. The autopilot moves the sling itself.
+ * gamepad unplugged while its button pulls, or a touch taken away. The autopilot moves the sling
+ * itself.
  */
 fun Round.aimSling(app: App) {
     if (state != RoundState.AIMING || game.isAutopilot) return
     // Losing the focus lets go of every button and key, and the pause it asks for opens only after
     // this frame. A gamepad that is unplugged takes its held button with it. Neither is a throw,
-    // and no moment to take hold of the sling either.
-    if (!app.isActive || app.events.any<WindowFocusLost>() || app.events.any<GamepadDisconnected>()) {
+    // and no moment to take hold of the sling either. The touch gamepad also disconnects, when a
+    // mouse click or a key hides it, and that click has to take hold of the sling, so a disconnect
+    // counts only when it let go of a button's pull.
+    val isUnplugged = isButtonPullReleased && app.events.any<GamepadDisconnected>()
+    if (!app.isActive || app.events.any<WindowFocusLost>() || isUnplugged) {
         sling.putBack()
         return
     }
