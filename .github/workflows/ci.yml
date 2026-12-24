@@ -38,6 +38,8 @@ jobs:
       - uses: ./.github/actions/setup-klyph
 
       # detekt and its custom-rule tests are OS-independent JVM checks and run on Linux.
+      # On a Mac, check also compiles the main and test sources of the engine modules and samples
+      # for both iOS targets, and the games for the iOS Simulator. It runs no simulator test.
       - name: Test and link
         run: >-
           ./gradlew
@@ -65,19 +67,42 @@ jobs:
           path: build/screenshots/
           if-no-files-found: error
 
+      # What the two iOS steps below run on, so that a missing runtime or device explains itself.
+      - name: Show Xcode and the iOS Simulator
+        run: |
+          xcodebuild -version
+          xcrun simctl list runtimes
+          xcrun simctl list devices available
+
+      # The engine's tests and the samples, on the iOS Simulator. The targets property is what links
+      # the simulator's test binaries: without it these tasks are disabled and the step passes
+      # having run nothing. It reuses what check compiled.
+      - name: Test in the iOS Simulator
+        run: >-
+          ./gradlew
+          -Pklyph.targets=host,iosSimulatorArm64
+          :klyph-platform:iosSimulatorArm64Test
+          :klyph:iosSimulatorArm64Test
+          :klyph-physics:iosSimulatorArm64Test
+          :samples:iosSimulatorArm64Test
+
+      # Writes a game's Xcode project and builds it with xcodebuild into an unsigned simulator app.
+      # No game is run in the simulator, because SDL's GPU API does not start there
+      # (libsdl-org/SDL#16930). When it does, a step here would install the app, run it for some
+      # frames with a screenshot, and read a marker line from its log, since simctl launch returns
+      # no exit code.
+      - name: Build an iOS Simulator app
+        run: ./gradlew :games:squish:assembleIosSimulator
+
       # Builds the klibs of every target, the two iOS ones included, and the cinterop klibs (the
       # iOS ones against the SDL3.xcframework the plugin fetches), publishes them and the Gradle
       # plugin to ~/.m2, and runs the plugin's unit and TestKit tests on the same warm daemon.
       # Unsigned: signing runs only when signingInMemoryKey is set, and CI has none.
-      # The samples are not published, so their iOS compilation is named here: without it no
-      # step of CI would compile them for iOS. No test runs in the iOS Simulator in CI yet.
       - name: Publish to mavenLocal and test Gradle plugin
         run: >-
           ./gradlew
           publishToMavenLocal
           -Pklyph.targets=all
-          :samples:compileTestKotlinIosArm64
-          :samples:compileTestKotlinIosSimulatorArm64
           :klyph-gradle-plugin:check
           :klyph-gradle-plugin:publishToMavenLocal
           -x :klyph-gradle-plugin:detekt
@@ -95,6 +120,11 @@ jobs:
           KLYPH_CONSUMER_RUN: "0"
         run: tools/consumer-test.sh local
 
+      # The same outside project with an ios { } block, built into an unsigned iOS Simulator app
+      # from the artifacts in ~/.m2, and the .app checked for its executable, assets and SDL3.
+      - name: iOS consumer test
+        run: tools/consumer-test.sh ios local
+
       - name: Upload test reports
         if: failure()
         uses: actions/upload-artifact@v7
@@ -103,6 +133,7 @@ jobs:
           path: |
             **/build/reports/tests/
             **/build/test-results/
+            games/squish/build/klyph/ios/logs/
           if-no-files-found: ignore
 
   linux:

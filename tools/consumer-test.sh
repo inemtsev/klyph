@@ -3,9 +3,12 @@
 # klyph plugin line, the klyph { } block and the engine and physics dependencies, resolved from
 # published artifacts, plus one file that calls klyph-physics so its klib is compiled against.
 # Runs the autopilot, builds the distribution zip and checks what the zip holds.
+# With `ios` first, the project also gets an ios { } block, and instead of all that the script
+# builds its unsigned iOS Simulator app and checks what the .app holds. It needs a Mac with Xcode.
 #
 #   tools/consumer-test.sh local [version]     # mavenLocal() first, then Maven Central
 #   tools/consumer-test.sh central [version]   # Maven Central and the Gradle Plugin Portal only
+#   tools/consumer-test.sh ios local|central [version]
 #
 # The version defaults to the one in the root build.gradle.kts. For `local`, publish first:
 #   ./gradlew publishToMavenLocal -Pklyph.targets=all
@@ -14,17 +17,22 @@
 # Environment:
 #   SDL3_PREFIX=<folder>   passed to the build as sdl3.prefix (CI on Linux and Windows sets it).
 #   KLYPH_CONSUMER_RUN=0   links the debug executable instead of running it, for machines with no
-#                          display or GPU, such as CI runners.
+#                          display or GPU, such as CI runners. `ios` runs no game either way.
 #
 # The project goes to ${TMPDIR:-/tmp}/klyph-consumer-<pid>/; it is deleted when every check
 # passes and kept for inspection when one fails. Exits non-zero on any failure.
 set -euo pipefail
 
 usage() {
-    echo "Usage: $0 local|central [version]" >&2
+    echo "Usage: $0 [ios] local|central [version]" >&2
     exit 2
 }
 
+platform=desktop
+if [[ "${1:-}" == ios ]]; then
+    platform=ios
+    shift
+fi
 [[ $# -ge 1 && $# -le 2 ]] || usage
 mode="$1"
 case "$mode" in
@@ -44,6 +52,10 @@ case "$(uname -s)" in
     MINGW* | MSYS* | CYGWIN*) target=mingwX64; executable=shooter.exe; library='SDL3\.dll' ;;
     *) echo "Unsupported host $(uname -s)." >&2; exit 1 ;;
 esac
+if [[ "$platform" == ios && "$target" != macosArm64 ]]; then
+    echo "The iOS consumer test needs a Mac with Xcode; this host is $(uname -s)." >&2
+    exit 1
+fi
 # Task-name spelling of the target (macosArm64 -> MacosArm64); macOS ships bash 3.2, without ${x^}.
 Target="$(printf '%s' "${target:0:1}" | tr '[:lower:]' '[:upper:]')${target:1}"
 
@@ -77,6 +89,9 @@ gradle() {
     fi
 }
 
+# What the last lines say the test passed on.
+if [[ "$platform" == ios ]]; then built_for=iosSimulatorArm64; else built_for="$target"; fi
+
 echo "Consumer test: klyph $version from $mode, host $target, in $dir"
 
 cp -R "$repo/games/shooter/src" "$dir/src"
@@ -104,9 +119,20 @@ ${local_repository}        mavenCentral()
 rootProject.name = "shooter"
 EOF
 
+if [[ "$platform" == ios ]]; then
+    klyph_block='klyph {
+    entryPoint = "klyph.shooter.main"
+    ios {
+        bundleId = "com.example.shooter"
+    }
+}'
+else
+    klyph_block='klyph { entryPoint = "klyph.shooter.main" }'
+fi
+
 cat > "$dir/build.gradle.kts" <<EOF
 plugins { id("com.eventslooped.klyph") version "$version" }
-klyph { entryPoint = "klyph.shooter.main" }
+$klyph_block
 kotlin {
     sourceSets.nativeMain.dependencies {
         implementation("com.eventslooped.klyph:klyph:$version")
@@ -141,6 +167,27 @@ KT
 
 verified=()
 
+# Lists what was checked and deletes the project.
+passed() {
+    echo "Consumer test passed for klyph $version from $mode on $built_for:"
+    for line in "${verified[@]}"; do echo "  - $line"; done
+    rm -rf "$dir"
+}
+
+if [[ "$platform" == ios ]]; then
+    gradle ios assembleIosSimulator
+    app="$dir/build/klyph/ios/derived/Build/Products/Release-iphonesimulator/shooter.app"
+    [[ -d "$app" ]] || fail "assembleIosSimulator produced no $app."
+    [[ -f "$app/shooter" ]] || fail "$app has no executable shooter."
+    [[ -f "$app/assets/ship.png" ]] || fail "$app has no assets/ship.png."
+    [[ -f "$app/Frameworks/SDL3.framework/SDL3" ]] || fail "$app has no SDL3.framework in Frameworks/."
+    bundle_id="$(plutil -extract CFBundleIdentifier raw -o - "$app/Info.plist" || true)"
+    [[ "$bundle_id" == com.example.shooter ]] || fail "$app/Info.plist holds the bundle id '$bundle_id', not com.example.shooter."
+    verified+=("shooter.app holds shooter, assets/ship.png, Frameworks/SDL3.framework and the bundle id $bundle_id")
+    passed
+    exit 0
+fi
+
 if [[ "${KLYPH_CONSUMER_RUN:-1}" == 0 ]]; then
     gradle build "linkDebugExecutable$Target" distribute
     [[ -f "$dir/build/bin/$target/debugExecutable/$executable" ]] || fail "linkDebugExecutable$Target produced no $executable."
@@ -169,6 +216,4 @@ grep -Eq "(^|[[:space:]])$folder_pattern/assets/ship\.png\$" <<< "$listing" || f
 grep -Eq "(^|[[:space:]])$folder_pattern/$library\$" <<< "$listing" || fail "$zip has no SDL3 library in $folder/."
 verified+=("$(basename "$zip") holds $folder/$executable, $folder/assets/ship.png and the SDL3 library ($(grep -Eo "$folder_pattern/$library\$" <<< "$listing" | head -n 1 | sed "s|^$folder/||"))")
 
-echo "Consumer test passed for klyph $version from $mode on $target:"
-for line in "${verified[@]}"; do echo "  - $line"; done
-rm -rf "$dir"
+passed
