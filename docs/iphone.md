@@ -6,10 +6,8 @@ ID and no knowledge of iOS development. You set up the Mac and the phone once, a
 says at each step what is still missing. After that, `./gradlew runIosDevice` builds the game,
 installs it and starts it.
 
-Running on an iPhone is new in klyph 1.6, whose pre-release `1.6.0-alpha01` is on Maven Central. The
-pre-release does everything up to [What differs on a phone](#what-differs-on-a-phone), except the
-`orientation` setting. Of that last part it has `app.storage`, `onSuspend` and the rule about code
-after `runApp`; the rest comes with the 1.6 release.
+Running on an iPhone is new in klyph 1.6, whose pre-release `1.6.0-alpha02` is on Maven Central and
+does everything on this page. What it adds can still change before the 1.6 release.
 
 ## What you need
 
@@ -36,14 +34,14 @@ dependency to the pre-release and add an `ios { }` block with a bundle id, the n
 your app by:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.6.0-alpha01" }
+plugins { id("com.eventslooped.klyph") version "1.6.0-alpha02" }
 klyph {
     entryPoint = "mygame.main"
     ios {
         bundleId = "com.example.mygame"
     }
 }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0-alpha01") } }
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0-alpha02") } }
 ```
 
 Replace `com.example` with a domain or a name of your own. A bundle id belongs to the first Apple
@@ -135,10 +133,9 @@ klyph {
 }
 ```
 
-Without an `icon` the app has the system's blank one. `orientation` needs the 1.6 release; with
-`1.6.0-alpha01` the app turns with the phone. The fourth, `teamId`, sets the team in the build file.
-The `klyph.ios.teamId` line from the setup wins over it and stays out of the repository, so prefer
-the line.
+Without an `icon` the app has the system's blank one. The fourth, `teamId`, sets the team in the
+build file. The `klyph.ios.teamId` line from the setup wins over it and stays out of the repository,
+so prefer the line.
 
 The block does not get in the way on Windows and Linux, where the game builds for the desktop as
 before and only the iOS tasks stop. A game split into modules needs one more line in each library
