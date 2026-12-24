@@ -386,8 +386,11 @@ aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page;
 `check`. The guide pages under `docs/` (`docs/iphone.md` is the walkthrough for a phone) are rendered by the root `renderGuide` task into
 `build/guide/` and copied by `installGuide` into `build/dokka/html/guide/`; their Kotlin snippets
 are checked against `samples/src/nativeTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
-part of `check`. The published javadoc jars hold
-the same Dokka HTML. `.github/workflows/docs.yml` deploys the site to GitHub Pages and
+part of `check`. Of a module's published
+javadoc jars only the root artifact's (`klyph`, not `klyph-macosarm64`) holds its Dokka HTML; each
+target's holds `config/javadoc-jar/README.md`, which says where to find it, because Maven Central
+wants a javadoc jar on every artifact and limits the bytes released in a month
+(`klyph.publish`). `.github/workflows/docs.yml` deploys the site to GitHub Pages and
 `.github/workflows/release.yml` publishes to Maven Central, both on `v*` tags; a pre-release tag
 (one with a `-`, such as `v1.6.0-alpha01`) publishes and leaves the site as it is.
 

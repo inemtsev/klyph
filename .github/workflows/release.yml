@@ -47,7 +47,7 @@ jobs:
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
 
-      # Every target's klibs, sources and Dokka javadoc jars, signed, uploaded and released.
+      # Every target's klibs and sources and each module's Dokka javadoc jar, signed, uploaded and released.
       - name: Publish klyph and klyph-platform to Maven Central
         env:
           ORG_GRADLE_PROJECT_mavenCentralUsername: ${{ secrets.MAVEN_CENTRAL_USERNAME }}
