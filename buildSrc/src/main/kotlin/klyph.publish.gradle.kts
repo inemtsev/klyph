@@ -6,6 +6,13 @@
 // signingInMemoryKey and signingInMemoryKeyPassword for the signatures. Without
 // signingInMemoryKey the publications are not signed, so publishToMavenLocal works in CI; the
 // Central Portal rejects unsigned uploads, so a release needs the key.
+//
+// Maven Central limits how many bytes an organization releases in a month, and wants a javadoc jar
+// on every publication. The Dokka HTML is the same for all of a module's publications, so only the
+// root one, kotlinMultiplatform, carries it, and each target's jar holds a note saying where it is.
+
+import com.vanniktech.maven.publish.JavadocJar
+import com.vanniktech.maven.publish.KotlinMultiplatform
 
 plugins {
     id("klyph.native")
@@ -45,6 +52,9 @@ gradle.taskGraph.whenReady {
 val signingKeyPresent: Boolean = !providers.gradleProperty("signingInMemoryKey").orNull.isNullOrBlank()
 
 mavenPublishing {
+    // The plugin's javadoc jar option applies to every publication alike, so the jars are added
+    // below instead.
+    configure(KotlinMultiplatform(javadocJar = JavadocJar.None()))
     publishToMavenCentral()
     if (signingKeyPresent) signAllPublications()
 
@@ -75,4 +85,22 @@ mavenPublishing {
             developerConnection.set("scm:git:ssh://git@github.com/inemtsev/klyph.git")
         }
     }
+}
+
+val javadocNote: File = rootDir.resolve("config/javadoc-jar/README.md")
+
+publishing.publications.withType<MavenPublication>().configureEach {
+    val publicationName = name
+    // One jar task and file name per publication, as the plugin does itself, so that no two
+    // publications sign or upload the same file.
+    val javadocJar = tasks.register<Jar>("${publicationName}JavadocJar") {
+        archiveBaseName = "${project.name}-$publicationName"
+        archiveClassifier = "javadoc"
+        if (publicationName == "kotlinMultiplatform") {
+            from(tasks.named("dokkaGeneratePublicationHtml"))
+        } else {
+            from(javadocNote)
+        }
+    }
+    artifact(javadocJar)
 }

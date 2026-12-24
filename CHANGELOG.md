@@ -66,6 +66,7 @@ All notable changes to klyph are recorded here. The format follows
 - The shooter runs on an iPhone, pauses there when covered, keeps its best score between runs and scales with its window.
 - Rooftop Roller plays on an iPhone with touch, and keeps its best score between runs.
 - On an iPhone or iPad Silent mode now mutes the game, which `1.6.0-alpha01` did not.
+- The API reference is in the javadoc jar of `klyph`, `klyph-platform` and `klyph-physics` only; the per-target artifacts' javadoc jars hold a note saying where it is.
 
 ## [1.5.0] - 2026-12-09
 
