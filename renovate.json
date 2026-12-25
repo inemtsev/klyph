@@ -1,10 +1,23 @@
 {
   "$schema": "https://docs.renovatebot.com/renovate-schema.json",
-  "extends": ["config:recommended"],
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigestsToSemver"],
   "schedule": ["* 0-5 * * 1"],
-  "dependencyDashboard": true,
-  "enabledManagers": ["gradle", "gradle-wrapper", "github-actions"],
+  "dependencyDashboard": { "enabled": true },
+  "automerge": false,
+  "enabledManagers": ["gradle", "gradle-wrapper", "github-actions", "custom.regex"],
   "ignorePaths": ["tools/template/**"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "The SDL3 release the Gradle plugin downloads.",
+      "managerFilePatterns": ["/^klyph-gradle-plugin/src/main/kotlin/com/eventslooped/klyph/gradle/Sdl3Release\\.kt$/"],
+      "matchStrings": ["DEFAULT_VERSION: String = \"(?<currentValue>[^\"]+)\""],
+      "depNameTemplate": "SDL3",
+      "packageNameTemplate": "libsdl-org/SDL",
+      "datasourceTemplate": "github-releases",
+      "extractVersionTemplate": "^release-(?<version>.+)$"
+    }
+  ],
   "packageRules": [
     {
       "description": "Kotlin, its Gradle plugins and the Kotlin Gradle plugin move together.",
@@ -15,6 +28,18 @@
       "description": "The detekt Gradle plugin and the detekt artifacts it resolves.",
       "matchPackageNames": ["dev.detekt*", "io.gitlab.arturbosch.detekt*"],
       "groupName": "detekt"
+    },
+    {
+      "description": "Actions are pinned to commit SHAs, whose updates come in one PR.",
+      "matchManagers": ["github-actions"],
+      "matchDepTypes": ["action"],
+      "groupName": "GitHub Actions"
+    },
+    {
+      "description": "SDL3 is only listed on the dashboard: Renovate cannot update the SHA-256 hashes, so tools/bump-sdl3.sh makes the change.",
+      "matchDepNames": ["SDL3"],
+      "dependencyDashboardApproval": true,
+      "prBodyNotes": ["This PR changes the version only. Run `tools/bump-sdl3.sh {{{newVersion}}}` for the hashes before merging."]
     }
   ]
 }
