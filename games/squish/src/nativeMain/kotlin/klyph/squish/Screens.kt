@@ -2,7 +2,6 @@ package klyph.squish
 
 import klyph.app.App
 import klyph.app.visibleArea
-import klyph.input.InputDevice
 import klyph.platform.Color
 import klyph.render.DrawSpace
 import klyph.text.TextAlign
@@ -62,7 +61,8 @@ fun drawSwatter(app: App) {
  * Draws the round's score in the top-left corner of the design rectangle, the time left as a bar
  * across its top, and the food that is left in its top-right corner, greyed out once eaten. The
  * HUD is in design units, so it keeps its share of the window at any size, and inside the design
- * rectangle, so a phone's notch and rounded corners never cover it.
+ * rectangle, so a phone's notch and rounded corners never cover it. While the player last used a
+ * finger, the food stops short of the top-right corner, where the pause button is.
  */
 fun Round.drawHud(app: App) {
     val text = game.text
@@ -84,7 +84,8 @@ fun Round.drawHud(app: App) {
     drawShadowed(app, text, x = barX + barWidth + margin / 2, y = top, scale = Tuning.TEXT_SCALE)
 
     val icon = Tuning.FOOD_ICON_SIZE
-    var x = Tuning.WORLD_WIDTH - margin - icon / 2
+    val right = Tuning.WORLD_WIDTH - if (isTouch(app)) Tuning.HUD_PAUSE_BUTTON_MARGIN else margin
+    var x = right - icon / 2
     for (index in food.indices.reversed()) {
         val piece = app.world.getOrNull(food[index], Food) ?: continue
         canvas.drawSprite(
@@ -100,18 +101,20 @@ fun Round.drawHud(app: App) {
     }
 }
 
-/** Draws the game's name, what to do, how to start, the best score so far and the small print. */
+/** Draws the game's name, what to do, how to start, the best score so far and, except on touch, the small print. */
 fun drawTitle(app: App) {
     val game = app.game
     val height = Tuning.WORLD_HEIGHT
     drawCentred(app, "BUG SQUISH!", height * 0.08f, scale = Tuning.TITLE_TEXT_SCALE, color = Tuning.TITLE_COLOR)
     drawCentred(app, "Squish the bugs before they eat the picnic!", height * 0.08f + 2.2f * Tuning.LINE_SPACING, scale = Tuning.SMALL_TEXT_SCALE)
-    drawCentred(app, "Click or press A to play", height * 0.8f, scale = Tuning.TEXT_SCALE)
+    drawCentred(app, if (isTouch(app)) "Tap to play" else "Click or press A to play", height * 0.8f, scale = Tuning.TEXT_SCALE)
     if (game.bestScore > 0) {
         game.text.clear()
         game.text.append("Best ").append(game.bestScore)
         drawCentred(app, game.text, height * 0.8f + Tuning.LINE_SPACING, scale = Tuning.SMALL_TEXT_SCALE)
     }
+    // The small print names only the mouse and keys.
+    if (isTouch(app)) return
     drawCentred(
         app,
         "Mouse, arrows and Space, or a gamepad    Esc: pause and quit    F3: debug",
@@ -127,7 +130,7 @@ fun drawPause(app: App) {
     app.resources.getOrNull<Round>()?.drawHud(app)
     val middle = Tuning.WORLD_HEIGHT / 2f
     drawCentred(app, "Paused", middle - 2 * Tuning.LINE_SPACING, scale = Tuning.BIG_TEXT_SCALE)
-    val hint = if (app.input.lastUsedDevice == InputDevice.TOUCH) "Tap to keep playing" else "Click or press Esc to keep playing"
+    val hint = if (isTouch(app)) "Tap to keep playing" else "Click or press Esc to keep playing"
     drawCentred(app, hint, middle + Tuning.LINE_SPACING / 2, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
 }
 
@@ -152,8 +155,9 @@ fun drawEnd(app: App) {
     text.append("Best ").append(game.bestScore)
     drawCentred(app, text, middle + 2 * spacing, scale = Tuning.SMALL_TEXT_SCALE)
     if (app.time.elapsed - game.endedAt >= Tuning.END_INPUT_DELAY) {
-        drawCentred(app, "Click or press A to play again", middle + 3.5f * spacing, scale = Tuning.TEXT_SCALE, color = Tuning.HINT_COLOR)
-        drawCentred(app, "Esc: title", middle + 5f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
+        val again = if (isTouch(app)) "Tap to play again" else "Click or press A to play again"
+        drawCentred(app, again, middle + 3.5f * spacing, scale = Tuning.TEXT_SCALE, color = Tuning.HINT_COLOR)
+        if (!isTouch(app)) drawCentred(app, "Esc: title", middle + 5f * spacing, scale = Tuning.SMALL_TEXT_SCALE, color = Tuning.HINT_COLOR)
     }
 }
 

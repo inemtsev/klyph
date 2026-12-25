@@ -4,6 +4,7 @@ import klyph.app.AppConfig
 import klyph.app.HapticsStart
 import klyph.app.Phase
 import klyph.app.runApp
+import klyph.input.MouseEmulation
 import klyph.platform.CursorMode
 import klyph.platform.Sdl
 import klyph.render.DesignSize
@@ -11,13 +12,15 @@ import klyph.render.DesignSize
 /**
  * Bug Squish, a game for young children. Bugs crawl over a picnic blanket toward a cake and two
  * slices of watermelon; squish them with the fly swatter before they take a bite. The mouse moves
- * the swatter and a click (or a tap) swats; the arrow keys, WASD, a gamepad's left stick or d-pad
- * move it too, and Space, Enter or the south button swat. A round lasts a minute or until the
- * food is gone, and bugs come faster and more often as it goes on. Escape, P or Start pauses, and
- * so does the window going to the background or, on a phone, the app stopping being the active one;
- * a tap, a click or one of those keys resumes. The system's cursor is hidden over the window,
- * since the swatter is the pointer. F11 switches to fullscreen and back, F3 shows the engine's
- * debug overlay, and Escape on the title screen quits. A swat taps the phone or the gamepad.
+ * the swatter and a click swats; the arrow keys, WASD, a gamepad's left stick or d-pad move it
+ * too, and Space, Enter or the south button swat. On a touch screen every finger swats where it
+ * lands, and dragging the last one moves the swatter. A round lasts a minute or until the food is
+ * gone, and bugs come faster and more often as it goes on. Escape, P, Start or on touch the pause
+ * button pauses, and so does the window going to the background or, on a phone, the app stopping
+ * being the active one; a tap, a click or one of those keys resumes. The system's cursor is hidden
+ * over the window, since the swatter is the pointer. F11 switches to fullscreen and back, F3 shows
+ * the engine's debug overlay, and Escape on the title screen quits. A swat taps the phone or the
+ * gamepad.
  *
  * The screens are the scenes of [GameScenes]. Only what runs on every screen is added to the app
  * here: loading, the blanket and the swatter and the line printed at exit. The camera needs no
@@ -41,6 +44,8 @@ fun main() {
             designSize = DesignSize(Tuning.WORLD_WIDTH.toInt(), Tuning.WORLD_HEIGHT.toInt()),
             // The swatter is the pointer, so the system's arrow stays out of the way.
             cursor = CursorMode.HIDDEN,
+            // The game reads every finger itself, so no tap also arrives as a click.
+            mouseEmulation = MouseEmulation.NONE,
             // The autopilot is a test run, so it taps no phone or gamepad.
             haptics = if (isAutopilot) HapticsStart.DISABLED else HapticsStart.ENABLED,
         ),

@@ -69,9 +69,9 @@ object Tuning {
     const val SPEED_FACTOR_START = 1f
     const val SPEED_FACTOR_END = 1.8f
     const val MAX_BUGS = 16
-    /** Bugs appear this far outside the edge of the world. */
+    /** Bugs appear this far outside what the screen shows. */
     const val SPAWN_MARGIN = 50f
-    /** A bug that has eaten is removed once this far outside the world. */
+    /** A bug that has eaten is removed once this far outside what the screen shows. */
     const val EXIT_MARGIN = 80f
     /** A bug that has eaten runs off this much faster than it came. */
     const val FULL_SPEED_FACTOR = 1.4f
@@ -134,6 +134,12 @@ object Tuning {
     const val SMALL_TEXT_SCALE = 2f
     const val LINE_SPACING = 40f
     const val HUD_MARGIN = 20f
+    /**
+     * How far from the design rectangle's right edge the food icons end while the pause button
+     * shows. The button keeps a fixed size in points, so on a small phone, where a design unit is
+     * about half a point, it and its touch target reach about this far in.
+     */
+    const val HUD_PAUSE_BUTTON_MARGIN = 150f
     const val TEXT_SHADOW_OFFSET = 3f
     val TEXT_SHADOW_COLOR = Color(red = 0.15f, green = 0.1f, blue = 0.2f, alpha = 0.8f)
     val HINT_COLOR = Color(red = 1f, green = 0.95f, blue = 0.75f)
