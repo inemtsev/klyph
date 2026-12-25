@@ -297,8 +297,8 @@ touch on the Mac with `./gradlew run -Pklyph.touch=1`.
 
 A game that reads a gamepad plays on the phone once you declare the sticks and buttons it uses. klyph
 draws them on the screen and lists them as a gamepad in `app.input.gamepads`. The ship of
-[Getting started](getting-started.md) already reads a gamepad's left stick, so this line in its setup
-block is all it needs:
+[Getting started](getting-started.md) has its stick already. If your own game reads a gamepad's left
+stick and has no stick on the screen yet, add this line to its setup block:
 
 <!-- snippet: touch-gamepad -->
 ```kotlin
@@ -311,8 +311,10 @@ hit, call `app.haptics.play()`. See Touch gamepad and Haptics in [Input](input.m
 ### A design size
 
 A phone's screen is small in points: an iPhone 17 Pro held sideways is 874 by 402. A game laid out
-for a 1280 by 720 window shows only a part of itself there. Give the game a design size, and klyph
-scales what you draw to fit any screen:
+for a 1280 by 720 window shows only a part of itself there. With a design size, klyph scales what
+you draw to fit any screen. The ship of [Getting started](getting-started.md) has one already. In a
+game of your own without one, add `designSize` to the `AppConfig` and place things in the design's
+units, as the ship does here:
 
 <!-- snippet: design-size -->
 ```kotlin
