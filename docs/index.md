@@ -16,7 +16,8 @@ the same list.
 3. <a href="guide/entities-systems-and-scenes.html">Entities, systems and scenes</a>: the world, phases and
    the order of a frame, the fixed step, scenes, `Lifetime`, `Fade`, resources and events.
 4. <a href="guide/input.html">Input</a>: the keyboard by position and by label, the mouse in points and in
-   the world, and gamepads.
+   the world, fingers on a touch screen, gamepads, the sticks and buttons klyph draws on a phone's
+   screen, and haptics.
 5. <a href="guide/audio.html">Audio</a>: sound effects with pitch and pan, music with fades, volumes and
    running without a device.
 6. <a href="guide/collisions-and-particles.html">Collisions and particles</a>: colliders, layers, `Overlap`
