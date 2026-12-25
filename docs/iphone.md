@@ -70,9 +70,10 @@ sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
 
 ### Your Apple ID in Xcode
 
-In Xcode, open Settings from the Xcode menu, go to Accounts and sign in with your Apple ID. Then
-press Manage Certificates there and add an Apple Development certificate. The next
-`checkIosSetup` shows it with your team, which for a free Apple ID is a team of one with your name:
+In Xcode, open Settings from the Xcode menu, go to Apple Accounts (Accounts in older versions of
+Xcode) and sign in with your Apple ID. Then press Manage Certificates there and add an Apple
+Development certificate. The next `checkIosSetup` shows it with your team, which for a free Apple ID
+is a team of one with your name:
 
 ```
 ok      Signing certificate: team ABCDE12345 (Jane Doe), valid until 2027-12-09.
@@ -112,8 +113,9 @@ Keep the phone unlocked and run:
 ./gradlew runIosDevice
 ```
 
-The task builds the game, installs it and tries to start it. The phone refuses the first time,
-because it does not trust you as a developer yet, and the task stops with a message that begins
+The task builds the game, installs it and tries to start it. The first build also downloads SDL
+for iOS, once. The phone refuses the first time, because it does not trust you as a developer yet,
+and the task stops with a message that begins
 `The phone refused to start com.example.mygame for its signature, entitlements or profile.` The icon
 is on the home screen by then. On the phone, open Settings, General, VPN & Device Management, tap the
 Apple Development entry and tap Trust. The phone must be online for that. Run the task again, and
@@ -135,10 +137,10 @@ klyph {
 }
 ```
 
-Without an `icon` the app has the system's blank one. `orientation` needs the 1.6 release; with
-`1.6.0-alpha01` the app turns with the phone. The fourth, `teamId`, sets the team in the build file.
-The `klyph.ios.teamId` line from the setup wins over it and stays out of the repository, so prefer
-the line.
+Without an `icon` the app has the system's blank one. `orientation` needs the 1.6 release: leave
+the line out with `1.6.0-alpha01`, where the app turns with the phone. The fourth, `teamId`, sets
+the team in the build file. The `klyph.ios.teamId` line from the setup wins over it and stays out of
+the repository, so prefer the line.
 
 The block does not get in the way on Windows and Linux, where the game builds for the desktop as
 before and only the iOS tasks stop. A game split into modules needs one more line in each library
@@ -355,8 +357,8 @@ a moment on the way. [Shipping](shipping.md#saving) has the code.
 
 The game goes quiet in Silent mode, and music the player has on from another app keeps playing under
 the game's sound. A game that is about its sound can ask to be heard in Silent mode with
-`AudioCategory.PLAYBACK`. A call or an alarm stops the sound, and klyph brings it back afterwards. See
-On an iPhone in [Audio](audio.md#on-an-iphone).
+`AppConfig(audio = AudioConfig(category = AudioCategory.PLAYBACK))`. A call or an alarm stops the
+sound, and klyph brings it back afterwards. See On an iPhone in [Audio](audio.md#on-an-iphone).
 
 ### The end of main
 
