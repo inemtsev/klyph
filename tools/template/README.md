@@ -33,8 +33,9 @@ You need a Mac with Xcode and an Apple ID; a free one works. First change `com.e
 ./gradlew runIosDevice    # builds the game, installs it and runs it on the phone
 ```
 
-[Run on your iPhone](https://inemtsev.github.io/klyph/guide/iphone.html) explains the setup. On
-Windows and Linux the `ios { }` block does nothing, and the game builds as before.
+`runIosDevice` prints what the game prints until the game ends, and Ctrl-C in the terminal quits
+the game. [Run on your iPhone](https://inemtsev.github.io/klyph/guide/iphone.html) explains the
+setup. On Windows and Linux the `ios { }` block does nothing, and the game builds as before.
 
 ## Layout
 
