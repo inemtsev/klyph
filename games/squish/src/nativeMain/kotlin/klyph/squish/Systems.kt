@@ -10,6 +10,7 @@ import klyph.collision.otherThan
 import klyph.entity.Entity
 import klyph.entity.Transform
 import klyph.entity.World
+import klyph.math.Rect
 import klyph.math.Vec2
 import klyph.math.degrees
 import klyph.render.Sprite
@@ -68,18 +69,19 @@ fun Round.spawnBugs(app: App) {
         spawnTimer += lerp(Tuning.SPAWN_INTERVAL_START, Tuning.SPAWN_INTERVAL_END, progress)
         if (app.world.count(Bug) >= Tuning.MAX_BUGS) continue
         val random = game.random
-        // A point just outside the world, anywhere along its edge.
-        val width = Tuning.WORLD_WIDTH
-        val height = Tuning.WORLD_HEIGHT
+        // A point just outside what the screen shows, anywhere along its edge, so no bug pops into view.
+        val area = app.window.visibleArea
+        val width = area.width
+        val height = area.height
         val margin = Tuning.SPAWN_MARGIN
         val along = random.nextFloat() * 2f * (width + height)
         val x: Float
         val y: Float
         when {
-            along < width -> { x = along; y = -margin }
-            along < width + height -> { x = width + margin; y = along - width }
-            along < 2 * width + height -> { x = along - width - height; y = height + margin }
-            else -> { x = -margin; y = along - 2 * width - height }
+            along < width -> { x = area.x + along; y = area.y - margin }
+            along < width + height -> { x = area.x + width + margin; y = area.y + along - width }
+            along < 2 * width + height -> { x = area.x + along - width - height; y = area.y + height + margin }
+            else -> { x = area.x - margin; y = area.y + along - 2 * width - height }
         }
         val food = nearestFoodOrNull(app.world, x, y) ?: return
         val target = app.world.get(food, Transform)
@@ -96,6 +98,7 @@ fun Round.walkBugs(app: App) {
     val dt = app.time.deltaSeconds
     val world = app.world
     val commands = app.commands
+    val area = app.window.visibleArea
     world.forEach(Bug, Transform) { entity, bug, transform ->
         bug.wigglePhase += Tuning.WIGGLE_RATE * dt
         if (!bug.isFull && !isEdible(world, bug.target)) {
@@ -123,7 +126,7 @@ fun Round.walkBugs(app: App) {
         transform.y += step.y
         transform.rotation = direction
         transform.scaleX = 1f + Tuning.WADDLE_SCALE * sin(2f * bug.wigglePhase)
-        if (bug.isFull && isOutside(transform.x, transform.y, Tuning.EXIT_MARGIN)) commands.destroy(entity)
+        if (bug.isFull && isOutside(transform.x, transform.y, area, Tuning.EXIT_MARGIN)) commands.destroy(entity)
     }
 }
 
@@ -149,8 +152,9 @@ fun Round.nearestFoodOrNull(world: World, x: Float, y: Float): Entity? {
 /** Returns `true` if [entity] is food with a bite left. */
 private fun isEdible(world: World, entity: Entity): Boolean = (world.getOrNull(entity, Food)?.bites ?: 0) > 0
 
-private fun isOutside(x: Float, y: Float, margin: Float): Boolean =
-    x < -margin || x > Tuning.WORLD_WIDTH + margin || y < -margin || y > Tuning.WORLD_HEIGHT + margin
+/** Returns `true` if ([x], [y]) is more than [margin] outside [area]. */
+private fun isOutside(x: Float, y: Float, area: Rect, margin: Float): Boolean =
+    x < area.x - margin || x > area.x + area.width + margin || y < area.y - margin || y > area.y + area.height + margin
 
 /** Walks the title screen's bugs around their ellipses, each facing the way it goes. */
 fun orbitBugs(app: App) {
@@ -169,16 +173,26 @@ fun orbitBugs(app: App) {
 // UPDATE
 
 /**
- * Brings the swatter down if the player swatted: every bug under its head is squished, scores and
- * leaves a splat. The engine's collision query finds them, from this frame's positions. The swat
- * plays a tap on the phone or the gamepad, firmer when it squished a bug.
+ * Brings the swatter down wherever the player swatted: every bug under its head is squished, scores
+ * and leaves a splat. The engine's collision query finds them, from this frame's positions. However
+ * many fingers swatted, the frame plays one tap on the phone or the gamepad, firmer when it
+ * squished a bug.
  */
 fun Round.swat(app: App) {
     val controls = game.controls
     if (!controls.isSwatPressed) return
+    var squished = 0
+    // The autopilot gives no place of its own: it swats where the swatter is.
+    if (controls.swatCount == 0) squished += swatAt(app, controls.cursorX, controls.cursorY)
+    for (index in 0 until controls.swatCount) squished += swatAt(app, controls.swatXAt(index), controls.swatYAt(index))
+    app.haptics.play(if (squished > 0) Tuning.SWAT_HIT_HAPTIC else Tuning.SWAT_MISS_HAPTIC)
+}
+
+/** Squishes every bug under a swatter's head at ([x], [y]) and returns how many there were. */
+private fun Round.swatAt(app: App, x: Float, y: Float): Int {
     val hits = game.hits
     hits.clear()
-    app.collisions.overlappingTo(hits, SWATTER, x = controls.cursorX, y = controls.cursorY, mask = Layers.BUG)
+    app.collisions.overlappingTo(hits, SWATTER, x = x, y = y, mask = Layers.BUG)
     var squished = 0
     for (index in hits.indices) {
         val entity = hits[index]
@@ -188,7 +202,7 @@ fun Round.swat(app: App) {
         squish(app, entity, bug)
         squished++
     }
-    app.haptics.play(if (squished > 0) Tuning.SWAT_HIT_HAPTIC else Tuning.SWAT_MISS_HAPTIC)
+    return squished
 }
 
 /** The swatter's head, for the collision query. */

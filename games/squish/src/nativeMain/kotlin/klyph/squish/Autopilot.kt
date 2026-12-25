@@ -21,7 +21,7 @@ fun steerAutopilot(app: App) {
     var hasBug = false
     var nearest = Float.POSITIVE_INFINITY
     app.world.forEach(Bug, Transform) { _, bug, transform ->
-        // Bugs still off the edge are out of the swatter's reach.
+        // It waits for a bug to enter the design rectangle, the whole screen where the window has its shape.
         val isOnScreen = transform.x in 0f..Tuning.WORLD_WIDTH && transform.y in 0f..Tuning.WORLD_HEIGHT
         if (bug.isSquished || !isOnScreen) return@forEach
         val dx = transform.x - controls.cursorX

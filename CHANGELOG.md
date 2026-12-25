@@ -61,6 +61,7 @@ All notable changes to klyph are recorded here. The format follows
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
 - Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
+- Bug Squish plays on an iPhone with touch: every finger swats, and a button at the top right pauses.
 - Topple plays on an iPhone with touch, and keeps its best score and the level reached between runs.
 - The Last Orbit plays on an iPhone, with touch flippers and plunger, and keeps its high score between runs.
 - The shooter runs on an iPhone, pauses there when covered, keeps its best score between runs and scales with its window.

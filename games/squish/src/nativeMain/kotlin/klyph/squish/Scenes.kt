@@ -1,6 +1,7 @@
 package klyph.squish
 
 import klyph.app.Phase
+import klyph.platform.GamepadButton
 import klyph.scene.Scene
 import klyph.scene.buildScene
 
@@ -8,9 +9,10 @@ import klyph.scene.buildScene
  * The four screens of the game and the ways between them:
  *
  * - [title]: the name, bugs walking round the picnic, how to start and the best score. A swat
- *   (click, Space, Enter, South) or Start replaces it with [play]; Escape quits.
- * - [play]: a round. Escape, P, Start, the window losing focus or, on a phone, the app not being
- *   the active one pushes [pause]; the time running out or the last bite of food pushes [end].
+ *   (a tap, click, Space, Enter, South) or Start replaces it with [play]; Escape quits.
+ * - [play]: a round. Escape, P, Start, which on touch is a button at the top right, the window
+ *   losing focus or, on a phone, the app not being the active one pushes [pause]; the time running
+ *   out or the last bite of food pushes [end].
  * - [pause]: over the frozen round. Escape, P, Start or a swat, which a tap is on a phone, pops it
  *   once the app is active. It never pops by itself, so a phone game the player comes back to
  *   waits for them.
@@ -45,6 +47,8 @@ class GameScenes {
 
     val play: Scene = buildScene("play") {
         onEnter { app -> startRound(app) }
+        // On a touch screen: pause with START. A finger anywhere else swats.
+        addTouchGamepad { button(GamepadButton.START) }
 
         addSystem(Phase.INPUT) { app ->
             if (isPauseRequested(app)) app.scenes.push(pause)
@@ -72,6 +76,8 @@ class GameScenes {
             app.audio.music.volume = 1f
             println("Resumed.")
         }
+        // On a touch screen: the button stays where it was, and resumes as any tap does.
+        addTouchGamepad { button(GamepadButton.START) }
         addSystem(Phase.INPUT) { app ->
             // While inactive the round would only pause again in its next frame.
             if (app.isActive && (isPausePressed(app.input) || app.game.controls.isSwatPressed)) app.scenes.pop()
