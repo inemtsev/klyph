@@ -6,67 +6,58 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
+## [1.6.0] - 2027-01-01
+
+Pocket-Sized: klyph games run on an iPhone, started from the Mac by one Gradle task. They can read
+fingers, draw a gamepad on the screen, play haptic taps, scale one design size to any screen and
+save files between runs.
+
 ### Added
 
-- `klyph`, `klyph-platform` and `klyph-physics` build for `iosArm64` and `iosSimulatorArm64`, and their tests run in the iOS Simulator.
+- Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as a full-screen iPhone app, with `displayName`, `icon`, `orientation` and `teamId` optional; see the [Run on your iPhone guide](https://inemtsev.github.io/klyph/guide/iphone.html).
+- Gradle plugin: `runIosDevice` runs the game on the paired iPhone with its output in the terminal and fails unless it exits with code 0.
+  It waits up to a minute for a locked phone, passes `-Pklyph.<name>` to the game and copies a relative `-Pklyph.screenshot` back.
+- Gradle plugin: `checkIosSetup` checks Xcode, the signing certificate, the team id, the phone, Developer Mode and the app's profile, one line each with the fix, such as the `klyph.ios.teamId` line to copy.
+- Gradle plugin: `ios { orientation = landscape }` sets which way the app is held, `landscape` (the default), `portrait` or `any`, on iPhone and iPad.
+- Gradle plugin: `klyph.ios.teamId`, which wins over `ios { teamId }`, and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
+- Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
+- Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
 - `runApp` runs on iOS from the same `main` as on the desktop, and ends the app there after SHUTDOWN.
-- On iOS a frame capture prints `klyph: frame capture <path> saved to <full path>` once its file is written.
-- `app.storage` reads and writes a game's saved files, such as a best score, in a folder of its own on every system.
-- `AppConfig.storageName` names that folder, and `AppConfig.storageRoot` puts it somewhere else.
-- `Files.writeText` and `Files.delete`.
+- `app.input.fingers`: every finger on a touch screen, each a `Finger` with its position, movement, edges and `isCancelled`, with the events `FingerPressed`, `FingerMoved` and `FingerReleased`.
+- `addTouchGamepad { }` on the app or a scene: sticks and buttons drawn on a touch screen that read as a gamepad in `app.input.gamepads`, shown while the player uses touch, with a light haptic tap on each button press.
+- `Finger.isOnTouchGamepad`: `true` for a finger on a touch gamepad stick or button, so a game that reads its fingers can skip it.
+- `app.input.lastUsedDevice`: keyboard and mouse, gamepad or touch, for showing the right prompt.
+- `AppConfig.mouseEmulation` and `app.input.mouseEmulation`: whether the first finger also drives the mouse, which it does by default; `app.input.mouse.fingerOrNull` tells which finger does.
+- `AppConfig.touchSimulation`, `KLYPH_TOUCH=1` or `-Pklyph.touch=1`: the mouse acts as one finger, to try touch controls on a desktop.
+- `app.haptics.play(strength)`: a short tap in what the player holds, the iPhone after a touch and the gamepads after a pad; `AppConfig.haptics`, `app.haptics.isEnabled` and `KLYPH_HAPTICS=0` turn it off.
+- `AppConfig.designSize`: draw for one screen size, such as `DesignSize(640, 360)`, and klyph scales it to fit the safe area at full resolution; `safeArea` is then in design units and never reaches into a bar.
+- `ScaleMode`: `EXPAND` shows more of the world on a screen of another shape, `FIT` adds black bars, `INTEGER` keeps pixel art at whole pixels and `STRETCH` fills the window.
+- `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art; `DesignSize.visibleAreaOf` gives it for any window size, for layout tests.
+- `app.window.safeArea`: the part of the window no camera housing, rounded corner or home indicator covers, for placing a HUD; the whole window on a desktop.
+- `WindowSafeAreaChanged`: published when the safe area changes, as when a phone turns between portrait and landscape.
+- `app.storage` reads and writes a game's saved files, such as a best score, in a folder of its own on every system; `AppConfig.storageName` names the folder and `AppConfig.storageRoot` puts it somewhere else.
 - `app.onSave { }`: the one place to save, run as an iPhone or iPad sends the app to the background and after the last frame of a run on every system.
 - `app.isActive`: `false` while Control Center, the notification list, the app switcher or the lock screen covers the game on an iPhone or iPad, so it can pause; always `true` on a desktop.
 - `app.onSuspend { }`: runs as an iPhone or iPad sends the app to the background, for work only a phone needs.
   In the background the engine draws nothing and pauses the sound, and the return brings no jump in time.
 - `MemoryWarningReceived`: published when an iPhone or iPad runs low on memory.
-- On iOS a game closed from the app switcher while on screen runs its `onSave` and `onSuspend` actions, prints that no SHUTDOWN system ran and exits with status 2.
-- Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets on a Mac, and the target name `ios`, which selects both where Xcode can build them and nothing elsewhere: `klyph { targets = listOf("host", "ios") }` gives a game's library module its iOS code.
-- Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one.
-- Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
-- Gradle plugin: `klyph { ios { bundleId = "..." } }` builds the game as an iPhone app, with `displayName`, `icon` and `teamId` optional; see the [Run on your iPhone guide](https://inemtsev.github.io/klyph/guide/iphone.html).
-- Gradle plugin: `runIosDevice` runs the game on the paired iPhone with its output in the terminal and fails unless it exits with code 0.
-- Gradle plugin: `runIosDevice` passes `-Pklyph.<name>` to the phone and copies a relative `-Pklyph.screenshot` back.
-- Gradle plugin: `assembleIosDevice` builds and signs the release app for the paired phone, `assembleIosSimulator` an unsigned simulator app, each with a `Debug` variant.
-- Gradle plugin: `openIosProject` opens the generated Xcode project for its debugger and Instruments, and `generateIosProject` writes it alone.
-- Gradle plugin: `klyph.ios.teamId`, which wins over `ios { teamId }`, and `-Pklyph.ios.device=<name or UDID>` set the team and the phone outside the build file, and `-Pklyph.ios.bundleId` replaces a game's bundle id for one run.
-- Gradle plugin: `checkIosSetup` checks Xcode, the signing certificate, the team id, the phone, Developer Mode and the app's profile, one line each with the fix.
-- Gradle plugin: without a team id, the phone tasks print the `klyph.ios.teamId` line for each team with a certificate in the keychain.
-- Gradle plugin: `runIosDevice` waits up to a minute for a locked phone to be unlocked, then starts the game.
-- `app.input.fingers`: every finger on a touch screen, each a `Finger` with its position, movement, edges and `isCancelled`.
-- `FingerPressed`, `FingerMoved` and `FingerReleased` events.
-- `AppConfig.mouseEmulation` and `app.input.mouseEmulation`: whether the first finger also drives the mouse, which it does by default; `app.input.mouse.fingerOrNull` tells which finger does.
-- `app.input.lastUsedDevice`: keyboard and mouse, gamepad or touch, for showing the right prompt.
-- `AppConfig.touchSimulation` and `KLYPH_TOUCH=1`: the mouse acts as one finger, to try touch controls on a desktop.
-- Gradle plugin: `-Pklyph.touch=1` passes `KLYPH_TOUCH` to `run`, `runRelease` and `runIosDevice`.
-- `app.window.safeArea`: the part of the window no camera housing, rounded corner or home indicator covers, for placing a HUD; the whole window on a desktop.
-- `WindowSafeAreaChanged`: published when the safe area changes, as when a phone turns between portrait and landscape.
-- Gradle plugin: `ios { orientation = landscape }` sets which way the app is held, `landscape` (the default), `portrait` or `any`, on iPhone and iPad.
-- On iOS the status bar is hidden and every system swipe from an edge takes two: leaving the game, Control Center and the notifications.
-- The debug overlay is drawn inside the safe area, with its two columns one under the other on a narrow screen.
-- `AppConfig.designSize`: draw for one screen size, such as `DesignSize(640, 360)`, and klyph scales it to fit the safe area at full resolution; `safeArea` is then in design units and never reaches into a bar.
-- `ScaleMode`: `EXPAND` shows more of the world on a screen of another shape, `FIT` adds black bars, `INTEGER` keeps pixel art at whole pixels and `STRETCH` fills the window.
-- `app.window.visibleArea`: the part of the screen the player sees, in design units, for a pause dimmer or edge art.
-- `DesignSize.visibleAreaOf`: the visible area for a window of a given pixel size with nothing covering it, for layout tests.
 - `AudioConfig.category`: `AudioCategory.AMBIENT`, the default, lets an iPhone's Silent mode mute the game and plays over the player's own music; `PLAYBACK` keeps the game heard.
-- `app.haptics.play(strength)`: a short tap in what the player holds, the iPhone after a touch and the gamepads after a pad; `AppConfig.haptics`, `app.haptics.isEnabled` and `KLYPH_HAPTICS=0` turn it off.
-- `addTouchGamepad { }` on the app or a scene: sticks and buttons drawn on a touch screen that read as a gamepad in `app.input.gamepads`, shown while the player uses touch, with a light haptic tap on each button press.
-- `Finger.isOnTouchGamepad`: `true` for a finger on a touch gamepad stick or button, so a game that reads its fingers can skip it.
+- On iOS a game closed from the app switcher while on screen runs its `onSave` and `onSuspend` actions, prints that no SHUTDOWN system ran and exits with status 2.
+- On iOS the status bar is hidden and every system swipe from an edge takes two: leaving the game, Control Center and the notifications.
+- `Files.writeText` and `Files.delete`.
+- `klyph`, `klyph-platform` and `klyph-physics` build for `iosArm64` and `iosSimulatorArm64`.
+- Gradle plugin: `iosArm64` and `iosSimulatorArm64` targets on a Mac, which a game with an `ios { }` bundle id adds by itself where Xcode can build them.
+- Gradle plugin: the target name `ios` selects both iOS targets where Xcode can build them and nothing elsewhere: `klyph { targets = listOf("host", "ios") }` gives a game's library module its iOS code.
+- Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one, even with `-Pklyph.sdl3.download=false`.
+- Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
 
 ### Changed
 
-- `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
-- `-Pklyph.sdl3.download=false` covers the desktop SDL3 only; the iOS targets still fetch their xcframework unless you pass `-Psdl3.xcframework`.
-- On a Mac with Xcode, a game with an `ios { }` bundle id adds the two iOS targets without `-Pklyph.targets`.
-- iOS executables carry the installed iPhone SDK's version, so new phones run them full screen.
-- Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
+- The five sample games play on an iPhone with touch, scale with their window and keep their best score between runs; Topple also keeps the level reached.
 - On a touch screen klyph turns the first finger into the mouse itself, in place of SDL, with SDL's events, window bounds and click counts.
-- Bug Squish draws at a design size of 1280 by 720, so its HUD keeps clear of the picnic in a small window.
-- Bug Squish plays on an iPhone with touch: every finger swats, and a button at the top right pauses.
-- Topple plays on an iPhone with touch, and keeps its best score and the level reached between runs.
-- The Last Orbit plays on an iPhone, with touch flippers and plunger, and keeps its high score between runs.
-- The shooter runs on an iPhone, pauses there when covered, keeps its best score between runs and scales with its window.
-- Rooftop Roller plays on an iPhone with touch, and keeps its best score between runs.
-- On an iPhone or iPad Silent mode now mutes the game, which `1.6.0-alpha01` did not.
+- The debug overlay is drawn inside the safe area, with its two columns one under the other on a narrow screen.
+- `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
+- Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - The API reference is in the javadoc jar of `klyph`, `klyph-platform` and `klyph-physics` only; the per-target artifacts' javadoc jars hold a note saying where it is.
 
 ## [1.5.0] - 2026-12-09
@@ -330,7 +321,8 @@ First release, on Maven Central as `com.eventslooped.klyph:klyph` and
 - Sample games: a top-down shooter and a bug-squishing game for young children.
 - Benchmarks: `sprites`, `hierarchy`, `collisions`, `particles` and `mixer`.
 
-[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.5.0...HEAD
+[Unreleased]: https://github.com/inemtsev/klyph/compare/v1.6.0...HEAD
+[1.6.0]: https://github.com/inemtsev/klyph/compare/v1.5.0...v1.6.0
 [1.5.0]: https://github.com/inemtsev/klyph/compare/v1.4.0...v1.5.0
 [1.4.0]: https://github.com/inemtsev/klyph/compare/v1.3.0...v1.4.0
 [1.3.0]: https://github.com/inemtsev/klyph/compare/v1.2.0...v1.3.0

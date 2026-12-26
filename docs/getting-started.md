@@ -67,18 +67,26 @@ dependencyResolutionManagement {
 rootProject.name = "my-game"
 ```
 
-`build.gradle.kts` is three lines:
+`build.gradle.kts` applies the plugin, names the entry point and adds the engine:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.5.0" }
-klyph { entryPoint = "mygame.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.5.0") } }
+plugins { id("com.eventslooped.klyph") version "1.6.0" }
+klyph {
+    entryPoint = "mygame.main"
+    ios {
+        bundleId = "com.example.mygame"
+    }
+}
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0") } }
 ```
 
 The plugin applies Kotlin Multiplatform itself, so the build file does not declare Kotlin.
 `entryPoint` is the fully qualified name of your `main` function. Copy the Gradle wrapper
 (`gradlew`, `gradlew.bat` and `gradle/wrapper/`) from the template or create it with
 `gradle wrapper` if you have Gradle installed.
+
+The `ios { }` block is for [running the game on your iPhone](iphone.md). Its bundle id is the name
+Apple knows your app by. On Windows, Linux or a Mac without Xcode the block does nothing.
 
 `gradle.properties` gives Gradle enough memory for the Kotlin/Native compiler and turns on the
 configuration cache:
@@ -224,7 +232,7 @@ The executables land in `build/bin/<target>/debugExecutable/` and `releaseExecut
 after the project (`my-game.kexe` on macOS and Linux, `my-game.exe` on Windows), with `assets/`
 beside them. You can start them directly.
 
-On a Mac with Xcode the same game also runs on your iPhone, from klyph 1.6 on;
+On a Mac with Xcode the same game also runs on your iPhone;
 [Run on your iPhone](iphone.md) goes through it step by step.
 
 ## Settings from the environment
