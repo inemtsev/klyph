@@ -5,18 +5,20 @@ package samples.guide
 // snippet: imports
 import klyph.app.AppConfig
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.deltaSeconds
 import klyph.app.runApp
 import klyph.entity.Interpolated
 import klyph.entity.Transform
 import klyph.input.axis
 import klyph.platform.Scancode
+import klyph.render.DesignSize
 import klyph.render.Sprite
 import kotlin.math.sqrt
 // end snippet
 
 // snippet: speed
-/** How fast the ship flies, in world units per second. At the camera's default zoom a unit is a point. */
+/** How fast the ship flies, in world units per second. The design size below is in the same units. */
 private const val SHIP_SPEED = 200f
 // end snippet
 
@@ -36,13 +38,21 @@ class GettingStarted {
         // Needs a window: never called.
         // snippet: main
         fun main() {
-            val config = AppConfig.fromEnvironment(AppConfig(title = "My game", width = 1280, height = 720))
+            // The design size is the screen the game is drawn for. klyph scales it to fit any window or phone.
+            val config = AppConfig.fromEnvironment(
+                AppConfig(title = "My game", width = 1280, height = 720, designSize = DesignSize(1280, 720)),
+            )
             runApp(config) {
-                // World (0, 0) is the window's top-left corner, so this is the middle of the window.
+                // World (0, 0) is the top-left corner of the design, so this is its middle on every screen.
+                // window.width and window.height count points, not design units.
                 val ship = world.create()
-                world.add(ship, Transform, Transform(x = window.width / 2f, y = window.height / 2f))
+                world.add(ship, Transform, Transform(x = 640f, y = 360f))
                 world.add(ship, Sprite, Sprite(assets.region("ship.png")))
                 world.add(ship, Interpolated, Interpolated)
+
+                // A stick on the screen for touch. It is listed in app.input.gamepads, so the code below
+                // reads it like a controller's left stick.
+                addTouchGamepad { leftStick() }
 
                 addSystem(Phase.INPUT) { app ->
                     if (app.input.keyboard.isJustPressed(Scancode.ESCAPE)) app.quit()

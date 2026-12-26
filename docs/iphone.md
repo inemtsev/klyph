@@ -6,11 +6,6 @@ ID and no knowledge of iOS development. You set up the Mac and the phone once, a
 says at each step what is still missing. After that, `./gradlew runIosDevice` builds the game,
 installs it and starts it.
 
-Running on an iPhone is new in klyph 1.6, whose pre-release `1.6.0-alpha01` is on Maven Central. The
-pre-release does everything up to [What differs on a phone](#what-differs-on-a-phone), except the
-`orientation` setting. Of that last part it has `app.storage`, `onSuspend` and the rule about code
-after `runApp`; the rest comes with the 1.6 release.
-
 ## What you need
 
 - **A game that runs on this Mac** with `./gradlew run`, such as the one from
@@ -31,19 +26,20 @@ Apple limits a free Apple ID in three ways:
 
 ## Set up once
 
-First tell the build about the app. In `build.gradle.kts`, move the plugin and every klyph
-dependency to the pre-release and add an `ios { }` block with a bundle id, the name Apple knows
-your app by:
+First tell the build about the app. It needs an `ios { }` block in `build.gradle.kts` with a bundle
+id, the name Apple knows your app by. The game from [Getting started](getting-started.md) has the
+block already. In a game of your own, add it, and if the game uses a klyph older than 1.6.0, move
+the plugin and every klyph dependency to `1.6.0`:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.6.0-alpha01" }
+plugins { id("com.eventslooped.klyph") version "1.6.0" }
 klyph {
     entryPoint = "mygame.main"
     ios {
         bundleId = "com.example.mygame"
     }
 }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0-alpha01") } }
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0") } }
 ```
 
 Replace `com.example` with a domain or a name of your own. A bundle id belongs to the first Apple
@@ -137,10 +133,9 @@ klyph {
 }
 ```
 
-Without an `icon` the app has the system's blank one. `orientation` needs the 1.6 release: leave
-the line out with `1.6.0-alpha01`, where the app turns with the phone. The fourth, `teamId`, sets
-the team in the build file. The `klyph.ios.teamId` line from the setup wins over it and stays out of
-the repository, so prefer the line.
+Without an `icon` the app has the system's blank one. The fourth setting, `teamId`, sets the team in
+the build file. The `klyph.ios.teamId` line from the setup wins over it and stays out of the
+repository, so prefer the line.
 
 The block does not get in the way on Windows and Linux, where the game builds for the desktop as
 before and only the iOS tasks stop. A game split into modules needs one more line in each library
@@ -297,8 +292,8 @@ touch on the Mac with `./gradlew run -Pklyph.touch=1`.
 
 A game that reads a gamepad plays on the phone once you declare the sticks and buttons it uses. klyph
 draws them on the screen and lists them as a gamepad in `app.input.gamepads`. The ship of
-[Getting started](getting-started.md) already reads a gamepad's left stick, so this line in its setup
-block is all it needs:
+[Getting started](getting-started.md) has its stick already. If your own game reads a gamepad's left
+stick and has no stick on the screen yet, add this line to its setup block:
 
 <!-- snippet: touch-gamepad -->
 ```kotlin
@@ -311,8 +306,10 @@ hit, call `app.haptics.play()`. See Touch gamepad and Haptics in [Input](input.m
 ### A design size
 
 A phone's screen is small in points: an iPhone 17 Pro held sideways is 874 by 402. A game laid out
-for a 1280 by 720 window shows only a part of itself there. Give the game a design size, and klyph
-scales what you draw to fit any screen:
+for a 1280 by 720 window shows only a part of itself there. With a design size, klyph scales what
+you draw to fit any screen. The ship of [Getting started](getting-started.md) has one already. In a
+game of your own without one, add `designSize` to the `AppConfig` and place things in the design's
+units, as the ship does here:
 
 <!-- snippet: design-size -->
 ```kotlin
