@@ -88,139 +88,87 @@ internal actual fun platformEndRenderPass(pass: Long) {
     SDL_EndGPURenderPass(pass.toCPointer())
 }
 
-/**
- * Waits for the next swapchain texture of [window] and returns it, or `null` when the window
- * cannot be drawn to right now, such as while it is minimized. The texture is valid until this
- * command buffer is submitted.
- *
- * @throws SdlException if the swapchain cannot be acquired.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? {
+internal actual fun platformAcquireSwapchainTexture(commands: Long, window: Window): Boolean {
     val texture = CommandScratch.swapchainTexture
     val width = CommandScratch.swapchainWidth
     val height = CommandScratch.swapchainHeight
     texture.value = null
     width.value = 0u
     height.value = 0u
-    if (!SDL_WaitAndAcquireGPUSwapchainTexture(handle, window.handle, texture.ptr, width.ptr, height.ptr)) {
-        sdlFailure("SDL_WaitAndAcquireGPUSwapchainTexture")
+    if (!SDL_WaitAndAcquireGPUSwapchainTexture(commands.toCPointer(), window.handle, texture.ptr, width.ptr, height.ptr)) {
+        return false
     }
     // Frame capture reads back no more than this, whatever size the caller believes the window has.
     window.swapchainTexture = texture.value
     window.swapchainWidth = width.value.toInt()
     window.swapchainHeight = height.value.toInt()
-    return texture.value?.let { GpuTexture(it.toLong()) }
+    return true
 }
 
-/**
- * Begins a copy pass for uploads.
- *
- * @throws SdlException if the pass cannot be started.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.beginCopyPass(): CopyPass =
-    CopyPass((SDL_BeginGPUCopyPass(handle) ?: sdlFailure("SDL_BeginGPUCopyPass")).toLong())
+internal actual fun platformBeginCopyPass(commands: Long): Long = SDL_BeginGPUCopyPass(commands.toCPointer()).toLong()
 
-/**
- * Copies [sizeInBytes] bytes from [source] at [sourceOffset] into [destination] at [destinationOffset].
- * Pass the `Int` parameters by name.
- */
-@KlyphPlatformApi
-public fun CopyPass.uploadToBuffer(
-    source: TransferBuffer,
-    destination: GpuBuffer,
+@Suppress("LongParameterList")
+internal actual fun platformUploadToBuffer(
+    pass: Long,
+    source: Long,
+    destination: Long,
     sizeInBytes: Int,
     cycle: Cycle,
-    sourceOffset: Int = 0,
-    destinationOffset: Int = 0,
+    sourceOffset: Int,
+    destinationOffset: Int,
 ) {
     val location = CommandScratch.bufferLocation
-    location.transfer_buffer = source.handle
+    location.transfer_buffer = source.toCPointer()
     location.offset = sourceOffset.toUInt()
     val region = CommandScratch.bufferRegion
-    region.buffer = destination.handle
+    region.buffer = destination.toCPointer()
     region.offset = destinationOffset.toUInt()
     region.size = sizeInBytes.toUInt()
-    SDL_UploadToGPUBuffer(handle, location.ptr, region.ptr, cycle == Cycle.CYCLE)
+    SDL_UploadToGPUBuffer(pass.toCPointer(), location.ptr, region.ptr, cycle == Cycle.CYCLE)
 }
 
-/**
- * Copies tightly packed texels for a [width] by [height] rectangle from [source] at
- * [sourceOffset] into [destination], with the rectangle's top-left corner at texel [x], [y] of
- * [destination]. With [x] and [y] at 0 and the texture's own size it fills the whole texture.
- * The rectangle must lie inside [destination]; SDL does not check it. Pass the `Int` parameters
- * after the first pair by name.
- *
- * @throws IllegalArgumentException if [width] or [height] is not positive, or [sourceOffset], [x]
- *   or [y] is negative.
- */
-// The size and the corner are two conventional pairs, which API_STYLE section 3 lets a function take beyond five parameters.
 @Suppress("LongParameterList")
-@KlyphPlatformApi
-public fun CopyPass.uploadToTexture(
-    source: TransferBuffer,
-    destination: GpuTexture,
+internal actual fun platformUploadToTexture(
+    pass: Long,
+    source: Long,
+    destination: Long,
     width: Int,
     height: Int,
-    sourceOffset: Int = 0,
-    x: Int = 0,
-    y: Int = 0,
+    sourceOffset: Int,
+    x: Int,
+    y: Int,
 ) {
-    require(width > 0) { "Upload width $width is not positive." }
-    require(height > 0) { "Upload height $height is not positive." }
-    require(sourceOffset >= 0) { "Upload source offset $sourceOffset is negative." }
-    require(x >= 0 && y >= 0) { "Upload corner ($x, $y) is negative." }
     val transfer = CommandScratch.textureTransfer
-    transfer.transfer_buffer = source.handle
+    transfer.transfer_buffer = source.toCPointer()
     transfer.offset = sourceOffset.toUInt()
     transfer.pixels_per_row = width.toUInt()
     transfer.rows_per_layer = height.toUInt()
     val region = CommandScratch.textureRegion
-    region.texture = destination.handle
+    region.texture = destination.toCPointer()
     region.x = x.toUInt()
     region.y = y.toUInt()
     region.w = width.toUInt()
     region.h = height.toUInt()
     region.d = 1u
-    SDL_UploadToGPUTexture(handle, transfer.ptr, region.ptr, false)
+    SDL_UploadToGPUTexture(pass.toCPointer(), transfer.ptr, region.ptr, false)
 }
 
-/**
- * Copies [width] by [height] texels from [source] to [destination] with nearest filtering,
- * replacing the destination's previous contents. Must be called outside a render or copy pass.
- *
- * @throws IllegalArgumentException if [width] or [height] is not positive.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.blit(source: GpuTexture, destination: GpuTexture, width: Int, height: Int) {
-    require(width > 0 && height > 0) { "Blit size ${width}x$height is not positive." }
+internal actual fun platformBlit(commands: Long, source: Long, destination: Long, width: Int, height: Int) {
     val info = CommandScratch.blitInfo
-    info.source.texture = source.handle
+    info.source.texture = source.toCPointer()
     info.source.w = width.toUInt()
     info.source.h = height.toUInt()
-    info.destination.texture = destination.handle
+    info.destination.texture = destination.toCPointer()
     info.destination.w = width.toUInt()
     info.destination.h = height.toUInt()
     info.load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_DONT_CARE
     info.filter = SDL_GPUFilter.SDL_GPU_FILTER_NEAREST
-    SDL_BlitGPUTexture(handle, info.ptr)
+    SDL_BlitGPUTexture(commands.toCPointer(), info.ptr)
 }
 
-/**
- * Begins a render pass that clears [target] to [clearColor] and keeps whatever is drawn into it.
- * Pass [Cycle.CYCLE] for reusable offscreen targets so back-to-back frames do not stall on each other.
- *
- * @throws SdlException if the pass cannot be started.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.beginRenderPass(
-    target: GpuTexture,
-    clearColor: Color,
-    cycle: Cycle = Cycle.KEEP,
-): RenderPass {
+internal actual fun platformBeginRenderPass(commands: Long, target: Long, clearColor: Color, cycle: Cycle): Long {
     val info = CommandScratch.colorTarget
-    info.texture = target.handle
+    info.texture = target.toCPointer()
     info.clear_color.r = clearColor.red
     info.clear_color.g = clearColor.green
     info.clear_color.b = clearColor.blue
@@ -228,52 +176,39 @@ public fun CommandBuffer.beginRenderPass(
     info.load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR
     info.store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE
     info.cycle = cycle == Cycle.CYCLE
-    return RenderPass((SDL_BeginGPURenderPass(handle, info.ptr, 1u, null) ?: sdlFailure("SDL_BeginGPURenderPass")).toLong())
+    return SDL_BeginGPURenderPass(commands.toCPointer(), info.ptr, 1u, null).toLong()
 }
 
-/**
- * Copies [floats] into vertex uniform [slot] for the draws that follow. Sizes are limited by the
- * backend; a 4x4 matrix is always fine.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.pushVertexUniforms(slot: Int, floats: FloatArray) {
+internal actual fun platformPushVertexUniforms(commands: Long, slot: Int, floats: FloatArray) {
     val size = floats.size
     if (size <= CommandScratch.MAX_INLINE_UNIFORM_FLOATS) {
         val scratch = CommandScratch.uniformFloats
         for (i in 0 until size) scratch[i] = floats[i]
-        SDL_PushGPUVertexUniformData(handle, slot.toUInt(), scratch, (size * 4).convert())
+        SDL_PushGPUVertexUniformData(commands.toCPointer(), slot.toUInt(), scratch, (size * 4).convert())
     } else {
         floats.usePinned { pinned ->
-            SDL_PushGPUVertexUniformData(handle, slot.toUInt(), pinned.addressOf(0), (size * 4).convert())
+            SDL_PushGPUVertexUniformData(commands.toCPointer(), slot.toUInt(), pinned.addressOf(0), (size * 4).convert())
         }
     }
 }
 
-/** Makes [pipeline] current for the draws that follow. */
-@KlyphPlatformApi
-public fun RenderPass.bind(pipeline: GraphicsPipeline) {
-    SDL_BindGPUGraphicsPipeline(handle, pipeline.handle)
+internal actual fun platformBindPipeline(pass: Long, pipeline: Long) {
+    SDL_BindGPUGraphicsPipeline(pass.toCPointer(), pipeline.toCPointer())
 }
 
-/** Binds [buffer] as vertex storage buffer [slot]. */
-@KlyphPlatformApi
-public fun RenderPass.bindVertexStorageBuffer(slot: Int, buffer: GpuBuffer) {
+internal actual fun platformBindVertexStorageBuffer(pass: Long, slot: Int, buffer: Long) {
     val slotBuffer = CommandScratch.storageBufferSlot
-    slotBuffer.value = buffer.handle
-    SDL_BindGPUVertexStorageBuffers(handle, slot.toUInt(), slotBuffer.ptr, 1u)
+    slotBuffer.value = buffer.toCPointer()
+    SDL_BindGPUVertexStorageBuffers(pass.toCPointer(), slot.toUInt(), slotBuffer.ptr, 1u)
 }
 
-/** Binds [texture] with [sampler] as fragment sampler [slot]. */
-@KlyphPlatformApi
-public fun RenderPass.bindFragmentSampler(slot: Int, texture: GpuTexture, sampler: Sampler) {
+internal actual fun platformBindFragmentSampler(pass: Long, slot: Int, texture: Long, sampler: Long) {
     val binding = CommandScratch.samplerBinding
-    binding.texture = texture.handle
-    binding.sampler = sampler.handle
-    SDL_BindGPUFragmentSamplers(handle, slot.toUInt(), binding.ptr, 1u)
+    binding.texture = texture.toCPointer()
+    binding.sampler = sampler.toCPointer()
+    SDL_BindGPUFragmentSamplers(pass.toCPointer(), slot.toUInt(), binding.ptr, 1u)
 }
 
-/** Draws [vertexCount] vertices starting at [firstVertex] with the bound pipeline. Pass the `Int` parameters by name. */
-@KlyphPlatformApi
-public fun RenderPass.draw(vertexCount: Int, firstVertex: Int = 0) {
-    SDL_DrawGPUPrimitives(handle, vertexCount.toUInt(), 1u, firstVertex.toUInt(), 0u)
+internal actual fun platformDraw(pass: Long, vertexCount: Int, firstVertex: Int) {
+    SDL_DrawGPUPrimitives(pass.toCPointer(), vertexCount.toUInt(), 1u, firstVertex.toUInt(), 0u)
 }

@@ -1,4 +1,5 @@
-@file:Suppress("MatchingDeclarationName")
+// The actual functions of GpuResources.kt's expects and the pointer views of the resources.
+@file:Suppress("MatchingDeclarationName", "TooManyFunctions")
 
 package klyph.platform
 
@@ -141,27 +142,6 @@ private val ShaderStage.sdl: SDL_GPUShaderStage
     get() = SDL_GPUShaderStage.entries.first { it.value == raw }
 
 /**
- * Creates a buffer of [sizeInBytes] bytes for [usage].
- *
- * @throws IllegalArgumentException if [sizeInBytes] is not positive.
- * @throws SdlException if the GPU cannot allocate it.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createBuffer(usage: BufferUsage, sizeInBytes: Int): GpuBuffer = memScoped {
-    require(sizeInBytes > 0) { "Buffer size $sizeInBytes is not positive." }
-    val info = alloc<SDL_GPUBufferCreateInfo>().zeroed()
-    info.usage = usage.bits
-    info.size = sizeInBytes.toUInt()
-    GpuBuffer((SDL_CreateGPUBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUBuffer")).toLong())
-}
-
-/** Frees [buffer]. Work already submitted may still read it; SDL defers the actual release. */
-@KlyphPlatformApi
-public fun GpuDevice.release(buffer: GpuBuffer) {
-    SDL_ReleaseGPUBuffer(handle, buffer.handle)
-}
-
-/**
  * Maps [buffer] for writing and returns its memory as floats. Call [unmap] before uploading.
  *
  * @throws SdlException if mapping fails.
@@ -179,16 +159,36 @@ public fun GpuDevice.unmap(buffer: TransferBuffer) {
     SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
 }
 
-/**
- * Copies [bytes] into [buffer] at byte [offset]. Convenient for one-off uploads such as texture
- * pixels; per-frame data should be written through [map] instead to avoid the extra copy.
- *
- * @throws SdlException if mapping fails.
- */
-@KlyphPlatformApi
-public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int = 0, cycle: Cycle = Cycle.KEEP) {
-    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
-        ?: sdlFailure("SDL_MapGPUTransferBuffer")
+/** Zero-fills a freshly allocated struct, since native allocations start with garbage. */
+internal inline fun <reified T : kotlinx.cinterop.CStructVar> T.zeroed(): T {
+    memset(this.ptr, 0, sizeOf<T>().convert())
+    return this
+}
+
+internal actual fun platformCreateTransferBuffer(device: Long, sizeInBytes: Int): Long = memScoped {
+    val info = alloc<SDL_GPUTransferBufferCreateInfo>().zeroed()
+    info.usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD
+    info.size = sizeInBytes.toUInt()
+    SDL_CreateGPUTransferBuffer(device.toCPointer(), info.ptr).toLong()
+}
+
+internal actual fun platformReleaseTransferBuffer(device: Long, buffer: Long) {
+    SDL_ReleaseGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
+}
+
+internal actual fun platformCreateBuffer(device: Long, usage: BufferUsage, sizeInBytes: Int): Long = memScoped {
+    val info = alloc<SDL_GPUBufferCreateInfo>().zeroed()
+    info.usage = usage.bits
+    info.size = sizeInBytes.toUInt()
+    SDL_CreateGPUBuffer(device.toCPointer(), info.ptr).toLong()
+}
+
+internal actual fun platformReleaseBuffer(device: Long, buffer: Long) {
+    SDL_ReleaseGPUBuffer(device.toCPointer(), buffer.toCPointer())
+}
+
+internal actual fun platformWriteBytes(device: Long, buffer: Long, bytes: ByteArray, offset: Int, cycle: Cycle): Boolean {
+    val address = SDL_MapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer(), cycle == Cycle.CYCLE) ?: return false
     try {
         bytes.usePinned { pinned ->
             platform.posix.memcpy(
@@ -198,47 +198,25 @@ public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int
             )
         }
     } finally {
-        SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
+        SDL_UnmapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
     }
+    return true
 }
 
-/**
- * Copies the first [count] floats of [floats] into [buffer] in one contiguous copy.
- *
- * @throws IllegalArgumentException if [count] is negative or exceeds [floats].size.
- * @throws SdlException if mapping fails.
- */
-@KlyphPlatformApi
-public fun GpuDevice.write(buffer: TransferBuffer, floats: FloatArray, count: Int, cycle: Cycle = Cycle.CYCLE) {
-    require(count in 0..floats.size) { "Count $count is outside 0..${floats.size}." }
-    if (count == 0) return
-    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
-        ?: sdlFailure("SDL_MapGPUTransferBuffer")
+internal actual fun platformWriteFloats(device: Long, buffer: Long, floats: FloatArray, count: Int, cycle: Cycle): Boolean {
+    val address = SDL_MapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer(), cycle == Cycle.CYCLE) ?: return false
     try {
         floats.usePinned { pinned ->
             platform.posix.memcpy(address, pinned.addressOf(0), (count.toLong() * 4L).convert())
         }
     } finally {
-        SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
+        SDL_UnmapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
     }
+    return true
 }
 
-/**
- * Creates a 2D texture of [width] by [height] texels in [format] for [usage].
- *
- * @throws IllegalArgumentException if a dimension is not positive.
- * @throws SdlException if the texture cannot be created.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createTexture(
-    width: Int,
-    height: Int,
-    format: TextureFormat = TextureFormat.RGBA8,
-    usage: TextureUsage = TextureUsage.SAMPLED,
-): GpuTexture =
+internal actual fun platformCreateTexture(device: Long, width: Int, height: Int, format: TextureFormat, usage: TextureUsage): Long =
     memScoped {
-        require(width > 0) { "Texture width $width is not positive." }
-        require(height > 0) { "Texture height $height is not positive." }
         val info = alloc<SDL_GPUTextureCreateInfo>().zeroed()
         info.type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D
         info.format = format.sdl
@@ -247,69 +225,14 @@ public fun GpuDevice.createTexture(
         info.height = height.toUInt()
         info.layer_count_or_depth = 1u
         info.num_levels = 1u
-        GpuTexture((SDL_CreateGPUTexture(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTexture")).toLong())
+        SDL_CreateGPUTexture(device.toCPointer(), info.ptr).toLong()
     }
 
-/**
- * Creates an [RGBA8][TextureFormat.RGBA8] texture of the size of [image] for
- * [sampling][TextureUsage.SAMPLED] and uploads its pixels.
- *
- * The upload is submitted on its own command buffer before this function returns, so the texture
- * can be drawn with right away. Later changes to [image] do not reach the texture.
- *
- * @throws SdlException if the texture or its staging memory cannot be created, or the upload
- *   cannot be submitted.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createTexture(image: Image): GpuTexture {
-    val texture = createTexture(image.width, image.height)
-    try {
-        uploadToTexture(texture, image, x = 0, y = 0)
-    } catch (e: Throwable) {
-        release(texture)
-        throw e
-    }
-    return texture
+internal actual fun platformReleaseTexture(device: Long, texture: Long) {
+    SDL_ReleaseGPUTexture(device.toCPointer(), texture.toCPointer())
 }
 
-/**
- * Copies the pixels of [image] into [texture] as given, alpha included and nothing blended, with
- * the image's top-left corner at texel [x], [y], and leaves the rest of [texture] as it was. The
- * image must lie inside [texture], an [RGBA8][TextureFormat.RGBA8] texture; SDL does not check it.
- *
- * The upload is submitted on its own command buffer before this function returns. SDL runs it
- * after the work submitted earlier, so a frame already submitted still sees the old texels and the
- * next one sees the new. Later changes to [image] do not reach the texture.
- *
- * @throws IllegalArgumentException if [x] or [y] is negative.
- * @throws SdlException if the staging memory cannot be created or the upload cannot be submitted.
- */
-@KlyphPlatformApi
-public fun GpuDevice.uploadToTexture(texture: GpuTexture, image: Image, x: Int, y: Int) {
-    require(x >= 0 && y >= 0) { "Upload corner ($x, $y) is negative." }
-    val staging = ensureUploadStaging(image.pixels.size)
-    write(staging, image.pixels, cycle = Cycle.CYCLE)
-    val commands = acquireCommandBuffer()
-    val copy = commands.beginCopyPass()
-    copy.uploadToTexture(staging, texture, image.width, image.height, x = x, y = y)
-    copy.end()
-    commands.submit()
-}
-
-/** Frees [texture]. Never call this on a swapchain texture. */
-@KlyphPlatformApi
-public fun GpuDevice.release(texture: GpuTexture) {
-    SDL_ReleaseGPUTexture(handle, texture.handle)
-}
-
-/**
- * Creates a sampler using [filter] for both minification and magnification, with texture
- * coordinates outside the texture handled as [address] says, on both axes of a 2D texture.
- *
- * @throws SdlException if the sampler cannot be created.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createSampler(filter: SamplerFilter, address: SamplerAddress = SamplerAddress.CLAMP): Sampler = memScoped {
+internal actual fun platformCreateSampler(device: Long, filter: SamplerFilter, address: SamplerAddress): Long = memScoped {
     val info = alloc<SDL_GPUSamplerCreateInfo>().zeroed()
     info.min_filter = filter.sdl
     info.mag_filter = filter.sdl
@@ -317,37 +240,25 @@ public fun GpuDevice.createSampler(filter: SamplerFilter, address: SamplerAddres
     info.address_mode_u = address.sdl
     info.address_mode_v = address.sdl
     info.address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
-    Sampler((SDL_CreateGPUSampler(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUSampler")).toLong())
+    SDL_CreateGPUSampler(device.toCPointer(), info.ptr).toLong()
 }
 
-/** Frees [sampler]. */
-@KlyphPlatformApi
-public fun GpuDevice.release(sampler: Sampler) {
-    SDL_ReleaseGPUSampler(handle, sampler.handle)
+internal actual fun platformReleaseSampler(device: Long, sampler: Long) {
+    SDL_ReleaseGPUSampler(device.toCPointer(), sampler.toCPointer())
 }
 
-/**
- * Creates a shader for [stage] from [code] in [format]. The resource counts must match what the
- * shader declares, or binding at draw time fails. Pass the `Int` counts by name.
- *
- * @throws IllegalArgumentException if [code] is empty or a count is negative.
- * @throws SdlException if the backend rejects the shader.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createShader(
+@Suppress("LongParameterList")
+internal actual fun platformCreateShader(
+    device: Long,
     code: ByteArray,
     format: ShaderFormat,
     stage: ShaderStage,
     entryPoint: String,
-    samplers: Int = 0,
-    storageTextures: Int = 0,
-    storageBuffers: Int = 0,
-    uniformBuffers: Int = 0,
-): GpuShader = memScoped {
-    require(code.isNotEmpty()) { "Shader code is empty." }
-    require(samplers >= 0 && storageTextures >= 0 && storageBuffers >= 0 && uniformBuffers >= 0) {
-        "Shader resource counts $samplers, $storageTextures, $storageBuffers, $uniformBuffers include a negative value."
-    }
+    samplers: Int,
+    storageTextures: Int,
+    storageBuffers: Int,
+    uniformBuffers: Int,
+): Long = memScoped {
     val info = alloc<SDL_GPUShaderCreateInfo>().zeroed()
     info.entrypoint = entryPoint.cstr.ptr
     info.format = format.bit
@@ -359,30 +270,21 @@ public fun GpuDevice.createShader(
     code.usePinned { pinned ->
         info.code = pinned.addressOf(0).reinterpret()
         info.code_size = code.size.convert()
-        GpuShader((SDL_CreateGPUShader(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUShader")).toLong())
+        SDL_CreateGPUShader(device.toCPointer(), info.ptr).toLong()
     }
 }
 
-/** Frees [shader]. Pipelines built from it keep working. */
-@KlyphPlatformApi
-public fun GpuDevice.release(shader: GpuShader) {
-    SDL_ReleaseGPUShader(handle, shader.handle)
+internal actual fun platformReleaseShader(device: Long, shader: Long) {
+    SDL_ReleaseGPUShader(device.toCPointer(), shader.toCPointer())
 }
 
-/**
- * Creates a pipeline drawing triangle lists with [vertex] and [fragment] into a single color
- * target of [colorFormat], blended with [blend]. No vertex buffers: vertex data is pulled from
- * storage buffers by vertex index.
- *
- * @throws SdlException if the backend rejects the pipeline.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createGraphicsPipeline(
-    vertex: GpuShader,
-    fragment: GpuShader,
+internal actual fun platformCreateGraphicsPipeline(
+    device: Long,
+    vertex: Long,
+    fragment: Long,
     colorFormat: TextureFormat,
     blend: BlendMode,
-): GraphicsPipeline = memScoped {
+): Long = memScoped {
     val target = alloc<SDL_GPUColorTargetDescription>().zeroed()
     target.format = colorFormat.sdl
     if (blend != BlendMode.NONE) {
@@ -401,60 +303,18 @@ public fun GpuDevice.createGraphicsPipeline(
         target.blend_state.dst_alpha_blendfactor = SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA
     }
     val info = alloc<SDL_GPUGraphicsPipelineCreateInfo>().zeroed()
-    info.vertex_shader = vertex.handle
-    info.fragment_shader = fragment.handle
+    info.vertex_shader = vertex.toCPointer()
+    info.fragment_shader = fragment.toCPointer()
     info.primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST
     info.target_info.color_target_descriptions = target.ptr
     info.target_info.num_color_targets = 1u
-    GraphicsPipeline((SDL_CreateGPUGraphicsPipeline(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUGraphicsPipeline")).toLong())
+    SDL_CreateGPUGraphicsPipeline(device.toCPointer(), info.ptr).toLong()
 }
 
-/** Frees [pipeline]. */
-@KlyphPlatformApi
-public fun GpuDevice.release(pipeline: GraphicsPipeline) {
-    SDL_ReleaseGPUGraphicsPipeline(handle, pipeline.handle)
+internal actual fun platformReleasePipeline(device: Long, pipeline: Long) {
+    SDL_ReleaseGPUGraphicsPipeline(device.toCPointer(), pipeline.toCPointer())
 }
 
-/** Frees [fence]. */
-@KlyphPlatformApi
-public fun GpuDevice.release(fence: GpuFence) {
-    SDL_ReleaseGPUFence(handle, fence.handle)
-}
-
-/** Zero-fills a freshly allocated struct, since native allocations start with garbage. */
-internal inline fun <reified T : kotlinx.cinterop.CStructVar> T.zeroed(): T {
-    memset(this.ptr, 0, sizeOf<T>().convert())
-    return this
-}
-
-/**
- * Creates the backend's shader from [shader], picking the format this device supports.
- *
- * @throws SdlException if the backend rejects the shader.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createShader(shader: CompiledShader): GpuShader {
-    val format = shaderFormats.first()
-    val (code, entryPoint) = shader.code(format)
-    return createShader(
-        code = code,
-        format = format,
-        stage = shader.stage,
-        entryPoint = entryPoint,
-        samplers = shader.samplers,
-        storageTextures = shader.storageTextures,
-        storageBuffers = shader.storageBuffers,
-        uniformBuffers = shader.uniformBuffers,
-    )
-}
-
-internal actual fun platformCreateTransferBuffer(device: Long, sizeInBytes: Int): Long = memScoped {
-    val info = alloc<SDL_GPUTransferBufferCreateInfo>().zeroed()
-    info.usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD
-    info.size = sizeInBytes.toUInt()
-    SDL_CreateGPUTransferBuffer(device.toCPointer(), info.ptr).toLong()
-}
-
-internal actual fun platformReleaseTransferBuffer(device: Long, buffer: Long) {
-    SDL_ReleaseGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
+internal actual fun platformReleaseFence(device: Long, fence: Long) {
+    SDL_ReleaseGPUFence(device.toCPointer(), fence.toCPointer())
 }

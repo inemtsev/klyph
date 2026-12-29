@@ -18,7 +18,6 @@
     <ID>SwallowedException:AudioDevice.native.kt:AudioDevice.Companion$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:AudioDevice.native.kt:AudioDevice.CallbackState$e: Throwable</ID>
     <ID>TooGenericExceptionCaught:AudioDevice.native.kt:AudioDevice.Companion$e: Throwable</ID>
-    <ID>TooGenericExceptionCaught:GpuResources.native.kt:e: Throwable</ID>
-    <ID>TooManyFunctions:GpuResources.native.kt:klyph.platform.GpuResources.native.kt</ID>
+    <ID>TooGenericExceptionCaught:GpuResources.kt:e: Throwable</ID>
   </CurrentIssues>
 </SmellBaseline>

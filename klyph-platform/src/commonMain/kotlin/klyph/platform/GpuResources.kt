@@ -1,3 +1,6 @@
+// The internal expect functions that do the GPU resources' native work are kept in their file, beside the functions that call them.
+@file:Suppress("TooManyFunctions")
+
 package klyph.platform
 
 import klyph.platform.sdl.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
@@ -220,6 +223,26 @@ public class CompiledShader(
 }
 
 /**
+ * Creates a buffer of [sizeInBytes] bytes for [usage].
+ *
+ * @throws IllegalArgumentException if [sizeInBytes] is not positive.
+ * @throws SdlException if the GPU cannot allocate it.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createBuffer(usage: BufferUsage, sizeInBytes: Int): GpuBuffer {
+    require(sizeInBytes > 0) { "Buffer size $sizeInBytes is not positive." }
+    val buffer = platformCreateBuffer(address, usage, sizeInBytes)
+    if (buffer == 0L) sdlFailure("SDL_CreateGPUBuffer")
+    return GpuBuffer(buffer)
+}
+
+/** Frees [buffer]. Work already submitted may still read it; SDL defers the actual release. */
+@KlyphPlatformApi
+public fun GpuDevice.release(buffer: GpuBuffer) {
+    platformReleaseBuffer(address, buffer.address)
+}
+
+/**
  * Creates an upload staging buffer of [sizeInBytes] bytes.
  *
  * @throws IllegalArgumentException if [sizeInBytes] is not positive.
@@ -239,8 +262,275 @@ public fun GpuDevice.release(buffer: TransferBuffer) {
     platformReleaseTransferBuffer(address, buffer.address)
 }
 
+/**
+ * Copies [bytes] into [buffer] at byte [offset]. Convenient for one-off uploads such as texture
+ * pixels; per-frame data should be written through [map] instead to avoid the extra copy.
+ *
+ * @throws SdlException if mapping fails.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int = 0, cycle: Cycle = Cycle.KEEP) {
+    if (!platformWriteBytes(address, buffer.address, bytes, offset, cycle)) sdlFailure("SDL_MapGPUTransferBuffer")
+}
+
+/**
+ * Copies the first [count] floats of [floats] into [buffer] in one contiguous copy.
+ *
+ * @throws IllegalArgumentException if [count] is negative or exceeds [floats].size.
+ * @throws SdlException if mapping fails.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.write(buffer: TransferBuffer, floats: FloatArray, count: Int, cycle: Cycle = Cycle.CYCLE) {
+    require(count in 0..floats.size) { "Count $count is outside 0..${floats.size}." }
+    if (count == 0) return
+    if (!platformWriteFloats(address, buffer.address, floats, count, cycle)) sdlFailure("SDL_MapGPUTransferBuffer")
+}
+
+/**
+ * Creates a 2D texture of [width] by [height] texels in [format] for [usage].
+ *
+ * @throws IllegalArgumentException if a dimension is not positive.
+ * @throws SdlException if the texture cannot be created.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createTexture(
+    width: Int,
+    height: Int,
+    format: TextureFormat = TextureFormat.RGBA8,
+    usage: TextureUsage = TextureUsage.SAMPLED,
+): GpuTexture {
+    require(width > 0) { "Texture width $width is not positive." }
+    require(height > 0) { "Texture height $height is not positive." }
+    val texture = platformCreateTexture(address, width, height, format, usage)
+    if (texture == 0L) sdlFailure("SDL_CreateGPUTexture")
+    return GpuTexture(texture)
+}
+
+/**
+ * Creates an [RGBA8][TextureFormat.RGBA8] texture of the size of [image] for
+ * [sampling][TextureUsage.SAMPLED] and uploads its pixels.
+ *
+ * The upload is submitted on its own command buffer before this function returns, so the texture
+ * can be drawn with right away. Later changes to [image] do not reach the texture.
+ *
+ * @throws SdlException if the texture or its staging memory cannot be created, or the upload
+ *   cannot be submitted.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createTexture(image: Image): GpuTexture {
+    val texture = createTexture(image.width, image.height)
+    try {
+        uploadToTexture(texture, image, x = 0, y = 0)
+    } catch (e: Throwable) {
+        release(texture)
+        throw e
+    }
+    return texture
+}
+
+/**
+ * Copies the pixels of [image] into [texture] as given, alpha included and nothing blended, with
+ * the image's top-left corner at texel [x], [y], and leaves the rest of [texture] as it was. The
+ * image must lie inside [texture], an [RGBA8][TextureFormat.RGBA8] texture; SDL does not check it.
+ *
+ * The upload is submitted on its own command buffer before this function returns. SDL runs it
+ * after the work submitted earlier, so a frame already submitted still sees the old texels and the
+ * next one sees the new. Later changes to [image] do not reach the texture.
+ *
+ * @throws IllegalArgumentException if [x] or [y] is negative.
+ * @throws SdlException if the staging memory cannot be created or the upload cannot be submitted.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.uploadToTexture(texture: GpuTexture, image: Image, x: Int, y: Int) {
+    require(x >= 0 && y >= 0) { "Upload corner ($x, $y) is negative." }
+    val staging = ensureUploadStaging(image.pixels.size)
+    write(staging, image.pixels, cycle = Cycle.CYCLE)
+    val commands = acquireCommandBuffer()
+    val copy = commands.beginCopyPass()
+    copy.uploadToTexture(staging, texture, image.width, image.height, x = x, y = y)
+    copy.end()
+    commands.submit()
+}
+
+/** Frees [texture]. Never call this on a swapchain texture. */
+@KlyphPlatformApi
+public fun GpuDevice.release(texture: GpuTexture) {
+    platformReleaseTexture(address, texture.address)
+}
+
+/**
+ * Creates a sampler using [filter] for both minification and magnification, with texture
+ * coordinates outside the texture handled as [address] says, on both axes of a 2D texture.
+ *
+ * @throws SdlException if the sampler cannot be created.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createSampler(filter: SamplerFilter, address: SamplerAddress = SamplerAddress.CLAMP): Sampler {
+    val sampler = platformCreateSampler(this.address, filter, address)
+    if (sampler == 0L) sdlFailure("SDL_CreateGPUSampler")
+    return Sampler(sampler)
+}
+
+/** Frees [sampler]. */
+@KlyphPlatformApi
+public fun GpuDevice.release(sampler: Sampler) {
+    platformReleaseSampler(address, sampler.address)
+}
+
+/**
+ * Creates a shader for [stage] from [code] in [format]. The resource counts must match what the
+ * shader declares, or binding at draw time fails. Pass the `Int` counts by name.
+ *
+ * @throws IllegalArgumentException if [code] is empty or a count is negative.
+ * @throws SdlException if the backend rejects the shader.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createShader(
+    code: ByteArray,
+    format: ShaderFormat,
+    stage: ShaderStage,
+    entryPoint: String,
+    samplers: Int = 0,
+    storageTextures: Int = 0,
+    storageBuffers: Int = 0,
+    uniformBuffers: Int = 0,
+): GpuShader {
+    require(code.isNotEmpty()) { "Shader code is empty." }
+    require(samplers >= 0 && storageTextures >= 0 && storageBuffers >= 0 && uniformBuffers >= 0) {
+        "Shader resource counts $samplers, $storageTextures, $storageBuffers, $uniformBuffers include a negative value."
+    }
+    val shader = platformCreateShader(
+        address,
+        code,
+        format,
+        stage,
+        entryPoint,
+        samplers = samplers,
+        storageTextures = storageTextures,
+        storageBuffers = storageBuffers,
+        uniformBuffers = uniformBuffers,
+    )
+    if (shader == 0L) sdlFailure("SDL_CreateGPUShader")
+    return GpuShader(shader)
+}
+
+/** Frees [shader]. Pipelines built from it keep working. */
+@KlyphPlatformApi
+public fun GpuDevice.release(shader: GpuShader) {
+    platformReleaseShader(address, shader.address)
+}
+
+/**
+ * Creates a pipeline drawing triangle lists with [vertex] and [fragment] into a single color
+ * target of [colorFormat], blended with [blend]. No vertex buffers: vertex data is pulled from
+ * storage buffers by vertex index.
+ *
+ * @throws SdlException if the backend rejects the pipeline.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createGraphicsPipeline(
+    vertex: GpuShader,
+    fragment: GpuShader,
+    colorFormat: TextureFormat,
+    blend: BlendMode,
+): GraphicsPipeline {
+    val pipeline = platformCreateGraphicsPipeline(address, vertex.address, fragment.address, colorFormat, blend)
+    if (pipeline == 0L) sdlFailure("SDL_CreateGPUGraphicsPipeline")
+    return GraphicsPipeline(pipeline)
+}
+
+/** Frees [pipeline]. */
+@KlyphPlatformApi
+public fun GpuDevice.release(pipeline: GraphicsPipeline) {
+    platformReleasePipeline(address, pipeline.address)
+}
+
+/** Frees [fence]. */
+@KlyphPlatformApi
+public fun GpuDevice.release(fence: GpuFence) {
+    platformReleaseFence(address, fence.address)
+}
+
+/**
+ * Creates the backend's shader from [shader], picking the format this device supports.
+ *
+ * @throws SdlException if the backend rejects the shader.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createShader(shader: CompiledShader): GpuShader {
+    val format = shaderFormats.first()
+    val (code, entryPoint) = shader.code(format)
+    return createShader(
+        code = code,
+        format = format,
+        stage = shader.stage,
+        entryPoint = entryPoint,
+        samplers = shader.samplers,
+        storageTextures = shader.storageTextures,
+        storageBuffers = shader.storageBuffers,
+        uniformBuffers = shader.uniformBuffers,
+    )
+}
+
 /** Returns the address of a new upload transfer buffer of [sizeInBytes] bytes, or 0 when SDL cannot allocate it. */
 internal expect fun platformCreateTransferBuffer(device: Long, sizeInBytes: Int): Long
 
 /** Frees the transfer buffer at [buffer]. */
 internal expect fun platformReleaseTransferBuffer(device: Long, buffer: Long)
+
+/** Returns the address of a new buffer of [sizeInBytes] bytes for [usage], or 0 when SDL cannot allocate it. */
+internal expect fun platformCreateBuffer(device: Long, usage: BufferUsage, sizeInBytes: Int): Long
+
+/** Frees the buffer at [buffer]. */
+internal expect fun platformReleaseBuffer(device: Long, buffer: Long)
+
+/** Copies [bytes] into the transfer buffer at [buffer] from byte [offset], and returns whether SDL could map it. */
+internal expect fun platformWriteBytes(device: Long, buffer: Long, bytes: ByteArray, offset: Int, cycle: Cycle): Boolean
+
+/** Copies the first [count] floats of [floats] into the transfer buffer at [buffer], and returns whether SDL could map it. */
+internal expect fun platformWriteFloats(device: Long, buffer: Long, floats: FloatArray, count: Int, cycle: Cycle): Boolean
+
+/** Returns the address of a new [width] by [height] 2D texture, or 0 when SDL cannot create it. */
+internal expect fun platformCreateTexture(device: Long, width: Int, height: Int, format: TextureFormat, usage: TextureUsage): Long
+
+/** Frees the texture at [texture]. */
+internal expect fun platformReleaseTexture(device: Long, texture: Long)
+
+/** Returns the address of a new sampler, or 0 when SDL cannot create it. */
+internal expect fun platformCreateSampler(device: Long, filter: SamplerFilter, address: SamplerAddress): Long
+
+/** Frees the sampler at [sampler]. */
+internal expect fun platformReleaseSampler(device: Long, sampler: Long)
+
+/** Returns the address of a new shader made from [code], which is not retained, or 0 when the backend rejects it. */
+// SDL's shader description has these nine values, and the public createShader takes the same.
+@Suppress("LongParameterList")
+internal expect fun platformCreateShader(
+    device: Long,
+    code: ByteArray,
+    format: ShaderFormat,
+    stage: ShaderStage,
+    entryPoint: String,
+    samplers: Int,
+    storageTextures: Int,
+    storageBuffers: Int,
+    uniformBuffers: Int,
+): Long
+
+/** Frees the shader at [shader]. */
+internal expect fun platformReleaseShader(device: Long, shader: Long)
+
+/** Returns the address of a new pipeline, or 0 when the backend rejects it. */
+internal expect fun platformCreateGraphicsPipeline(
+    device: Long,
+    vertex: Long,
+    fragment: Long,
+    colorFormat: TextureFormat,
+    blend: BlendMode,
+): Long
+
+/** Frees the pipeline at [pipeline]. */
+internal expect fun platformReleasePipeline(device: Long, pipeline: Long)
+
+/** Frees the fence at [fence]. */
+internal expect fun platformReleaseFence(device: Long, fence: Long)
