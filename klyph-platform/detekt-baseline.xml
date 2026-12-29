@@ -3,13 +3,12 @@
   <ManuallySuppressedIssues/>
   <CurrentIssues>
     <ID>CyclomaticComplexMethod:Events.native.kt:EventPump$private fun translateOrNull: PlatformEvent?</ID>
-    <ID>LoopWithTooManyJumpStatements:AudioSamples.native.kt:AudioSamples.Companion$while</ID>
-    <ID>MatchingDeclarationName:AudioSamples.kt:AudioException : KlyphException</ID>
+    <ID>LoopWithTooManyJumpStatements:AudioSamples.kt:AudioSamples.Companion$while</ID>
     <ID>MatchingDeclarationName:Mouse.kt:MouseButton</ID>
     <ID>MaxLineLength:FrameCapture.kt:*</ID>
     <ID>ReturnCount:AudioDevice.native.kt:AudioDevice.Companion$private fun openOrReason: Any</ID>
-    <ID>ReturnCount:AudioSamples.native.kt:AudioSamples.Companion$private fun ByteArray.hasTag: Boolean</ID>
-    <ID>ReturnCount:AudioSamples.native.kt:AudioSamples.Companion$private fun readAll: Any</ID>
+    <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun ByteArray.hasTag: Boolean</ID>
+    <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun readAll: Any</ID>
     <ID>ReturnCount:Events.native.kt:EventPump$private fun connectGamepadOrNull: PlatformEvent?</ID>
     <ID>ReturnCount:Events.native.kt:EventPump$public fun waitOrNull: PlatformEvent?</ID>
     <ID>ReturnCount:Files.native.kt:internal actual fun platformLoadFile: Any</ID>
