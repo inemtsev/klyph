@@ -1,30 +1,5 @@
 package klyph.platform
 
-import kotlinx.cinterop.CPointer
-import kotlinx.cinterop.FloatVar
-import kotlinx.cinterop.IntVar
-import kotlinx.cinterop.UByteVar
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.allocArray
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.get
-import kotlinx.cinterop.memScoped
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.reinterpret
-import kotlinx.cinterop.usePinned
-import kotlinx.cinterop.useContents
-import kotlinx.cinterop.value
-import platform.posix.memcpy
-import vorbis.stb_vorbis
-import vorbis.stb_vorbis_close
-import vorbis.stb_vorbis_get_info
-import vorbis.stb_vorbis_get_samples_float_interleaved
-import vorbis.stb_vorbis_open_memory
-import vorbis.stb_vorbis_seek_start
-import vorbis.stb_vorbis_stream_length_in_samples
-
 /**
  * Decodes an Ogg Vorbis file held in memory a block at a time, for music that is too long to
  * decode up front. Open one with [VorbisStream.open], pull interleaved float frames with [read],
@@ -41,9 +16,9 @@ import vorbis.stb_vorbis_stream_length_in_samples
  * Has no sample because it needs an Ogg Vorbis file.
  */
 public class VorbisStream private constructor(
-    private val data: CPointer<UByteVar>,
-    private val decoder: CPointer<stb_vorbis>,
-    private val scratch: CPointer<FloatVar>,
+    private val data: Long,
+    private val decoder: Long,
+    private val scratch: Long,
     private val scratchFrames: Int,
     /** Returns the number of interleaved channels in each frame, 1 or 2. */
     public val channels: Int,
@@ -74,23 +49,7 @@ public class VorbisStream private constructor(
         }
         check(!isClosed) { "Vorbis stream is closed." }
         if (frames == 0) return 0
-        var total = 0
-        var outIndex = destinationOffset
-        var reachedEnd = false
-        while (total < frames && !reachedEnd) {
-            val want = minOf(frames - total, scratchFrames)
-            val got = stb_vorbis_get_samples_float_interleaved(decoder, channels, scratch, want * channels)
-            if (got <= 0) {
-                reachedEnd = true
-            } else {
-                val samples = got * channels
-                for (i in 0 until samples) output[outIndex + i] = scratch[i]
-                outIndex += samples
-                total += got
-                if (got < want) reachedEnd = true
-            }
-        }
-        return total
+        return platformReadVorbis(decoder, scratch, scratchFrames, channels, output, destinationOffset, frames)
     }
 
     /**
@@ -100,7 +59,7 @@ public class VorbisStream private constructor(
      */
     public fun rewind() {
         check(!isClosed) { "Vorbis stream is closed." }
-        stb_vorbis_seek_start(decoder)
+        platformRewindVorbis(decoder)
     }
 
     /**
@@ -109,9 +68,7 @@ public class VorbisStream private constructor(
     override fun close() {
         if (isClosed) return
         isClosed = true
-        stb_vorbis_close(decoder)
-        nativeHeap.free(scratch.rawValue)
-        nativeHeap.free(data.rawValue)
+        platformCloseVorbis(data, decoder, scratch)
     }
 
     /** Returns the format as `VorbisStream(<channels> ch, <rate> Hz, <frames> frames)`. */
@@ -159,30 +116,12 @@ public class VorbisStream private constructor(
             onInvalid: (reason: String) -> R,
         ): R {
             if (bytes.isEmpty()) return onInvalid("data is empty")
-            return bytes.usePinned { pinned ->
-                memScoped {
-                    val error = alloc<IntVar>()
-                    val decoder = stb_vorbis_open_memory(pinned.addressOf(0).reinterpret(), bytes.size, error.ptr, null)
-                    if (decoder == null) {
-                        onInvalid("it is not a valid Ogg Vorbis file (stb_vorbis error ${error.value})")
-                    } else {
-                        try {
-                            var channels = 0
-                            var sampleRate = 0
-                            stb_vorbis_get_info(decoder).useContents {
-                                channels = this.channels
-                                sampleRate = sample_rate.toInt()
-                            }
-                            if (channels !in 1..2 || sampleRate <= 0) {
-                                onInvalid("it has $channels channels at $sampleRate Hz, and only mono and stereo are supported")
-                            } else {
-                                onValid(channels, sampleRate, stb_vorbis_stream_length_in_samples(decoder).toLong())
-                            }
-                        } finally {
-                            stb_vorbis_close(decoder)
-                        }
-                    }
+            return when (val result = platformProbeVorbis(bytes)) {
+                is VorbisFile -> {
+                    val reason = unsupportedReasonOrNull(result)
+                    if (reason != null) onInvalid(reason) else onValid(result.channels, result.sampleRate, result.frameCount)
                 }
+                else -> onInvalid(result as String)
             }
         }
 
@@ -192,34 +131,82 @@ public class VorbisStream private constructor(
             onFailure: (reason: String) -> R,
         ): R {
             if (bytes.isEmpty()) return onFailure("data is empty")
-            val data = nativeHeap.allocArray<UByteVar>(bytes.size)
-            bytes.usePinned { pinned -> memcpy(data, pinned.addressOf(0), bytes.size.convert()) }
-            val stream = memScoped {
-                val error = alloc<IntVar>()
-                val decoder = stb_vorbis_open_memory(data, bytes.size, error.ptr, null)
-                if (decoder == null) {
-                    nativeHeap.free(data.rawValue)
-                    return onFailure("it is not a valid Ogg Vorbis file (stb_vorbis error ${error.value})")
-                }
-                var channels = 0
-                var sampleRate = 0
-                stb_vorbis_get_info(decoder).useContents {
-                    channels = this.channels
-                    sampleRate = sample_rate.toInt()
-                }
-                if (channels !in 1..2 || sampleRate <= 0) {
-                    stb_vorbis_close(decoder)
-                    nativeHeap.free(data.rawValue)
-                    return onFailure("it has $channels channels at $sampleRate Hz, and only mono and stereo are supported")
-                }
-                val frameCount = stb_vorbis_stream_length_in_samples(decoder).toLong()
-                val scratchFrames = DEFAULT_SCRATCH_FRAMES
-                val scratch = nativeHeap.allocArray<FloatVar>(scratchFrames * channels)
-                VorbisStream(data, decoder, scratch, scratchFrames, channels, sampleRate, frameCount)
+            val result = platformOpenVorbis(bytes)
+            val file = result as? VorbisFile ?: return onFailure(result as String)
+            val reason = unsupportedReasonOrNull(file)
+            if (reason != null) {
+                platformCloseVorbis(file.data, file.decoder, scratch = 0L)
+                return onFailure(reason)
             }
+            val scratch = platformAllocateVorbisScratch(DEFAULT_SCRATCH_FRAMES * file.channels)
+            val stream = VorbisStream(
+                file.data,
+                file.decoder,
+                scratch,
+                DEFAULT_SCRATCH_FRAMES,
+                file.channels,
+                file.sampleRate,
+                file.frameCount,
+            )
             return onSuccess(stream)
+        }
+
+        /** Returns why [file] cannot be streamed, or `null` when it is mono or stereo at a positive rate. */
+        private fun unsupportedReasonOrNull(file: VorbisFile): String? = if (file.channels !in 1..2 || file.sampleRate <= 0) {
+            "it has ${file.channels} channels at ${file.sampleRate} Hz, and only mono and stereo are supported"
+        } else {
+            null
         }
 
         private const val DEFAULT_SCRATCH_FRAMES = 4096
     }
 }
+
+/**
+ * What stb_vorbis found in an Ogg Vorbis file. [data] is the native copy of the file and [decoder] the open decoder over
+ * it, both 0 when nothing was kept open.
+ */
+internal class VorbisFile(
+    val data: Long,
+    val decoder: Long,
+    val channels: Int,
+    val sampleRate: Int,
+    val frameCount: Long,
+) {
+    override fun toString(): String = "VorbisFile($channels ch, $sampleRate Hz, $frameCount frames)"
+}
+
+/**
+ * Copies [bytes], which is not empty, into native memory and opens a decoder over the copy. Returns a [VorbisFile], or
+ * the reason as a [String] when it is not an Ogg Vorbis file, with nothing left allocated.
+ */
+internal expect fun platformOpenVorbis(bytes: ByteArray): Any
+
+/**
+ * Reads the header of [bytes], which is not empty, without copying it. Returns a [VorbisFile] with nothing kept open, or
+ * the reason as a [String] when it is not an Ogg Vorbis file.
+ */
+internal expect fun platformProbeVorbis(bytes: ByteArray): Any
+
+/** Returns native memory for [floats] samples, which [platformReadVorbis] decodes into first. */
+internal expect fun platformAllocateVorbisScratch(floats: Int): Long
+
+/**
+ * Decodes up to [frames] frames of [channels] channels through [scratch], which holds [scratchFrames] frames, into
+ * [output] from [destinationOffset], and returns how many it wrote. Allocates nothing.
+ */
+internal expect fun platformReadVorbis(
+    decoder: Long,
+    scratch: Long,
+    scratchFrames: Int,
+    channels: Int,
+    output: FloatArray,
+    destinationOffset: Int,
+    frames: Int,
+): Int
+
+/** Moves [decoder] back to the first frame. */
+internal expect fun platformRewindVorbis(decoder: Long)
+
+/** Closes [decoder] and frees [data] and, unless it is 0, [scratch]. */
+internal expect fun platformCloseVorbis(data: Long, decoder: Long, scratch: Long)
