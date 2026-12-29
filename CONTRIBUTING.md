@@ -166,9 +166,15 @@ GPU each frame, so the display is out of the loop; use them for numbers.
 
 Third-party versions live in [gradle/libs.versions.toml](gradle/libs.versions.toml), which the
 root build, `buildSrc` and `klyph-gradle-plugin` all read. [Renovate](renovate.json) opens weekly
-pull requests for the catalog, the Gradle wrapper and the GitHub Actions, with Kotlin and detekt
-each grouped into one. It runs only once the Mend Renovate GitHub app is installed on the
-repository.
+pull requests for the catalog, the Gradle wrapper and the GitHub Actions, with Kotlin, detekt and
+the actions each grouped into one. The actions are pinned to commit SHAs. Nothing merges by itself.
+
+A new SDL3 release is only listed on the Dependency Dashboard issue, because Renovate cannot update
+the SHA-256 hashes: run `tools/bump-sdl3.sh <version>`, then change the other files it tells you to
+look for.
+
+Renovate runs through the Mend Renovate GitHub app, which has to be installed on the repository and
+set to Interactive mode at developer.mend.io. In Silent mode it opens no pull requests or issues.
 
 ## Testing a release locally
 
