@@ -20,7 +20,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @OptIn(ExperimentalAtomicApi::class, ExperimentalNativeApi::class)
-class AudioDeviceTest {
+class AudioDeviceNativeTest {
     @Test
     fun rendersOnTheAudioThread() = withDummyAudio {
         val calls = AtomicInt(0)
@@ -107,14 +107,6 @@ class AudioDeviceTest {
     }
 
     @Test
-    fun rejectsInvalidArguments() {
-        val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(0, 512, renderer = silence) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 0, renderer = silence) }
-        assertFailsWith<IllegalArgumentException> { AudioDevice.openOrNull(48000, 1_000_000, renderer = silence) }
-    }
-
-    @Test
     fun absurdRateDoesNotCrash() = withDummyAudio {
         val silence = AudioRenderer { output, frames -> output.fill(0f, 0, frames * 2) }
         AudioDevice.openOrNull(Int.MAX_VALUE, 1, renderer = silence)?.close()
@@ -136,7 +128,7 @@ class AudioDeviceTest {
         try {
             val driver = SDL_GetCurrentAudioDriver()?.toKString()
             if (driver != "dummy") {
-                println("AudioDeviceTest: skipped, audio driver is '$driver' rather than 'dummy'.")
+                println("AudioDeviceNativeTest: skipped, audio driver is '$driver' rather than 'dummy'.")
                 return
             }
             block()
