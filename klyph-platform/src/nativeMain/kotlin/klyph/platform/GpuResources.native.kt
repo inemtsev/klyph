@@ -162,27 +162,6 @@ public fun GpuDevice.release(buffer: GpuBuffer) {
 }
 
 /**
- * Creates an upload staging buffer of [sizeInBytes] bytes.
- *
- * @throws IllegalArgumentException if [sizeInBytes] is not positive.
- * @throws SdlException if it cannot be allocated.
- */
-@KlyphPlatformApi
-public fun GpuDevice.createTransferBuffer(sizeInBytes: Int): TransferBuffer = memScoped {
-    require(sizeInBytes > 0) { "Transfer buffer size $sizeInBytes is not positive." }
-    val info = alloc<SDL_GPUTransferBufferCreateInfo>().zeroed()
-    info.usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD
-    info.size = sizeInBytes.toUInt()
-    TransferBuffer((SDL_CreateGPUTransferBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTransferBuffer")).toLong())
-}
-
-/** Frees [buffer]. */
-@KlyphPlatformApi
-public fun GpuDevice.release(buffer: TransferBuffer) {
-    SDL_ReleaseGPUTransferBuffer(handle, buffer.handle)
-}
-
-/**
  * Maps [buffer] for writing and returns its memory as floats. Call [unmap] before uploading.
  *
  * @throws SdlException if mapping fails.
@@ -467,4 +446,15 @@ public fun GpuDevice.createShader(shader: CompiledShader): GpuShader {
         storageBuffers = shader.storageBuffers,
         uniformBuffers = shader.uniformBuffers,
     )
+}
+
+internal actual fun platformCreateTransferBuffer(device: Long, sizeInBytes: Int): Long = memScoped {
+    val info = alloc<SDL_GPUTransferBufferCreateInfo>().zeroed()
+    info.usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD
+    info.size = sizeInBytes.toUInt()
+    SDL_CreateGPUTransferBuffer(device.toCPointer(), info.ptr).toLong()
+}
+
+internal actual fun platformReleaseTransferBuffer(device: Long, buffer: Long) {
+    SDL_ReleaseGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
 }

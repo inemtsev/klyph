@@ -218,3 +218,29 @@ public class CompiledShader(
     override fun toString(): String =
         "CompiledShader(stage=$stage, samplers=$samplers, storageBuffers=$storageBuffers, uniformBuffers=$uniformBuffers)"
 }
+
+/**
+ * Creates an upload staging buffer of [sizeInBytes] bytes.
+ *
+ * @throws IllegalArgumentException if [sizeInBytes] is not positive.
+ * @throws SdlException if it cannot be allocated.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.createTransferBuffer(sizeInBytes: Int): TransferBuffer {
+    require(sizeInBytes > 0) { "Transfer buffer size $sizeInBytes is not positive." }
+    val buffer = platformCreateTransferBuffer(address, sizeInBytes)
+    if (buffer == 0L) sdlFailure("SDL_CreateGPUTransferBuffer")
+    return TransferBuffer(buffer)
+}
+
+/** Frees [buffer]. */
+@KlyphPlatformApi
+public fun GpuDevice.release(buffer: TransferBuffer) {
+    platformReleaseTransferBuffer(address, buffer.address)
+}
+
+/** Returns the address of a new upload transfer buffer of [sizeInBytes] bytes, or 0 when SDL cannot allocate it. */
+internal expect fun platformCreateTransferBuffer(device: Long, sizeInBytes: Int): Long
+
+/** Frees the transfer buffer at [buffer]. */
+internal expect fun platformReleaseTransferBuffer(device: Long, buffer: Long)

@@ -1,16 +1,21 @@
+// The actual functions of GpuDevice.kt's expects and the pointer views of the device, its command buffers and fences.
+@file:Suppress("TooManyFunctions")
+
 package klyph.platform
 
 import cnames.structs.SDL_GPUCommandBuffer
 import cnames.structs.SDL_GPUDevice
 import cnames.structs.SDL_GPUFence
 import kotlinx.cinterop.CPointer
+import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.allocPointerTo
 import kotlinx.cinterop.nativeHeap
+import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
-import kotlinx.cinterop.toLong
 import kotlinx.cinterop.toKString
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.value
 import sdl3.SDL_AcquireGPUCommandBuffer
 import sdl3.SDL_CancelGPUCommandBuffer
@@ -40,116 +45,6 @@ internal val TextureFormat.sdl: SDL_GPUTextureFormat
 private val PresentMode.sdl: SDL_GPUPresentMode
     get() = SDL_GPUPresentMode.entries.first { it.value == raw }
 
-/**
- * A GPU device. Create one with the [GpuDevice] factory, [claim] a window to present into, and
- * [close] it after releasing every window and GPU resource created from it.
- *
- * Samples live in the sandbox because they need a display.
- */
-@KlyphPlatformApi
-public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GPUDevice>) : AutoCloseable {
-    /** Name of the backend SDL chose, such as `metal`, `vulkan` or `direct3d12`. */
-    public val driverName: String = SDL_GetGPUDeviceDriver(handle)?.toKString() ?: "unknown"
-
-    /** Shader formats the chosen backend accepts; on every current backend exactly one. */
-    public val shaderFormats: Set<ShaderFormat> = SDL_GetGPUShaderFormats(handle).let { bits ->
-        ShaderFormat.entries.filterTo(LinkedHashSet()) { bits and it.bit != 0u }
-    }
-
-    /**
-     * Creates a swapchain for [window] so this device can present into it.
-     *
-     * @throws SdlException if the window cannot be claimed.
-     */
-    public fun claim(window: Window) {
-        if (!SDL_ClaimWindowForGPUDevice(handle, window.handle)) sdlFailure("SDL_ClaimWindowForGPUDevice")
-    }
-
-    /** Undoes [claim]: destroys the swapchain of a [window] claimed earlier. */
-    public fun unclaim(window: Window) {
-        SDL_ReleaseWindowFromGPUDevice(handle, window.handle)
-    }
-
-    /**
-     * Changes how frames are presented into a claimed [window].
-     *
-     * @throws SdlException if the mode is not supported for this window.
-     */
-    public fun setPresentMode(window: Window, mode: PresentMode) {
-        val composition = SDL_GPUSwapchainComposition.SDL_GPU_SWAPCHAINCOMPOSITION_SDR
-        if (!SDL_SetGPUSwapchainParameters(handle, window.handle, composition, mode.sdl)) {
-            sdlFailure("SDL_SetGPUSwapchainParameters")
-        }
-    }
-
-    /** Returns `true` if a claimed [window] can present with [mode]. */
-    public fun supportsPresentMode(window: Window, mode: PresentMode): Boolean =
-        SDL_WindowSupportsGPUPresentMode(handle, window.handle, mode.sdl)
-
-    /** Returns the pixel format of the swapchain of a claimed [window]. Pipelines that draw into it must match. */
-    public fun swapchainFormat(window: Window): TextureFormat =
-        TextureFormat(SDL_GetGPUSwapchainTextureFormat(handle, window.handle).value)
-
-    /**
-     * Returns a command buffer to record one frame's work into. Every acquired buffer must be
-     * submitted with [CommandBuffer.submit].
-     *
-     * @throws SdlException if no command buffer is available.
-     */
-    public fun acquireCommandBuffer(): CommandBuffer =
-        CommandBuffer((SDL_AcquireGPUCommandBuffer(handle) ?: sdlFailure("SDL_AcquireGPUCommandBuffer")).toLong())
-
-    private var isClosed = false
-    private var uploadStaging: TransferBuffer? = null
-    private var uploadStagingSize: Int = 0
-    internal val fenceSlot = nativeHeap.allocPointerTo<SDL_GPUFence>()
-
-    internal fun ensureUploadStaging(sizeInBytes: Int): TransferBuffer {
-        val current = uploadStaging
-        if (current != null && sizeInBytes <= uploadStagingSize) return current
-        var grown = if (uploadStagingSize > 0) uploadStagingSize else INITIAL_UPLOAD_STAGING_BYTES
-        while (grown < sizeInBytes) grown *= 2
-        val created = createTransferBuffer(grown)
-        current?.let { release(it) }
-        uploadStaging = created
-        uploadStagingSize = grown
-        return created
-    }
-
-    override fun close() {
-        if (isClosed) return
-        isClosed = true
-        uploadStaging?.let { release(it) }
-        uploadStaging = null
-        uploadStagingSize = 0
-        nativeHeap.free(fenceSlot.rawPtr)
-        SDL_DestroyGPUDevice(handle)
-    }
-
-    override fun toString(): String = "GpuDevice(driver=$driverName)"
-
-    private companion object {
-        const val INITIAL_UPLOAD_STAGING_BYTES = 256 * 1024
-    }
-}
-
-/**
- * Creates a GPU device that accepts shaders in any of [shaderFormats]. Pass every format you ship
- * so SDL can pick a backend on each platform.
- *
- * @throws IllegalArgumentException if [shaderFormats] is empty.
- * @throws SdlException if no backend supports the formats.
- */
-@KlyphPlatformApi
-public fun GpuDevice(shaderFormats: Set<ShaderFormat>, validation: GpuValidation = GpuValidation.DISABLED): GpuDevice {
-    require(shaderFormats.isNotEmpty()) { "Shader format set is empty; at least one format is required." }
-    var bits = 0u
-    for (format in shaderFormats) bits = bits or format.bit
-    val handle = SDL_CreateGPUDevice(bits, validation == GpuValidation.ENABLED, null)
-        ?: sdlFailure("SDL_CreateGPUDevice")
-    return GpuDevice(handle)
-}
-
 /** The native command buffer. */
 internal val CommandBuffer.handle: CPointer<SDL_GPUCommandBuffer>
     get() = address.toCPointer()!!
@@ -165,43 +60,64 @@ internal actual fun platformSubmitCommandBufferAndAcquireFence(commands: Long): 
 
 internal actual fun platformCancelCommandBuffer(commands: Long): Boolean = SDL_CancelGPUCommandBuffer(commands.toCPointer())
 
-/**
- * Pushes a single 16-byte padded `uint` [value] into vertex uniform [slot] without allocating.
- */
-@KlyphPlatformApi
-public fun CommandBuffer.pushVertexUniformUInt(slot: Int, value: Int) {
-    val scratch = CommandScratch.uniformUInts
-    scratch[0] = value.toUInt()
-    SDL_PushGPUVertexUniformData(handle, slot.toUInt(), scratch, 16u)
+/** The native device. */
+internal val GpuDevice.handle: CPointer<SDL_GPUDevice>
+    get() = address.toCPointer()!!
+
+internal actual fun platformCreateGpuDevice(bits: UInt, validation: Boolean): Long =
+    SDL_CreateGPUDevice(bits, validation, null).toLong()
+
+internal actual fun platformDestroyGpuDevice(device: Long) {
+    SDL_DestroyGPUDevice(device.toCPointer())
 }
 
-/**
- * Limits the draws that follow in this pass to the rectangle of [width] by [height] pixels whose
- * top-left corner is at pixel ([x], [y]) of the target; nothing is drawn outside it. A pass starts
- * with the whole target. The rectangle must lie inside the target; SDL does not check it. A
- * negative corner or size is refused.
- *
- * @throws IllegalArgumentException if [x] or [y] is negative, or [width] or [height] is.
- */
-@KlyphPlatformApi
-public fun RenderPass.setScissor(x: Int, y: Int, width: Int, height: Int) {
-    require(x >= 0 && y >= 0) { "Scissor corner ($x, $y) is negative." }
-    require(width >= 0 && height >= 0) { "Scissor size ${width}x$height is negative." }
+internal actual fun platformGpuDriverName(device: Long): String? = SDL_GetGPUDeviceDriver(device.toCPointer())?.toKString()
+
+internal actual fun platformGpuShaderFormats(device: Long): UInt = SDL_GetGPUShaderFormats(device.toCPointer())
+
+internal actual fun platformClaimWindow(device: Long, window: Long): Boolean =
+    SDL_ClaimWindowForGPUDevice(device.toCPointer(), window.toCPointer())
+
+internal actual fun platformUnclaimWindow(device: Long, window: Long) {
+    SDL_ReleaseWindowFromGPUDevice(device.toCPointer(), window.toCPointer())
+}
+
+internal actual fun platformSetPresentMode(device: Long, window: Long, mode: PresentMode): Boolean {
+    val composition = SDL_GPUSwapchainComposition.SDL_GPU_SWAPCHAINCOMPOSITION_SDR
+    return SDL_SetGPUSwapchainParameters(device.toCPointer(), window.toCPointer(), composition, mode.sdl)
+}
+
+internal actual fun platformSupportsPresentMode(device: Long, window: Long, mode: PresentMode): Boolean =
+    SDL_WindowSupportsGPUPresentMode(device.toCPointer(), window.toCPointer(), mode.sdl)
+
+internal actual fun platformSwapchainFormat(device: Long, window: Long): UInt =
+    SDL_GetGPUSwapchainTextureFormat(device.toCPointer(), window.toCPointer()).value
+
+internal actual fun platformAcquireCommandBuffer(device: Long): Long = SDL_AcquireGPUCommandBuffer(device.toCPointer()).toLong()
+
+internal actual fun platformAllocateFenceSlot(): Long = nativeHeap.allocPointerTo<SDL_GPUFence>().ptr.toLong()
+
+internal actual fun platformFreeFenceSlot(slot: Long) {
+    nativeHeap.free(slot.toCPointer<CPointerVar<SDL_GPUFence>>()!!.rawValue)
+}
+
+internal actual fun platformWaitForFence(device: Long, slot: Long, fence: Long): Boolean {
+    val fences = slot.toCPointer<CPointerVar<SDL_GPUFence>>()!!
+    fences.pointed.value = fence.toCPointer()
+    return SDL_WaitForGPUFences(device.toCPointer(), true, fences, 1u)
+}
+
+internal actual fun platformPushVertexUniformUInt(commands: Long, slot: Int, value: Int) {
+    val scratch = CommandScratch.uniformUInts
+    scratch[0] = value.toUInt()
+    SDL_PushGPUVertexUniformData(commands.toCPointer(), slot.toUInt(), scratch, 16u)
+}
+
+internal actual fun platformSetScissor(pass: Long, x: Int, y: Int, width: Int, height: Int) {
     val rect = CommandScratch.scissor
     rect.x = x
     rect.y = y
     rect.w = width
     rect.h = height
-    SDL_SetGPUScissor(handle, rect.ptr)
-}
-
-/**
- * Blocks until the work behind [fence] has finished on the GPU.
- *
- * @throws SdlException if waiting fails.
- */
-@KlyphPlatformApi
-public fun GpuDevice.waitFor(fence: GpuFence) {
-    fenceSlot.value = fence.handle
-    if (!SDL_WaitForGPUFences(handle, true, fenceSlot.ptr, 1u)) sdlFailure("SDL_WaitForGPUFences")
+    SDL_SetGPUScissor(pass.toCPointer(), rect.ptr)
 }
