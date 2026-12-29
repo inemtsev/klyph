@@ -51,9 +51,14 @@ made sprite `extract` four times slower on native, so it holds a `MappedMemory`,
 which `unmap` is to copy from; `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
 this one internal type. `AudioDevice`'s audio thread stays native: the callback SDL calls, the
 buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, sharing
-with the class only the `AtomicReference` that holds the renderer's first failure. `EventPump`,
-`WindowReader` and `MainRunner` are still wholly in `nativeMain` (`EventPump.rumbleGamepads` and
-the finger readers with them). Shared code
+with the class only the `AtomicReference` that holds the renderer's first failure. `EventPump`
+translates in `commonMain` over an internal `EventRecord`, one preallocated object of primitive
+fields that a poll fills from one SDL event, and asks the platform for the rest through an internal
+`EventSource`: the queue, the touch emulation hints, the gamepads, a window's pixel density and safe
+area, the lifecycle watch and its wake-up event. `SdlEventSource` in `EventSource.native.kt` answers
+from SDL, `SdlTouchScreens` in `Fingers.native.kt` is the native `TouchScreens`, and the tests in
+`commonTest` give the pump a fake source and hand-filled records. `MainRunner` is still wholly in
+`nativeMain`. Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 `python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
 with the native test that holds each constant to cinterop's, so add a name to the script and run
@@ -712,12 +717,12 @@ and SHUTDOWN runs; an exception from any of the three skips the rest, and a syst
 reaches none of them.
 
 Lifecycle (iOS only; a desktop sends no signal). `EventPump(lifecycleListener)` adds an SDL event
-watch (`SDL_AddEventWatch`, a `staticCFunction` with a `StableRef` to the pump's private relay, removed in `close`; SDL holds its watch lock while the listener runs),
+watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, removed in `close`; SDL holds its watch lock while the listener runs),
 because SDL never queues the six lifecycle events and the system may stop the process before the
 next poll; the watch sees every event SDL adds, reads the type through the C helper
 `klyph_event_type` in `sdl3.def` and compares `Int`s, so it allocates nothing (`LifecycleWatchTest`
 counts with the GC), and an exception from the listener is kept and thrown from the poll call that
-was running, and the relay queues an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
+was running, and the relay has the source queue an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
 `waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
 INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
@@ -745,7 +750,7 @@ screen; UIKit would then `exit(0)` itself) runs the save and suspend actions if 
 last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by default, also after
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
-actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`;
+actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`, an `expect val` whose JVM actual is `true` for Android;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
