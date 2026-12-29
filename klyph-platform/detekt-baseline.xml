@@ -6,7 +6,6 @@
     <ID>LoopWithTooManyJumpStatements:AudioSamples.kt:AudioSamples.Companion$while</ID>
     <ID>MatchingDeclarationName:FrameCapture.kt:CaptureFile</ID>
     <ID>MatchingDeclarationName:Mouse.kt:MouseButton</ID>
-    <ID>MaxLineLength:FrameCapture.kt:*</ID>
     <ID>MaxLineLength:FrameCapture.native.kt:*</ID>
     <ID>ReturnCount:AudioDevice.native.kt:AudioDevice.Companion$private fun openOrReason: Any</ID>
     <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun ByteArray.hasTag: Boolean</ID>
