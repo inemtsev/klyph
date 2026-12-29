@@ -48,7 +48,8 @@ FAMILIES = [
     ("samplerAddressModes", "UInt", "SDL_GPUSamplerAddressMode",
      named("SDL_GPU_SAMPLERADDRESSMODE_", "CLAMP_TO_EDGE REPEAT")),
     ("shaderStages", "UInt", "SDL_GPUShaderStage", named("SDL_GPU_SHADERSTAGE_", "FRAGMENT VERTEX")),
-    ("textureFormats", "UInt", "SDL_GPUTextureFormat", named("SDL_GPU_TEXTUREFORMAT_", "R8G8B8A8_UNORM")),
+    ("textureFormats", "UInt", "SDL_GPUTextureFormat", named("SDL_GPU_TEXTUREFORMAT_",
+        """B8G8R8A8_UNORM B8G8R8A8_UNORM_SRGB R8G8B8A8_UNORM R8G8B8A8_UNORM_SRGB""")),
 ]
 
 # The enums shared code prints by name: (test name, Kotlin list, cinterop enum class, header that declares it)

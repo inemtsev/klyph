@@ -194,7 +194,10 @@ internal const val SDL_GPU_SAMPLERADDRESSMODE_REPEAT: UInt = 0u
 internal const val SDL_GPU_SHADERSTAGE_FRAGMENT: UInt = 1u
 internal const val SDL_GPU_SHADERSTAGE_VERTEX: UInt = 0u
 
+internal const val SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM: UInt = 12u
+internal const val SDL_GPU_TEXTUREFORMAT_B8G8R8A8_UNORM_SRGB: UInt = 53u
 internal const val SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM: UInt = 4u
+internal const val SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM_SRGB: UInt = 52u
 
 // The names of SDL_GPUTextureFormat's values, each at the index of its value.
 internal val SDL_GPU_TEXTUREFORMAT_NAMES: List<String> = listOf(

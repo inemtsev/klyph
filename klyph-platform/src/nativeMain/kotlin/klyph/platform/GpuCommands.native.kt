@@ -99,7 +99,7 @@ internal actual fun platformAcquireSwapchainTexture(commands: Long, window: Wind
         return false
     }
     // Frame capture reads back no more than this, whatever size the caller believes the window has.
-    window.swapchainTexture = texture.value
+    window.swapchainAddress = texture.value.toLong()
     window.swapchainWidth = width.value.toInt()
     window.swapchainHeight = height.value.toInt()
     return true
