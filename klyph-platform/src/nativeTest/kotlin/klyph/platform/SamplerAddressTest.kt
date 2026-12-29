@@ -9,12 +9,14 @@ import kotlin.test.assertEquals
 class SamplerAddressTest {
     @Test
     fun clampMapsToClampToEdge() {
-        assertEquals(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, SamplerAddress.CLAMP.raw)
+        val handedToSdl = SamplerAddress.CLAMP.sdl
+        assertEquals(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE, handedToSdl)
     }
 
     @Test
     fun repeatMapsToRepeat() {
-        assertEquals(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT, SamplerAddress.REPEAT.raw)
+        val handedToSdl = SamplerAddress.REPEAT.sdl
+        assertEquals(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT, handedToSdl)
     }
 
     @Test

@@ -3,7 +3,6 @@
 
 package klyph.platform
 
-import klyph.KlyphException
 import kotlinx.cinterop.COpaquePointer
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.StableRef
@@ -586,9 +585,3 @@ private class PngSink {
 
     override fun toString(): String = "PngSink(size=$size)"
 }
-
-/**
- * Thrown when image data cannot be decoded or encoded. The message gives the decoder's reason, or
- * names the file when a loader wraps an earlier [ImageException] as [cause].
- */
-public class ImageException(message: String, cause: Throwable? = null) : KlyphException(message, cause)

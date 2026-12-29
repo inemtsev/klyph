@@ -1,6 +1,5 @@
 package klyph.platform
 
-import klyph.KlyphException
 import kotlinx.cinterop.ByteVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -15,7 +14,6 @@ import kotlinx.cinterop.value
 import platform.posix.size_tVar
 import sdl3.SDL_CreateDirectory
 import sdl3.SDL_GetBasePath
-import sdl3.SDL_GetError
 import sdl3.SDL_GetPathInfo
 import sdl3.SDL_GetPrefPath
 import sdl3.SDL_LoadFile
@@ -258,9 +256,3 @@ private fun createParentDirectory(resolved: String) {
 
 /** Returns [path] as given when it is absolute, and under [Files.basePath] otherwise. */
 private fun resolve(path: String): String = if (Files.isAbsolute(path)) path else Files.basePath + path
-
-/**
- * Thrown when a file cannot be read or written. The message names the file and repeats the reason
- * SDL gives.
- */
-public class FileException(message: String) : KlyphException(message)

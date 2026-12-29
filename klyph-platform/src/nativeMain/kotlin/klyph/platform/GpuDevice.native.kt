@@ -18,9 +18,6 @@ import sdl3.SDL_DestroyGPUDevice
 import sdl3.SDL_GPUPresentMode
 import sdl3.SDL_GPUSwapchainComposition
 import sdl3.SDL_GPUTextureFormat
-import sdl3.SDL_GPU_SHADERFORMAT_DXIL
-import sdl3.SDL_GPU_SHADERFORMAT_MSL
-import sdl3.SDL_GPU_SHADERFORMAT_SPIRV
 import sdl3.SDL_GetGPUDeviceDriver
 import sdl3.SDL_GetGPUShaderFormats
 import sdl3.SDL_GetGPUSwapchainTextureFormat
@@ -33,47 +30,9 @@ import sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence
 import sdl3.SDL_WaitForGPUFences
 import sdl3.SDL_WindowSupportsGPUPresentMode
 
-/**
- * Compiled shader formats a [GpuDevice] can consume. Which one is used depends on the backend
- * SDL picks: SPIR-V for Vulkan, DXIL for Direct3D 12, MSL for Metal.
- */
-@KlyphPlatformApi
-public enum class ShaderFormat(internal val bit: UInt) {
-    /** SPIR-V, for Vulkan. */
-    SPIRV(SDL_GPU_SHADERFORMAT_SPIRV),
-
-    /** DXIL, for Direct3D 12. */
-    DXIL(SDL_GPU_SHADERFORMAT_DXIL),
-
-    /** Metal Shading Language source, for Metal. */
-    MSL(SDL_GPU_SHADERFORMAT_MSL),
-}
-
-/**
- * Whether the GPU backend runs its validation layer. Validation reports API misuse at a large
- * performance cost, so enable it in development builds only.
- */
-public enum class GpuValidation {
-    /** The backend checks every call and reports misuse. */
-    ENABLED,
-
-    /** The backend runs without its validation layer. */
-    DISABLED,
-}
-
-/**
- * How frames are handed to the display.
- */
-public enum class PresentMode(internal val raw: SDL_GPUPresentMode) {
-    /** Waits for the display's refresh. Never tears, caps the frame rate. */
-    VSYNC(SDL_GPUPresentMode.SDL_GPU_PRESENTMODE_VSYNC),
-
-    /** Presents as soon as a frame is ready. May tear. Use for benchmarks. */
-    IMMEDIATE(SDL_GPUPresentMode.SDL_GPU_PRESENTMODE_IMMEDIATE),
-
-    /** Keeps the newest frame and presents it at the next refresh. Not supported everywhere. */
-    MAILBOX(SDL_GPUPresentMode.SDL_GPU_PRESENTMODE_MAILBOX),
-}
+/** SDL's constant for this mode, which shared code holds as a number. */
+private val PresentMode.sdl: SDL_GPUPresentMode
+    get() = SDL_GPUPresentMode.entries.first { it.value == raw }
 
 /**
  * Pixel format of a GPU texture, as chosen by SDL for a swapchain or requested for a created texture.
@@ -126,14 +85,14 @@ public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GP
      */
     public fun setPresentMode(window: Window, mode: PresentMode) {
         val composition = SDL_GPUSwapchainComposition.SDL_GPU_SWAPCHAINCOMPOSITION_SDR
-        if (!SDL_SetGPUSwapchainParameters(handle, window.handle, composition, mode.raw)) {
+        if (!SDL_SetGPUSwapchainParameters(handle, window.handle, composition, mode.sdl)) {
             sdlFailure("SDL_SetGPUSwapchainParameters")
         }
     }
 
     /** Returns `true` if a claimed [window] can present with [mode]. */
     public fun supportsPresentMode(window: Window, mode: PresentMode): Boolean =
-        SDL_WindowSupportsGPUPresentMode(handle, window.handle, mode.raw)
+        SDL_WindowSupportsGPUPresentMode(handle, window.handle, mode.sdl)
 
     /** Returns the pixel format of the swapchain of a claimed [window]. Pipelines that draw into it must match. */
     public fun swapchainFormat(window: Window): TextureFormat =
@@ -283,4 +242,3 @@ public fun GpuDevice.waitFor(fence: GpuFence) {
     fenceSlot.value = fence.handle
     if (!SDL_WaitForGPUFences(handle, true, fenceSlot.ptr, 1u)) sdlFailure("SDL_WaitForGPUFences")
 }
-

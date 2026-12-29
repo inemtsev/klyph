@@ -1,22 +1,12 @@
 package klyph.platform
 
-import klyph.KlyphException
 import kotlinx.cinterop.toKString
 import sdl3.SDL_Delay
 import sdl3.SDL_GetError
-import sdl3.SDL_INIT_AUDIO
-import sdl3.SDL_INIT_EVENTS
-import sdl3.SDL_INIT_GAMEPAD
-import sdl3.SDL_INIT_VIDEO
 import sdl3.SDL_Init
 import sdl3.SDL_Quit
 import sdl3.SDL_SetMainReady
 import sdl3.SDL_getenv
-
-/**
- * Thrown when an SDL call fails. The message names the call and repeats SDL's own error text.
- */
-public class SdlException(message: String) : KlyphException(message)
 
 /** Throws [SdlException] for the SDL function [call], reading the reason from SDL's error state. */
 internal fun sdlFailure(call: String): Nothing = throw SdlException(sdlFailureMessage(call))
@@ -26,24 +16,6 @@ internal fun sdlFailureMessage(call: String): String = "$call failed: ${sdlError
 
 /** Returns SDL's current error text without its trailing period, or `unknown error` when it is empty. */
 internal fun sdlErrorText(): String = SDL_GetError()?.toKString().orEmpty().trim().trimEnd('.').ifEmpty { "unknown error" }
-
-/**
- * Parts of SDL that [Sdl.init] can start.
- */
-@KlyphPlatformApi
-public enum class Subsystem(internal val flag: UInt) {
-    /** Windows and the display; also starts events. */
-    VIDEO(SDL_INIT_VIDEO),
-
-    /** Audio playback devices. */
-    AUDIO(SDL_INIT_AUDIO),
-
-    /** The event queue. */
-    EVENTS(SDL_INIT_EVENTS),
-
-    /** Gamepad and joystick input. */
-    GAMEPAD(SDL_INIT_GAMEPAD),
-}
 
 /**
  * Process-wide SDL lifecycle. SDL itself is global, so this is the one place the platform layer

@@ -17,6 +17,8 @@ kotlin {
     jvm {
         compilerOptions {
             jvmTarget.set(JvmTarget.JVM_17)
+            // jvmTarget sets only the bytecode version; this also hides newer JDK API.
+            freeCompilerArgs.add("-Xjdk-release=17")
         }
     }
 

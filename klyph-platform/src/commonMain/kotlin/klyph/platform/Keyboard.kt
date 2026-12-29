@@ -1,133 +1,133 @@
 package klyph.platform
 
-import sdl3.SDLK_0
-import sdl3.SDLK_1
-import sdl3.SDLK_2
-import sdl3.SDLK_3
-import sdl3.SDLK_4
-import sdl3.SDLK_5
-import sdl3.SDLK_6
-import sdl3.SDLK_7
-import sdl3.SDLK_8
-import sdl3.SDLK_9
-import sdl3.SDLK_A
-import sdl3.SDLK_B
-import sdl3.SDLK_BACKSPACE
-import sdl3.SDLK_C
-import sdl3.SDLK_D
-import sdl3.SDLK_DOWN
-import sdl3.SDLK_E
-import sdl3.SDLK_ESCAPE
-import sdl3.SDLK_F
-import sdl3.SDLK_G
-import sdl3.SDLK_H
-import sdl3.SDLK_I
-import sdl3.SDLK_J
-import sdl3.SDLK_K
-import sdl3.SDLK_L
-import sdl3.SDLK_LALT
-import sdl3.SDLK_LCTRL
-import sdl3.SDLK_LEFT
-import sdl3.SDLK_LSHIFT
-import sdl3.SDLK_M
-import sdl3.SDLK_N
-import sdl3.SDLK_O
-import sdl3.SDLK_P
-import sdl3.SDLK_Q
-import sdl3.SDLK_R
-import sdl3.SDLK_RALT
-import sdl3.SDLK_RCTRL
-import sdl3.SDLK_RETURN
-import sdl3.SDLK_RIGHT
-import sdl3.SDLK_RSHIFT
-import sdl3.SDLK_S
-import sdl3.SDLK_SPACE
-import sdl3.SDLK_T
-import sdl3.SDLK_TAB
-import sdl3.SDLK_U
-import sdl3.SDLK_UP
-import sdl3.SDLK_V
-import sdl3.SDLK_W
-import sdl3.SDLK_X
-import sdl3.SDLK_Y
-import sdl3.SDLK_Z
-import sdl3.SDL_GetScancodeFromKey
-import sdl3.SDL_SCANCODE_0
-import sdl3.SDL_SCANCODE_1
-import sdl3.SDL_SCANCODE_2
-import sdl3.SDL_SCANCODE_3
-import sdl3.SDL_SCANCODE_4
-import sdl3.SDL_SCANCODE_5
-import sdl3.SDL_SCANCODE_6
-import sdl3.SDL_SCANCODE_7
-import sdl3.SDL_SCANCODE_8
-import sdl3.SDL_SCANCODE_9
-import sdl3.SDL_SCANCODE_A
-import sdl3.SDL_SCANCODE_APOSTROPHE
-import sdl3.SDL_SCANCODE_B
-import sdl3.SDL_SCANCODE_BACKSLASH
-import sdl3.SDL_SCANCODE_BACKSPACE
-import sdl3.SDL_SCANCODE_C
-import sdl3.SDL_SCANCODE_COMMA
-import sdl3.SDL_SCANCODE_COUNT
-import sdl3.SDL_SCANCODE_D
-import sdl3.SDL_SCANCODE_DOWN
-import sdl3.SDL_SCANCODE_E
-import sdl3.SDL_SCANCODE_EQUALS
-import sdl3.SDL_SCANCODE_ESCAPE
-import sdl3.SDL_SCANCODE_F
-import sdl3.SDL_SCANCODE_F1
-import sdl3.SDL_SCANCODE_F2
-import sdl3.SDL_SCANCODE_F3
-import sdl3.SDL_SCANCODE_F4
-import sdl3.SDL_SCANCODE_F5
-import sdl3.SDL_SCANCODE_F6
-import sdl3.SDL_SCANCODE_F7
-import sdl3.SDL_SCANCODE_F8
-import sdl3.SDL_SCANCODE_F9
-import sdl3.SDL_SCANCODE_F10
-import sdl3.SDL_SCANCODE_F11
-import sdl3.SDL_SCANCODE_F12
-import sdl3.SDL_SCANCODE_G
-import sdl3.SDL_SCANCODE_GRAVE
-import sdl3.SDL_SCANCODE_H
-import sdl3.SDL_SCANCODE_I
-import sdl3.SDL_SCANCODE_J
-import sdl3.SDL_SCANCODE_K
-import sdl3.SDL_SCANCODE_L
-import sdl3.SDL_SCANCODE_LALT
-import sdl3.SDL_SCANCODE_LCTRL
-import sdl3.SDL_SCANCODE_LEFT
-import sdl3.SDL_SCANCODE_LEFTBRACKET
-import sdl3.SDL_SCANCODE_LSHIFT
-import sdl3.SDL_SCANCODE_M
-import sdl3.SDL_SCANCODE_MINUS
-import sdl3.SDL_SCANCODE_N
-import sdl3.SDL_SCANCODE_O
-import sdl3.SDL_SCANCODE_P
-import sdl3.SDL_SCANCODE_PERIOD
-import sdl3.SDL_SCANCODE_Q
-import sdl3.SDL_SCANCODE_R
-import sdl3.SDL_SCANCODE_RALT
-import sdl3.SDL_SCANCODE_RCTRL
-import sdl3.SDL_SCANCODE_RETURN
-import sdl3.SDL_SCANCODE_RIGHT
-import sdl3.SDL_SCANCODE_RIGHTBRACKET
-import sdl3.SDL_SCANCODE_RSHIFT
-import sdl3.SDL_SCANCODE_S
-import sdl3.SDL_SCANCODE_SEMICOLON
-import sdl3.SDL_SCANCODE_SLASH
-import sdl3.SDL_SCANCODE_SPACE
-import sdl3.SDL_SCANCODE_T
-import sdl3.SDL_SCANCODE_TAB
-import sdl3.SDL_SCANCODE_U
-import sdl3.SDL_SCANCODE_UNKNOWN
-import sdl3.SDL_SCANCODE_UP
-import sdl3.SDL_SCANCODE_V
-import sdl3.SDL_SCANCODE_W
-import sdl3.SDL_SCANCODE_X
-import sdl3.SDL_SCANCODE_Y
-import sdl3.SDL_SCANCODE_Z
+import kotlin.jvm.JvmInline
+import klyph.platform.sdl.SDLK_0
+import klyph.platform.sdl.SDLK_1
+import klyph.platform.sdl.SDLK_2
+import klyph.platform.sdl.SDLK_3
+import klyph.platform.sdl.SDLK_4
+import klyph.platform.sdl.SDLK_5
+import klyph.platform.sdl.SDLK_6
+import klyph.platform.sdl.SDLK_7
+import klyph.platform.sdl.SDLK_8
+import klyph.platform.sdl.SDLK_9
+import klyph.platform.sdl.SDLK_A
+import klyph.platform.sdl.SDLK_B
+import klyph.platform.sdl.SDLK_BACKSPACE
+import klyph.platform.sdl.SDLK_C
+import klyph.platform.sdl.SDLK_D
+import klyph.platform.sdl.SDLK_DOWN
+import klyph.platform.sdl.SDLK_E
+import klyph.platform.sdl.SDLK_ESCAPE
+import klyph.platform.sdl.SDLK_F
+import klyph.platform.sdl.SDLK_G
+import klyph.platform.sdl.SDLK_H
+import klyph.platform.sdl.SDLK_I
+import klyph.platform.sdl.SDLK_J
+import klyph.platform.sdl.SDLK_K
+import klyph.platform.sdl.SDLK_L
+import klyph.platform.sdl.SDLK_LALT
+import klyph.platform.sdl.SDLK_LCTRL
+import klyph.platform.sdl.SDLK_LEFT
+import klyph.platform.sdl.SDLK_LSHIFT
+import klyph.platform.sdl.SDLK_M
+import klyph.platform.sdl.SDLK_N
+import klyph.platform.sdl.SDLK_O
+import klyph.platform.sdl.SDLK_P
+import klyph.platform.sdl.SDLK_Q
+import klyph.platform.sdl.SDLK_R
+import klyph.platform.sdl.SDLK_RALT
+import klyph.platform.sdl.SDLK_RCTRL
+import klyph.platform.sdl.SDLK_RETURN
+import klyph.platform.sdl.SDLK_RIGHT
+import klyph.platform.sdl.SDLK_RSHIFT
+import klyph.platform.sdl.SDLK_S
+import klyph.platform.sdl.SDLK_SPACE
+import klyph.platform.sdl.SDLK_T
+import klyph.platform.sdl.SDLK_TAB
+import klyph.platform.sdl.SDLK_U
+import klyph.platform.sdl.SDLK_UP
+import klyph.platform.sdl.SDLK_V
+import klyph.platform.sdl.SDLK_W
+import klyph.platform.sdl.SDLK_X
+import klyph.platform.sdl.SDLK_Y
+import klyph.platform.sdl.SDLK_Z
+import klyph.platform.sdl.SDL_SCANCODE_0
+import klyph.platform.sdl.SDL_SCANCODE_1
+import klyph.platform.sdl.SDL_SCANCODE_2
+import klyph.platform.sdl.SDL_SCANCODE_3
+import klyph.platform.sdl.SDL_SCANCODE_4
+import klyph.platform.sdl.SDL_SCANCODE_5
+import klyph.platform.sdl.SDL_SCANCODE_6
+import klyph.platform.sdl.SDL_SCANCODE_7
+import klyph.platform.sdl.SDL_SCANCODE_8
+import klyph.platform.sdl.SDL_SCANCODE_9
+import klyph.platform.sdl.SDL_SCANCODE_A
+import klyph.platform.sdl.SDL_SCANCODE_APOSTROPHE
+import klyph.platform.sdl.SDL_SCANCODE_B
+import klyph.platform.sdl.SDL_SCANCODE_BACKSLASH
+import klyph.platform.sdl.SDL_SCANCODE_BACKSPACE
+import klyph.platform.sdl.SDL_SCANCODE_C
+import klyph.platform.sdl.SDL_SCANCODE_COMMA
+import klyph.platform.sdl.SDL_SCANCODE_COUNT
+import klyph.platform.sdl.SDL_SCANCODE_D
+import klyph.platform.sdl.SDL_SCANCODE_DOWN
+import klyph.platform.sdl.SDL_SCANCODE_E
+import klyph.platform.sdl.SDL_SCANCODE_EQUALS
+import klyph.platform.sdl.SDL_SCANCODE_ESCAPE
+import klyph.platform.sdl.SDL_SCANCODE_F
+import klyph.platform.sdl.SDL_SCANCODE_F1
+import klyph.platform.sdl.SDL_SCANCODE_F10
+import klyph.platform.sdl.SDL_SCANCODE_F11
+import klyph.platform.sdl.SDL_SCANCODE_F12
+import klyph.platform.sdl.SDL_SCANCODE_F2
+import klyph.platform.sdl.SDL_SCANCODE_F3
+import klyph.platform.sdl.SDL_SCANCODE_F4
+import klyph.platform.sdl.SDL_SCANCODE_F5
+import klyph.platform.sdl.SDL_SCANCODE_F6
+import klyph.platform.sdl.SDL_SCANCODE_F7
+import klyph.platform.sdl.SDL_SCANCODE_F8
+import klyph.platform.sdl.SDL_SCANCODE_F9
+import klyph.platform.sdl.SDL_SCANCODE_G
+import klyph.platform.sdl.SDL_SCANCODE_GRAVE
+import klyph.platform.sdl.SDL_SCANCODE_H
+import klyph.platform.sdl.SDL_SCANCODE_I
+import klyph.platform.sdl.SDL_SCANCODE_J
+import klyph.platform.sdl.SDL_SCANCODE_K
+import klyph.platform.sdl.SDL_SCANCODE_L
+import klyph.platform.sdl.SDL_SCANCODE_LALT
+import klyph.platform.sdl.SDL_SCANCODE_LCTRL
+import klyph.platform.sdl.SDL_SCANCODE_LEFT
+import klyph.platform.sdl.SDL_SCANCODE_LEFTBRACKET
+import klyph.platform.sdl.SDL_SCANCODE_LSHIFT
+import klyph.platform.sdl.SDL_SCANCODE_M
+import klyph.platform.sdl.SDL_SCANCODE_MINUS
+import klyph.platform.sdl.SDL_SCANCODE_N
+import klyph.platform.sdl.SDL_SCANCODE_O
+import klyph.platform.sdl.SDL_SCANCODE_P
+import klyph.platform.sdl.SDL_SCANCODE_PERIOD
+import klyph.platform.sdl.SDL_SCANCODE_Q
+import klyph.platform.sdl.SDL_SCANCODE_R
+import klyph.platform.sdl.SDL_SCANCODE_RALT
+import klyph.platform.sdl.SDL_SCANCODE_RCTRL
+import klyph.platform.sdl.SDL_SCANCODE_RETURN
+import klyph.platform.sdl.SDL_SCANCODE_RIGHT
+import klyph.platform.sdl.SDL_SCANCODE_RIGHTBRACKET
+import klyph.platform.sdl.SDL_SCANCODE_RSHIFT
+import klyph.platform.sdl.SDL_SCANCODE_S
+import klyph.platform.sdl.SDL_SCANCODE_SEMICOLON
+import klyph.platform.sdl.SDL_SCANCODE_SLASH
+import klyph.platform.sdl.SDL_SCANCODE_SPACE
+import klyph.platform.sdl.SDL_SCANCODE_T
+import klyph.platform.sdl.SDL_SCANCODE_TAB
+import klyph.platform.sdl.SDL_SCANCODE_U
+import klyph.platform.sdl.SDL_SCANCODE_UNKNOWN
+import klyph.platform.sdl.SDL_SCANCODE_UP
+import klyph.platform.sdl.SDL_SCANCODE_V
+import klyph.platform.sdl.SDL_SCANCODE_W
+import klyph.platform.sdl.SDL_SCANCODE_X
+import klyph.platform.sdl.SDL_SCANCODE_Y
+import klyph.platform.sdl.SDL_SCANCODE_Z
 
 /**
  * A keyboard key, identified by SDL's key code.
@@ -140,6 +140,7 @@ import sdl3.SDL_SCANCODE_Z
  * Key codes are sparse (printable keys use their Unicode value, the rest have a high bit set), so
  * do not size arrays by them; index by [Scancode] instead.
  */
+@JvmInline
 public value class KeyCode(
     /** The code as SDL reports it: the Unicode value of a printable key, or a value with a high bit set. */
     public val code: UInt,
@@ -267,6 +268,7 @@ public value class KeyCode(
  * Every scancode SDL reports is below [COUNT], so keyboard state can live in a flat array indexed
  * by [code]. [UNKNOWN] stands for a key SDL cannot identify.
  */
+@JvmInline
 public value class Scancode(public val code: UInt) {
     override fun toString(): String = "Scancode($code)"
 
@@ -437,16 +439,3 @@ public value class Scancode(public val code: UInt) {
         public val RIGHT_ALT: Scancode = Scancode(SDL_SCANCODE_RALT)
     }
 }
-
-/**
- * Returns the scancode of the key that types this key code under the current keyboard layout, or
- * [Scancode.UNKNOWN] when no key on the layout produces it.
- *
- * The answer follows the layout SDL knows now, so it changes when the user switches layouts; look
- * it up again rather than caching it across frames. When several keys produce the key code, the
- * first one SDL finds is returned. It searches SDL's key map, so it is not free, and like every
- * keyboard query it belongs on the thread that started [Subsystem.VIDEO].
- *
- * Samples live in the sandbox because they need a display.
- */
-public fun KeyCode.toScancode(): Scancode = Scancode(SDL_GetScancodeFromKey(code, null))

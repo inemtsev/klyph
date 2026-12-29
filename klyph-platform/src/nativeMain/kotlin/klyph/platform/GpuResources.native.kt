@@ -45,11 +45,6 @@ import sdl3.SDL_GPUTextureCreateInfo
 import sdl3.SDL_GPUTextureType
 import sdl3.SDL_GPUTransferBufferCreateInfo
 import sdl3.SDL_GPUTransferBufferUsage
-import sdl3.SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ
-import sdl3.SDL_GPU_BUFFERUSAGE_INDEX
-import sdl3.SDL_GPU_BUFFERUSAGE_VERTEX
-import sdl3.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
-import sdl3.SDL_GPU_TEXTUREUSAGE_SAMPLER
 import sdl3.SDL_MapGPUTransferBuffer
 import sdl3.SDL_ReleaseGPUBuffer
 import sdl3.SDL_ReleaseGPUFence
@@ -69,21 +64,6 @@ import sdl3.SDL_UnmapGPUTransferBuffer
 @KlyphPlatformApi
 public value class GpuTexture internal constructor(internal val handle: CPointer<SDL_GPUTexture>) {
     override fun toString(): String = "GpuTexture"
-}
-
-/**
- * What a [GpuBuffer] is bound as.
- */
-@KlyphPlatformApi
-public enum class BufferUsage(internal val bits: UInt) {
-    /** Holds vertex data. */
-    VERTEX(SDL_GPU_BUFFERUSAGE_VERTEX),
-
-    /** Holds index data. */
-    INDEX(SDL_GPU_BUFFERUSAGE_INDEX),
-
-    /** Read by shaders as a storage buffer; the vertex-pulling path uses this. */
-    STORAGE_READ(SDL_GPU_BUFFERUSAGE_GRAPHICS_STORAGE_READ),
 }
 
 /**
@@ -145,33 +125,17 @@ public value class MappedFloats @PublishedApi internal constructor(
     override fun toString(): String = "MappedFloats"
 }
 
-/**
- * How a sampler picks texels when a texture is scaled.
- */
-public enum class SamplerFilter(internal val raw: SDL_GPUFilter) {
-    /** Picks the closest texel. Right for pixel art. */
-    NEAREST(SDL_GPUFilter.SDL_GPU_FILTER_NEAREST),
+/** SDL's constant for this filter, which shared code holds as a number. */
+private val SamplerFilter.sdl: SDL_GPUFilter
+    get() = SDL_GPUFilter.entries.first { it.value == raw }
 
-    /** Blends the surrounding texels. */
-    LINEAR(SDL_GPUFilter.SDL_GPU_FILTER_LINEAR),
-}
+/** SDL's constant for this address mode, which shared code holds as a number. */
+internal val SamplerAddress.sdl: SDL_GPUSamplerAddressMode
+    get() = SDL_GPUSamplerAddressMode.entries.first { it.value == raw }
 
-/**
- * How a sampler reads a texture at texture coordinates outside the range from 0 to 1, where 0 is
- * the texture's left or top edge and 1 its right or bottom edge, on both axes. A sprite meets such
- * coordinates when it repeats one texture across an area larger than the texture.
- */
-public enum class SamplerAddress(internal val raw: SDL_GPUSamplerAddressMode) {
-    /** Reads the texel at the nearest edge, so the texture never repeats. Right for images and atlases. */
-    CLAMP(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE),
-
-    /**
-     * Wraps around, so a coordinate of 2.25 reads where 0.25 does and the texture tiles. With
-     * [SamplerFilter.LINEAR] the texels at one edge blend with those at the opposite edge, which
-     * keeps repeats seamless and tints the border of a texture that is drawn only once.
-     */
-    REPEAT(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT),
-}
+/** SDL's constant for this stage, which shared code holds as a number. */
+private val ShaderStage.sdl: SDL_GPUShaderStage
+    get() = SDL_GPUShaderStage.entries.first { it.value == raw }
 
 /**
  * Sampling state for textures: filtering and addressing.
@@ -182,41 +146,11 @@ public value class Sampler internal constructor(internal val handle: CPointer<SD
 }
 
 /**
- * Pipeline stage a [GpuShader] runs in.
- */
-@KlyphPlatformApi
-public enum class ShaderStage(internal val raw: SDL_GPUShaderStage) {
-    /** Runs once per vertex. */
-    VERTEX(SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX),
-
-    /** Runs once per covered pixel. */
-    FRAGMENT(SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT),
-}
-
-/**
  * A compiled shader stage.
  */
 @KlyphPlatformApi
 public value class GpuShader internal constructor(internal val handle: CPointer<SDL_GPUShader>) {
     override fun toString(): String = "GpuShader"
-}
-
-/**
- * How a pipeline combines its output with what is already in the color target.
- */
-@KlyphPlatformApi
-public enum class BlendMode {
-    /** Output replaces the target. */
-    NONE,
-
-    /** Straight alpha: `out = src * src.a + dst * (1 - src.a)`. */
-    ALPHA,
-
-    /** Premultiplied alpha: `out = src + dst * (1 - src.a)`. */
-    PREMULTIPLIED,
-
-    /** Adds the output to the target. */
-    ADDITIVE,
 }
 
 /**
@@ -268,19 +202,6 @@ public fun GpuDevice.createTransferBuffer(sizeInBytes: Int): TransferBuffer = me
 @KlyphPlatformApi
 public fun GpuDevice.release(buffer: TransferBuffer) {
     SDL_ReleaseGPUTransferBuffer(handle, buffer.handle)
-}
-
-/**
- * Whether a map or upload may hand out fresh memory when the previous contents are still in use
- * by the GPU. Cycling avoids a stall but discards the old contents.
- */
-@KlyphPlatformApi
-public enum class Cycle {
-    /** Reuse the same memory. Correct only when the GPU is done with it. */
-    KEEP,
-
-    /** Take fresh memory if the old is busy. Use for data rewritten every frame. */
-    CYCLE,
 }
 
 /**
@@ -343,18 +264,6 @@ public fun GpuDevice.write(buffer: TransferBuffer, floats: FloatArray, count: In
     } finally {
         SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
     }
-}
-
-/**
- * What a created texture is used for.
- */
-@KlyphPlatformApi
-public enum class TextureUsage(internal val bits: UInt) {
-    /** Read by shaders through a sampler. */
-    SAMPLED(SDL_GPU_TEXTUREUSAGE_SAMPLER),
-
-    /** Drawn into by a render pass, and also readable by shaders. */
-    RENDER_TARGET(SDL_GPU_TEXTUREUSAGE_COLOR_TARGET or SDL_GPU_TEXTUREUSAGE_SAMPLER),
 }
 
 /**
@@ -445,11 +354,11 @@ public fun GpuDevice.release(texture: GpuTexture) {
 @KlyphPlatformApi
 public fun GpuDevice.createSampler(filter: SamplerFilter, address: SamplerAddress = SamplerAddress.CLAMP): Sampler = memScoped {
     val info = alloc<SDL_GPUSamplerCreateInfo>().zeroed()
-    info.min_filter = filter.raw
-    info.mag_filter = filter.raw
+    info.min_filter = filter.sdl
+    info.mag_filter = filter.sdl
     info.mipmap_mode = SDL_GPUSamplerMipmapMode.SDL_GPU_SAMPLERMIPMAPMODE_NEAREST
-    info.address_mode_u = address.raw
-    info.address_mode_v = address.raw
+    info.address_mode_u = address.sdl
+    info.address_mode_v = address.sdl
     info.address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
     Sampler(SDL_CreateGPUSampler(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUSampler"))
 }
@@ -485,7 +394,7 @@ public fun GpuDevice.createShader(
     val info = alloc<SDL_GPUShaderCreateInfo>().zeroed()
     info.entrypoint = entryPoint.cstr.ptr
     info.format = format.bit
-    info.stage = stage.raw
+    info.stage = stage.sdl
     info.num_samplers = samplers.toUInt()
     info.num_storage_textures = storageTextures.toUInt()
     info.num_storage_buffers = storageBuffers.toUInt()
@@ -559,40 +468,6 @@ public fun GpuDevice.release(fence: GpuFence) {
 internal inline fun <reified T : kotlinx.cinterop.CStructVar> T.zeroed(): T {
     memset(this.ptr, 0, sizeOf<T>().convert())
     return this
-}
-
-/**
- * One shader compiled for every backend: MSL source for Metal, SPIR-V for Vulkan and DXIL for
- * Direct3D 12, with the resource counts SDL needs. Produced by the `compileShaders` build task
- * from HLSL; create the backend's shader with [GpuDevice.createShader].
- */
-@KlyphPlatformApi
-public class CompiledShader(
-    /** The pipeline stage the shader runs in. */
-    public val stage: ShaderStage,
-    private val msl: String,
-    private val spirvBase64: String,
-    private val dxilBase64: String,
-    /** Number of texture samplers the shader reads. */
-    public val samplers: Int,
-    /** Number of read-only storage textures the shader reads. */
-    public val storageTextures: Int,
-    /** Number of read-only storage buffers the shader reads. */
-    public val storageBuffers: Int,
-    /** Number of uniform buffers the shader reads. */
-    public val uniformBuffers: Int,
-) {
-    /** Returns the code for [format], and the entry point name that code uses. */
-    @OptIn(kotlin.io.encoding.ExperimentalEncodingApi::class)
-    internal fun code(format: ShaderFormat): Pair<ByteArray, String> = when (format) {
-        // SPIRV-Cross renames `main` because Metal reserves it.
-        ShaderFormat.MSL -> msl.encodeToByteArray() to "main0"
-        ShaderFormat.SPIRV -> kotlin.io.encoding.Base64.decode(spirvBase64) to "main"
-        ShaderFormat.DXIL -> kotlin.io.encoding.Base64.decode(dxilBase64) to "main"
-    }
-
-    override fun toString(): String =
-        "CompiledShader(stage=$stage, samplers=$samplers, storageBuffers=$storageBuffers, uniformBuffers=$uniformBuffers)"
 }
 
 /**

@@ -1,34 +1,36 @@
 package klyph.platform
 
-import sdl3.SDL_GAMEPAD_AXIS_COUNT
-import sdl3.SDL_GAMEPAD_AXIS_LEFTX
-import sdl3.SDL_GAMEPAD_AXIS_LEFTY
-import sdl3.SDL_GAMEPAD_AXIS_LEFT_TRIGGER
-import sdl3.SDL_GAMEPAD_AXIS_RIGHTX
-import sdl3.SDL_GAMEPAD_AXIS_RIGHTY
-import sdl3.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
-import sdl3.SDL_GAMEPAD_BUTTON_BACK
-import sdl3.SDL_GAMEPAD_BUTTON_COUNT
-import sdl3.SDL_GAMEPAD_BUTTON_DPAD_DOWN
-import sdl3.SDL_GAMEPAD_BUTTON_DPAD_LEFT
-import sdl3.SDL_GAMEPAD_BUTTON_DPAD_RIGHT
-import sdl3.SDL_GAMEPAD_BUTTON_DPAD_UP
-import sdl3.SDL_GAMEPAD_BUTTON_EAST
-import sdl3.SDL_GAMEPAD_BUTTON_GUIDE
-import sdl3.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER
-import sdl3.SDL_GAMEPAD_BUTTON_LEFT_STICK
-import sdl3.SDL_GAMEPAD_BUTTON_NORTH
-import sdl3.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER
-import sdl3.SDL_GAMEPAD_BUTTON_RIGHT_STICK
-import sdl3.SDL_GAMEPAD_BUTTON_SOUTH
-import sdl3.SDL_GAMEPAD_BUTTON_START
-import sdl3.SDL_GAMEPAD_BUTTON_WEST
-import sdl3.SDL_JOYSTICK_AXIS_MAX
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_COUNT
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_LEFTX
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_LEFTY
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_LEFT_TRIGGER
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_RIGHTX
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_RIGHTY
+import klyph.platform.sdl.SDL_GAMEPAD_AXIS_RIGHT_TRIGGER
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_BACK
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_COUNT
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_DPAD_DOWN
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_DPAD_LEFT
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_DPAD_RIGHT
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_DPAD_UP
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_EAST
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_GUIDE
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_LEFT_SHOULDER
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_LEFT_STICK
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_NORTH
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_RIGHT_SHOULDER
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_RIGHT_STICK
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_SOUTH
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_START
+import klyph.platform.sdl.SDL_GAMEPAD_BUTTON_WEST
+import klyph.platform.sdl.SDL_JOYSTICK_AXIS_MAX
+import kotlin.jvm.JvmInline
 
 /**
  * Identifies a connected gamepad for as long as it stays connected. SDL never reuses an id, so a
  * gamepad that is unplugged and plugged back in gets a new one.
  */
+@JvmInline
 public value class GamepadId(
     /** SDL's joystick instance id. */
     public val value: UInt,
@@ -44,6 +46,7 @@ public value class GamepadId(
  * array indexed by [index]. Indices without a constant here are extra buttons some pads have, such
  * as paddles, a touchpad press or a share button.
  */
+@JvmInline
 public value class GamepadButton(public val index: Int) {
     override fun toString(): String = "GamepadButton($index)"
 
@@ -92,6 +95,7 @@ public value class GamepadButton(public val index: Int) {
  * X axis and up on a Y axis, and trigger values from 0 (released) to 1 (fully pressed). Every axis
  * [EventPump] reports has an [index] below [COUNT].
  */
+@JvmInline
 public value class GamepadAxis(public val index: Int) {
     override fun toString(): String = "GamepadAxis($index)"
 
