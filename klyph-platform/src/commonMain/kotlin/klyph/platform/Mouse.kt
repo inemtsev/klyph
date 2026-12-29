@@ -5,7 +5,7 @@ import kotlin.jvm.JvmInline
 /**
  * A mouse button, numbered from zero: [LEFT] is 0 and [X2] is 4.
  *
- * Every button `EventPump` reports has an [index] below [COUNT], so button state can live in a flat
+ * Every button [EventPump] reports has an [index] below [COUNT], so button state can live in a flat
  * array indexed by [index].
  */
 @JvmInline
@@ -25,7 +25,7 @@ public value class MouseButton(public val index: Int) {
         /** The second extra button, often "forward" on the side of the mouse. */
         public val X2: MouseButton = MouseButton(4)
 
-        /** The number of mouse buttons; every button `EventPump` reports has an index below it. */
+        /** The number of mouse buttons; every button [EventPump] reports has an index below it. */
         public const val COUNT: Int = 5
     }
 }
