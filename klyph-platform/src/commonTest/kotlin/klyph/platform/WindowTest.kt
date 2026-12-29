@@ -1,10 +1,10 @@
 package klyph.platform
 
-import sdl3.SDL_WINDOW_BORDERLESS
-import sdl3.SDL_WINDOW_FULLSCREEN
-import sdl3.SDL_WINDOW_HIDDEN
-import sdl3.SDL_WINDOW_HIGH_PIXEL_DENSITY
-import sdl3.SDL_WINDOW_RESIZABLE
+import klyph.platform.sdl.SDL_WINDOW_BORDERLESS
+import klyph.platform.sdl.SDL_WINDOW_FULLSCREEN
+import klyph.platform.sdl.SDL_WINDOW_HIDDEN
+import klyph.platform.sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY
+import klyph.platform.sdl.SDL_WINDOW_RESIZABLE
 import kotlin.test.Test
 import kotlin.test.assertEquals
 

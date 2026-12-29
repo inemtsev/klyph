@@ -6,7 +6,7 @@ import kotlin.test.assertEquals
 
 // Creating a sampler needs a GPU device, which tests cannot open, so these check the mapping that
 // GpuDevice.createSampler hands to SDL.
-class SamplerAddressTest {
+class SamplerAddressNativeTest {
     @Test
     fun clampMapsToClampToEdge() {
         val handedToSdl = SamplerAddress.CLAMP.sdl
@@ -17,10 +17,5 @@ class SamplerAddressTest {
     fun repeatMapsToRepeat() {
         val handedToSdl = SamplerAddress.REPEAT.sdl
         assertEquals(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT, handedToSdl)
-    }
-
-    @Test
-    fun toStringIsTheName() {
-        assertEquals(listOf("CLAMP", "REPEAT"), SamplerAddress.entries.map { it.toString() })
     }
 }

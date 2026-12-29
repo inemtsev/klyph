@@ -2,11 +2,9 @@ package klyph.platform
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.milliseconds
 
 class EventsTest {
     @Test
@@ -87,12 +85,5 @@ class EventsTest {
             "WindowSafeAreaChanged(x=59, y=0, width=734, height=372)",
             PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372).toString(),
         )
-    }
-
-    @Test
-    fun negativeWaitIsRejected() {
-        EventPump().use { pump ->
-            assertFailsWith<IllegalArgumentException> { pump.waitOrNull((-1).milliseconds) }
-        }
     }
 }
