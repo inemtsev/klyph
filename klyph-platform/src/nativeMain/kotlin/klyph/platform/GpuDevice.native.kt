@@ -8,6 +8,8 @@ import kotlinx.cinterop.allocPointerTo
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.toKString
 import kotlinx.cinterop.value
 import sdl3.SDL_AcquireGPUCommandBuffer
@@ -105,7 +107,7 @@ public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GP
      * @throws SdlException if no command buffer is available.
      */
     public fun acquireCommandBuffer(): CommandBuffer =
-        CommandBuffer(SDL_AcquireGPUCommandBuffer(handle) ?: sdlFailure("SDL_AcquireGPUCommandBuffer"))
+        CommandBuffer((SDL_AcquireGPUCommandBuffer(handle) ?: sdlFailure("SDL_AcquireGPUCommandBuffer")).toLong())
 
     private var isClosed = false
     private var uploadStaging: TransferBuffer? = null
@@ -158,41 +160,20 @@ public fun GpuDevice(shaderFormats: Set<ShaderFormat>, validation: GpuValidation
     return GpuDevice(handle)
 }
 
-/**
- * One frame's recorded GPU work. Acquire with [GpuDevice.acquireCommandBuffer] and finish with [submit].
- */
-@KlyphPlatformApi
-public value class CommandBuffer internal constructor(internal val handle: CPointer<SDL_GPUCommandBuffer>) {
-    /**
-     * Sends the recorded work to the GPU. The buffer must not be used afterwards.
-     *
-     * @throws SdlException if submission fails.
-     */
-    public fun submit() {
-        if (!SDL_SubmitGPUCommandBuffer(handle)) sdlFailure("SDL_SubmitGPUCommandBuffer")
-    }
+/** The native command buffer. */
+internal val CommandBuffer.handle: CPointer<SDL_GPUCommandBuffer>
+    get() = address.toCPointer()!!
 
-    /**
-     * Sends the recorded work to the GPU and returns a fence that signals when it has finished.
-     * Release the fence with `GpuDevice.release(fence)` after waiting on it.
-     *
-     * @throws SdlException if submission fails.
-     */
-    public fun submitAndAcquireFence(): GpuFence =
-        GpuFence(SDL_SubmitGPUCommandBufferAndAcquireFence(handle) ?: sdlFailure("SDL_SubmitGPUCommandBufferAndAcquireFence"))
+/** The native fence. */
+internal val GpuFence.handle: CPointer<SDL_GPUFence>
+    get() = address.toCPointer()!!
 
-    /**
-     * Discards this command buffer without sending it to the GPU. Valid only before a swapchain
-     * texture has been acquired into it, or when acquisition returned `null`.
-     *
-     * @throws SdlException if cancellation fails.
-     */
-    public fun cancel() {
-        if (!SDL_CancelGPUCommandBuffer(handle)) sdlFailure("SDL_CancelGPUCommandBuffer")
-    }
+internal actual fun platformSubmitCommandBuffer(commands: Long): Boolean = SDL_SubmitGPUCommandBuffer(commands.toCPointer())
 
-    override fun toString(): String = "CommandBuffer"
-}
+internal actual fun platformSubmitCommandBufferAndAcquireFence(commands: Long): Long =
+    SDL_SubmitGPUCommandBufferAndAcquireFence(commands.toCPointer()).toLong()
+
+internal actual fun platformCancelCommandBuffer(commands: Long): Boolean = SDL_CancelGPUCommandBuffer(commands.toCPointer())
 
 /**
  * Pushes a single 16-byte padded `uint` [value] into vertex uniform [slot] without allocating.
@@ -222,14 +203,6 @@ public fun RenderPass.setScissor(x: Int, y: Int, width: Int, height: Int) {
     rect.w = width
     rect.h = height
     SDL_SetGPUScissor(handle, rect.ptr)
-}
-
-/**
- * Signals when submitted GPU work completes. Obtain from [CommandBuffer.submitAndAcquireFence].
- */
-@KlyphPlatformApi
-public value class GpuFence internal constructor(internal val handle: CPointer<SDL_GPUFence>) {
-    override fun toString(): String = "GpuFence"
 }
 
 /**

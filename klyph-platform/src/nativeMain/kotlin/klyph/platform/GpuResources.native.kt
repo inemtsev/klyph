@@ -1,3 +1,5 @@
+@file:Suppress("MatchingDeclarationName")
+
 package klyph.platform
 
 import cnames.structs.SDL_GPUBuffer
@@ -20,6 +22,8 @@ import kotlinx.cinterop.plus
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.reinterpret
 import kotlinx.cinterop.sizeOf
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import platform.posix.memset
@@ -56,31 +60,6 @@ import sdl3.SDL_ReleaseGPUTransferBuffer
 import sdl3.SDL_UnmapGPUTransferBuffer
 
 // GPU resources are plain handles, released through the device that created them, as in SDL.
-
-/**
- * A texture owned by the GPU. Swapchain textures are valid only for the frame they were acquired
- * in; created textures live until [GpuDevice.release].
- */
-@KlyphPlatformApi
-public value class GpuTexture internal constructor(internal val handle: CPointer<SDL_GPUTexture>) {
-    override fun toString(): String = "GpuTexture"
-}
-
-/**
- * A buffer in GPU memory. Fill it through a [TransferBuffer] and a [CopyPass].
- */
-@KlyphPlatformApi
-public value class GpuBuffer internal constructor(internal val handle: CPointer<SDL_GPUBuffer>) {
-    override fun toString(): String = "GpuBuffer"
-}
-
-/**
- * CPU-visible staging memory used to move data to the GPU. Map it, write, unmap, then upload in a [CopyPass].
- */
-@KlyphPlatformApi
-public value class TransferBuffer internal constructor(internal val handle: CPointer<SDL_GPUTransferBuffer>) {
-    override fun toString(): String = "TransferBuffer"
-}
 
 /**
  * Mapped transfer-buffer memory, addressed as 32-bit floats. Valid until [GpuDevice.unmap].
@@ -125,6 +104,30 @@ public value class MappedFloats @PublishedApi internal constructor(
     override fun toString(): String = "MappedFloats"
 }
 
+/** The native texture. */
+internal val GpuTexture.handle: CPointer<SDL_GPUTexture>
+    get() = address.toCPointer()!!
+
+/** The native buffer. */
+internal val GpuBuffer.handle: CPointer<SDL_GPUBuffer>
+    get() = address.toCPointer()!!
+
+/** The native transfer buffer. */
+internal val TransferBuffer.handle: CPointer<SDL_GPUTransferBuffer>
+    get() = address.toCPointer()!!
+
+/** The native sampler. */
+internal val Sampler.handle: CPointer<SDL_GPUSampler>
+    get() = address.toCPointer()!!
+
+/** The native shader. */
+internal val GpuShader.handle: CPointer<SDL_GPUShader>
+    get() = address.toCPointer()!!
+
+/** The native pipeline. */
+internal val GraphicsPipeline.handle: CPointer<SDL_GPUGraphicsPipeline>
+    get() = address.toCPointer()!!
+
 /** SDL's constant for this filter, which shared code holds as a number. */
 private val SamplerFilter.sdl: SDL_GPUFilter
     get() = SDL_GPUFilter.entries.first { it.value == raw }
@@ -138,31 +141,6 @@ private val ShaderStage.sdl: SDL_GPUShaderStage
     get() = SDL_GPUShaderStage.entries.first { it.value == raw }
 
 /**
- * Sampling state for textures: filtering and addressing.
- */
-@KlyphPlatformApi
-public value class Sampler internal constructor(internal val handle: CPointer<SDL_GPUSampler>) {
-    override fun toString(): String = "Sampler"
-}
-
-/**
- * A compiled shader stage.
- */
-@KlyphPlatformApi
-public value class GpuShader internal constructor(internal val handle: CPointer<SDL_GPUShader>) {
-    override fun toString(): String = "GpuShader"
-}
-
-/**
- * A graphics pipeline: shaders plus fixed-function state, for triangle lists without vertex
- * buffers. Vertex data is pulled from storage buffers by vertex index.
- */
-@KlyphPlatformApi
-public value class GraphicsPipeline internal constructor(internal val handle: CPointer<SDL_GPUGraphicsPipeline>) {
-    override fun toString(): String = "GraphicsPipeline"
-}
-
-/**
  * Creates a buffer of [sizeInBytes] bytes for [usage].
  *
  * @throws IllegalArgumentException if [sizeInBytes] is not positive.
@@ -174,7 +152,7 @@ public fun GpuDevice.createBuffer(usage: BufferUsage, sizeInBytes: Int): GpuBuff
     val info = alloc<SDL_GPUBufferCreateInfo>().zeroed()
     info.usage = usage.bits
     info.size = sizeInBytes.toUInt()
-    GpuBuffer(SDL_CreateGPUBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUBuffer"))
+    GpuBuffer((SDL_CreateGPUBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUBuffer")).toLong())
 }
 
 /** Frees [buffer]. Work already submitted may still read it; SDL defers the actual release. */
@@ -195,7 +173,7 @@ public fun GpuDevice.createTransferBuffer(sizeInBytes: Int): TransferBuffer = me
     val info = alloc<SDL_GPUTransferBufferCreateInfo>().zeroed()
     info.usage = SDL_GPUTransferBufferUsage.SDL_GPU_TRANSFERBUFFERUSAGE_UPLOAD
     info.size = sizeInBytes.toUInt()
-    TransferBuffer(SDL_CreateGPUTransferBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTransferBuffer"))
+    TransferBuffer((SDL_CreateGPUTransferBuffer(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTransferBuffer")).toLong())
 }
 
 /** Frees [buffer]. */
@@ -290,7 +268,7 @@ public fun GpuDevice.createTexture(
         info.height = height.toUInt()
         info.layer_count_or_depth = 1u
         info.num_levels = 1u
-        GpuTexture(SDL_CreateGPUTexture(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTexture"))
+        GpuTexture((SDL_CreateGPUTexture(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUTexture")).toLong())
     }
 
 /**
@@ -360,7 +338,7 @@ public fun GpuDevice.createSampler(filter: SamplerFilter, address: SamplerAddres
     info.address_mode_u = address.sdl
     info.address_mode_v = address.sdl
     info.address_mode_w = SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE
-    Sampler(SDL_CreateGPUSampler(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUSampler"))
+    Sampler((SDL_CreateGPUSampler(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUSampler")).toLong())
 }
 
 /** Frees [sampler]. */
@@ -402,7 +380,7 @@ public fun GpuDevice.createShader(
     code.usePinned { pinned ->
         info.code = pinned.addressOf(0).reinterpret()
         info.code_size = code.size.convert()
-        GpuShader(SDL_CreateGPUShader(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUShader"))
+        GpuShader((SDL_CreateGPUShader(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUShader")).toLong())
     }
 }
 
@@ -449,7 +427,7 @@ public fun GpuDevice.createGraphicsPipeline(
     info.primitive_type = SDL_GPUPrimitiveType.SDL_GPU_PRIMITIVETYPE_TRIANGLELIST
     info.target_info.color_target_descriptions = target.ptr
     info.target_info.num_color_targets = 1u
-    GraphicsPipeline(SDL_CreateGPUGraphicsPipeline(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUGraphicsPipeline"))
+    GraphicsPipeline((SDL_CreateGPUGraphicsPipeline(handle, info.ptr) ?: sdlFailure("SDL_CreateGPUGraphicsPipeline")).toLong())
 }
 
 /** Frees [pipeline]. */

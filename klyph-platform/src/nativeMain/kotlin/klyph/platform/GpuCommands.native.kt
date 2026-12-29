@@ -1,3 +1,6 @@
+// The actual functions of GpuCommands.kt's expects, the pointer views of the passes and the scratch structs recording reuses.
+@file:Suppress("MatchingDeclarationName", "TooManyFunctions")
+
 package klyph.platform
 
 import cnames.structs.SDL_GPUBuffer
@@ -15,6 +18,8 @@ import kotlinx.cinterop.convert
 import kotlinx.cinterop.nativeHeap
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
+import kotlinx.cinterop.toCPointer
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.usePinned
 import kotlinx.cinterop.value
 import sdl3.SDL_BeginGPUCopyPass
@@ -67,30 +72,20 @@ internal object CommandScratch {
     const val MAX_INLINE_UNIFORM_FLOATS = 20
 }
 
-/**
- * A copy pass that is being recorded. Uploads go here, before any render pass of the frame.
- */
-@KlyphPlatformApi
-public value class CopyPass internal constructor(internal val handle: CPointer<SDL_GPUCopyPass>) {
-    /** Finishes the pass. */
-    public fun end() {
-        SDL_EndGPUCopyPass(handle)
-    }
+/** The native copy pass. */
+internal val CopyPass.handle: CPointer<SDL_GPUCopyPass>
+    get() = address.toCPointer()!!
 
-    override fun toString(): String = "CopyPass"
+/** The native render pass. */
+internal val RenderPass.handle: CPointer<SDL_GPURenderPass>
+    get() = address.toCPointer()!!
+
+internal actual fun platformEndCopyPass(pass: Long) {
+    SDL_EndGPUCopyPass(pass.toCPointer())
 }
 
-/**
- * A render pass that is being recorded. Call [end] before recording anything else.
- */
-@KlyphPlatformApi
-public value class RenderPass internal constructor(internal val handle: CPointer<SDL_GPURenderPass>) {
-    /** Finishes the pass. */
-    public fun end() {
-        SDL_EndGPURenderPass(handle)
-    }
-
-    override fun toString(): String = "RenderPass"
+internal actual fun platformEndRenderPass(pass: Long) {
+    SDL_EndGPURenderPass(pass.toCPointer())
 }
 
 /**
@@ -115,7 +110,7 @@ public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? {
     window.swapchainTexture = texture.value
     window.swapchainWidth = width.value.toInt()
     window.swapchainHeight = height.value.toInt()
-    return texture.value?.let { GpuTexture(it) }
+    return texture.value?.let { GpuTexture(it.toLong()) }
 }
 
 /**
@@ -125,7 +120,7 @@ public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? {
  */
 @KlyphPlatformApi
 public fun CommandBuffer.beginCopyPass(): CopyPass =
-    CopyPass(SDL_BeginGPUCopyPass(handle) ?: sdlFailure("SDL_BeginGPUCopyPass"))
+    CopyPass((SDL_BeginGPUCopyPass(handle) ?: sdlFailure("SDL_BeginGPUCopyPass")).toLong())
 
 /**
  * Copies [sizeInBytes] bytes from [source] at [sourceOffset] into [destination] at [destinationOffset].
@@ -233,7 +228,7 @@ public fun CommandBuffer.beginRenderPass(
     info.load_op = SDL_GPULoadOp.SDL_GPU_LOADOP_CLEAR
     info.store_op = SDL_GPUStoreOp.SDL_GPU_STOREOP_STORE
     info.cycle = cycle == Cycle.CYCLE
-    return RenderPass(SDL_BeginGPURenderPass(handle, info.ptr, 1u, null) ?: sdlFailure("SDL_BeginGPURenderPass"))
+    return RenderPass((SDL_BeginGPURenderPass(handle, info.ptr, 1u, null) ?: sdlFailure("SDL_BeginGPURenderPass")).toLong())
 }
 
 /**

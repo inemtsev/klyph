@@ -11,6 +11,81 @@ import klyph.platform.sdl.SDL_GPU_SHADERSTAGE_FRAGMENT
 import klyph.platform.sdl.SDL_GPU_SHADERSTAGE_VERTEX
 import klyph.platform.sdl.SDL_GPU_TEXTUREUSAGE_COLOR_TARGET
 import klyph.platform.sdl.SDL_GPU_TEXTUREUSAGE_SAMPLER
+import kotlin.jvm.JvmInline
+
+/**
+ * A texture owned by the GPU. Swapchain textures are valid only for the frame they were acquired
+ * in; created textures live until [GpuDevice.release].
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class GpuTexture internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "GpuTexture"
+}
+
+/**
+ * A buffer in GPU memory. Fill it through a [TransferBuffer] and a [CopyPass].
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class GpuBuffer internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "GpuBuffer"
+}
+
+/**
+ * CPU-visible staging memory used to move data to the GPU. Map it, write, unmap, then upload in a [CopyPass].
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class TransferBuffer internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "TransferBuffer"
+}
+
+/**
+ * Sampling state for textures: filtering and addressing.
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class Sampler internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "Sampler"
+}
+
+/**
+ * A compiled shader stage.
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class GpuShader internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "GpuShader"
+}
+
+/**
+ * A graphics pipeline: shaders plus fixed-function state, for triangle lists without vertex
+ * buffers. Vertex data is pulled from storage buffers by vertex index.
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class GraphicsPipeline internal constructor(
+    /** The address of the native object. */
+    internal val address: Long,
+) {
+    override fun toString(): String = "GraphicsPipeline"
+}
 
 /**
  * What a [GpuBuffer] is bound as.

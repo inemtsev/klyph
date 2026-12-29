@@ -1,18 +1,14 @@
 package klyph.platform
 
-import cnames.structs.SDL_GPUCopyPass
-import cnames.structs.SDL_GPUTexture
-import cnames.structs.SDL_GPUTransferBuffer
-import kotlinx.cinterop.toCPointer
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class GpuCommandsTest {
     // The guards run before SDL sees a handle, so these never point at anything and are never read.
-    private val pass = CopyPass(checkNotNull(1L.toCPointer<SDL_GPUCopyPass>()))
-    private val source = TransferBuffer(checkNotNull(2L.toCPointer<SDL_GPUTransferBuffer>()))
-    private val destination = GpuTexture(checkNotNull(3L.toCPointer<SDL_GPUTexture>()))
+    private val pass = CopyPass(1L)
+    private val source = TransferBuffer(2L)
+    private val destination = GpuTexture(3L)
 
     private fun rejection(width: Int = 4, height: Int = 4, sourceOffset: Int = 0, x: Int = 0, y: Int = 0): String? =
         assertFailsWith<IllegalArgumentException> {

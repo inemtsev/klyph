@@ -6,6 +6,7 @@ import kotlinx.cinterop.alloc
 import kotlinx.cinterop.convert
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.ptr
+import kotlinx.cinterop.toLong
 import kotlinx.cinterop.usePinned
 import platform.posix.memcpy
 import sdl3.SDL_CreateGPUTransferBuffer
@@ -155,7 +156,7 @@ public fun CommandBuffer.recordCaptureOrNull(
         destination.rows_per_layer = captureHeight.toUInt()
         SDL_DownloadFromGPUTexture(copy.handle, region.ptr, destination.ptr)
         copy.end()
-        FrameCapture(device, TransferBuffer(buffer), captureWidth, captureHeight, format, files)
+        FrameCapture(device, TransferBuffer(buffer.toLong()), captureWidth, captureHeight, format, files)
     }
 }
 
