@@ -1,10 +1,13 @@
 package klyph.platform
 
+import kotlin.jvm.JvmInline
+
 /**
  * An RGBA color with 8 bits per channel, packed as `0xRRGGBBAA`.
  *
  * @sample samples.platform.Colors.color
  */
+@JvmInline
 public value class Color(
     /** The packed value, `0xRRGGBBAA`. */
     public val rgba: UInt,

@@ -7,7 +7,8 @@ plugins {
     id("org.jetbrains.dokka")
 }
 
-val sampleSources: File = rootDir.resolve("samples/src/nativeTest/kotlin")
+val commonSampleSources: File = rootDir.resolve("samples/src/commonTest/kotlin")
+val nativeSampleSources: File = rootDir.resolve("samples/src/nativeTest/kotlin")
 val repositoryPath: String = projectDir.relativeTo(rootDir).invariantSeparatorsPath
 
 dokka {
@@ -21,9 +22,16 @@ dokka {
             remoteLineSuffix.set("#L")
         }
     }
-    // The sources live in nativeMain, so that is where Dokka resolves @sample references. Each
-    // sample root may belong to one source set only.
+    // Dokka resolves a declaration's @sample references against the samples of its own source set,
+    // and a sample root may belong to one source set only, so the samples module mirrors them.
+    dokkaSourceSets.matching { it.name == "commonMain" }.configureEach {
+        samples.from(commonSampleSources)
+    }
     dokkaSourceSets.matching { it.name == "nativeMain" }.configureEach {
-        samples.from(sampleSources)
+        samples.from(nativeSampleSources)
+    }
+    // The JVM target is not published (klyph.native), so the reference leaves it out.
+    dokkaSourceSets.matching { it.name == "jvmMain" }.configureEach {
+        suppress.set(true)
     }
 }
