@@ -9,6 +9,7 @@ import sdl3.SDL_GPUFilter
 import sdl3.SDL_GPUPresentMode
 import sdl3.SDL_GPUSamplerAddressMode
 import sdl3.SDL_GPUShaderStage
+import sdl3.SDL_GPUTextureFormat
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -245,5 +246,15 @@ class SdlConstantsTest {
     fun shaderStages() {
         assertEquals<UInt>(SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_FRAGMENT.value, SDL_GPU_SHADERSTAGE_FRAGMENT)
         assertEquals<UInt>(SDL_GPUShaderStage.SDL_GPU_SHADERSTAGE_VERTEX.value, SDL_GPU_SHADERSTAGE_VERTEX)
+    }
+
+    @Test
+    fun textureFormats() {
+        assertEquals<UInt>(SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM.value, SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
+    }
+
+    @Test
+    fun textureFormatNames() {
+        for (entry in SDL_GPUTextureFormat.entries) assertEquals(entry.name, SDL_GPU_TEXTUREFORMAT_NAMES[entry.value.toInt()])
     }
 }

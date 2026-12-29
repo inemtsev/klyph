@@ -5,9 +5,11 @@ Usage: python3 tools/gen-sdl-constants.py [SDL include folder]
 
 The folder is the one that holds SDL3/SDL.h, Homebrew's by default. The names are listed below; the values come
 from compiling a C program against that folder's headers, so none is typed by hand. A constant is listed only
-when shared code reads it.
+when shared code reads it. An enum shared code prints by name gets a table of every name instead, read from the
+header, each at the index of its value.
 """
 import pathlib
+import re
 import subprocess
 import sys
 import tempfile
@@ -46,6 +48,12 @@ FAMILIES = [
     ("samplerAddressModes", "UInt", "SDL_GPUSamplerAddressMode",
      named("SDL_GPU_SAMPLERADDRESSMODE_", "CLAMP_TO_EDGE REPEAT")),
     ("shaderStages", "UInt", "SDL_GPUShaderStage", named("SDL_GPU_SHADERSTAGE_", "FRAGMENT VERTEX")),
+    ("textureFormats", "UInt", "SDL_GPUTextureFormat", named("SDL_GPU_TEXTUREFORMAT_", "R8G8B8A8_UNORM")),
+]
+
+# The enums shared code prints by name: (test name, Kotlin list, cinterop enum class, header that declares it)
+NAME_TABLES = [
+    ("textureFormatNames", "SDL_GPU_TEXTUREFORMAT_NAMES", "SDL_GPUTextureFormat", "SDL3/SDL_gpu.h"),
 ]
 
 # How the C program prints each type as a Kotlin literal.
@@ -56,10 +64,21 @@ PRINTS = {
 }
 
 
+def enum_names(include, enum, header):
+    """Returns the names the enum declares in header, in the order written."""
+    text = (pathlib.Path(include) / header).read_text()
+    body = re.search(r"typedef enum " + enum + r"\s*\{(.*?)\}\s*" + enum + ";", text, re.DOTALL).group(1)
+    body = re.sub(r"/\*.*?\*/|//[^\n]*", "", body, flags=re.DOTALL)
+    return [entry.split("=")[0].strip() for entry in body.split(",") if entry.strip()]
+
+
 def values_from(include):
-    """Returns SDL's version and the Kotlin literal of every listed constant, read from the headers in include."""
+    """Returns SDL's version, the Kotlin literal of every listed constant and the names in each table, ordered by value,
+    all read from the headers in include."""
     body = ['printf("%d.%d.%d\\n", SDL_MAJOR_VERSION, SDL_MINOR_VERSION, SDL_MICRO_VERSION);']
     body += [PRINTS[kind].format(name=name) for _, kind, _, names in FAMILIES for name in names]
+    tables = {table: enum_names(include, enum, header) for _, table, enum, header in NAME_TABLES}
+    body += [PRINTS["Int"].format(name=name) for names in tables.values() for name in names]
     with tempfile.TemporaryDirectory() as folder:
         source = pathlib.Path(folder) / "constants.c"
         binary = pathlib.Path(folder) / "constants"
@@ -68,7 +87,16 @@ def values_from(include):
         subprocess.run(["cc", "-I", include, str(source), "-o", str(binary)], check=True)
         lines = subprocess.run([str(binary)], check=True, capture_output=True, text=True).stdout.split("\n")
     names = [name for *_, family in FAMILIES for name in family]
-    return lines[0], dict(zip(names, lines[1:]))
+    values = dict(zip(names, lines[1:]))
+    start = 1 + len(names)
+    for table, entries in tables.items():
+        numbers = [int(line) for line in lines[start:start + len(entries)]]
+        start += len(entries)
+        ordered = [name for _, name in sorted(zip(numbers, entries))]
+        if sorted(numbers) != list(range(len(entries))):
+            sys.exit(f"{table} needs values from 0 up with no gap or repeat.")
+        tables[table] = ordered
+    return lines[0], values, tables
 
 
 def header(version):
@@ -76,16 +104,21 @@ def header(version):
             "// script and run `python3 tools/gen-sdl-constants.py [SDL include folder]`.\n")
 
 
-def constants_file(version, values):
+def constants_file(version, values, tables):
     out = [header(version), "package klyph.platform.sdl"]
     for _, kind, _, names in FAMILIES:
         out.append("")
         out += [f"internal const val {name}: {kind} = {values[name]}" for name in names]
+    for _, table, enum, _ in NAME_TABLES:
+        out += ["", f"// The names of {enum}'s values, each at the index of its value.",
+                f"internal val {table}: List<String> = listOf("]
+        out += [f'    "{name}",' for name in tables[table]]
+        out.append(")")
     return "\n".join(out) + "\n"
 
 
 def test_file(version):
-    enums = sorted({enum for _, _, enum, _ in FAMILIES if enum})
+    enums = sorted({enum for _, _, enum, _ in FAMILIES if enum} | {enum for _, _, enum, _ in NAME_TABLES})
     # One line and one test per constant family, however long.
     out = [header(version), '@file:Suppress("LongMethod", "MaxLineLength")\n', "package klyph.platform.sdl\n"]
     out += [f"import sdl3.{enum}" for enum in enums]
@@ -104,17 +137,22 @@ def test_file(version):
             cinterop = f"{enum}.{name}.value" if enum else f"sdl3.{name}"
             out.append(f"        assertEquals<{kind}>({cinterop}, {name})")
         out.append("    }")
+    for test, table, enum, _ in NAME_TABLES:
+        out += ["", "    @Test", f"    fun {test}() {{",
+                f"        for (entry in {enum}.entries) assertEquals(entry.name, {table}[entry.value.toInt()])",
+                "    }"]
     out.append("}")
     return "\n".join(out) + "\n"
 
 
 def main():
     include = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_INCLUDE
-    version, values = values_from(include)
-    for path, text in ((CONSTANTS, constants_file(version, values)), (TEST, test_file(version))):
+    version, values, tables = values_from(include)
+    for path, text in ((CONSTANTS, constants_file(version, values, tables)), (TEST, test_file(version))):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
-    print(f"{len(values)} constants from SDL {version}")
+    listed = sum(len(entries) for entries in tables.values())
+    print(f"{len(values)} constants and {listed} enum names from SDL {version}")
 
 
 if __name__ == "__main__":

@@ -262,7 +262,7 @@ public fun GpuDevice.createTexture(
         require(height > 0) { "Texture height $height is not positive." }
         val info = alloc<SDL_GPUTextureCreateInfo>().zeroed()
         info.type = SDL_GPUTextureType.SDL_GPU_TEXTURETYPE_2D
-        info.format = format.raw
+        info.format = format.sdl
         info.usage = usage.bits
         info.width = width.toUInt()
         info.height = height.toUInt()
@@ -405,7 +405,7 @@ public fun GpuDevice.createGraphicsPipeline(
     blend: BlendMode,
 ): GraphicsPipeline = memScoped {
     val target = alloc<SDL_GPUColorTargetDescription>().zeroed()
-    target.format = colorFormat.raw
+    target.format = colorFormat.sdl
     if (blend != BlendMode.NONE) {
         target.blend_state.enable_blend = true
         target.blend_state.color_blend_op = SDL_GPUBlendOp.SDL_GPU_BLENDOP_ADD

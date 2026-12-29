@@ -6,7 +6,24 @@ import klyph.platform.sdl.SDL_GPU_PRESENTMODE_VSYNC
 import klyph.platform.sdl.SDL_GPU_SHADERFORMAT_DXIL
 import klyph.platform.sdl.SDL_GPU_SHADERFORMAT_MSL
 import klyph.platform.sdl.SDL_GPU_SHADERFORMAT_SPIRV
+import klyph.platform.sdl.SDL_GPU_TEXTUREFORMAT_NAMES
+import klyph.platform.sdl.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM
 import kotlin.jvm.JvmInline
+
+/**
+ * Pixel format of a GPU texture, as chosen by SDL for a swapchain or requested for a created texture.
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class TextureFormat internal constructor(internal val raw: UInt) {
+    override fun toString(): String = "TextureFormat(${SDL_GPU_TEXTUREFORMAT_NAMES.getOrElse(raw.toInt()) { raw.toString() }})"
+
+    /** Holds the supported texture formats. */
+    public companion object {
+        /** Four 8-bit channels, red first, not sRGB-encoded. */
+        public val RGBA8: TextureFormat = TextureFormat(SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
+    }
+}
 
 /**
  * Compiled shader formats a [GpuDevice] can consume. Which one is used depends on the backend

@@ -32,23 +32,13 @@ import sdl3.SDL_SubmitGPUCommandBufferAndAcquireFence
 import sdl3.SDL_WaitForGPUFences
 import sdl3.SDL_WindowSupportsGPUPresentMode
 
+/** SDL's constant for this format, which shared code holds as a number. */
+internal val TextureFormat.sdl: SDL_GPUTextureFormat
+    get() = SDL_GPUTextureFormat.entries.first { it.value == raw }
+
 /** SDL's constant for this mode, which shared code holds as a number. */
 private val PresentMode.sdl: SDL_GPUPresentMode
     get() = SDL_GPUPresentMode.entries.first { it.value == raw }
-
-/**
- * Pixel format of a GPU texture, as chosen by SDL for a swapchain or requested for a created texture.
- */
-@KlyphPlatformApi
-public value class TextureFormat internal constructor(internal val raw: SDL_GPUTextureFormat) {
-    override fun toString(): String = "TextureFormat(${raw.name})"
-
-    /** Holds the supported texture formats. */
-    public companion object {
-        /** Four 8-bit channels, red first, not sRGB-encoded. */
-        public val RGBA8: TextureFormat = TextureFormat(SDL_GPUTextureFormat.SDL_GPU_TEXTUREFORMAT_R8G8B8A8_UNORM)
-    }
-}
 
 /**
  * A GPU device. Create one with the [GpuDevice] factory, [claim] a window to present into, and
@@ -98,7 +88,7 @@ public class GpuDevice internal constructor(internal val handle: CPointer<SDL_GP
 
     /** Returns the pixel format of the swapchain of a claimed [window]. Pipelines that draw into it must match. */
     public fun swapchainFormat(window: Window): TextureFormat =
-        TextureFormat(SDL_GetGPUSwapchainTextureFormat(handle, window.handle))
+        TextureFormat(SDL_GetGPUSwapchainTextureFormat(handle, window.handle).value)
 
     /**
      * Returns a command buffer to record one frame's work into. Every acquired buffer must be
