@@ -1,12 +1,9 @@
-// The actual functions of GpuDevice.kt's expects and the pointer views of the device, its command buffers and fences.
+// The actual functions of GpuDevice.kt's expects.
 @file:Suppress("TooManyFunctions")
 
 package klyph.platform
 
-import cnames.structs.SDL_GPUCommandBuffer
-import cnames.structs.SDL_GPUDevice
 import cnames.structs.SDL_GPUFence
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.CPointerVar
 import kotlinx.cinterop.allocPointerTo
 import kotlinx.cinterop.nativeHeap
@@ -45,24 +42,12 @@ internal val TextureFormat.sdl: SDL_GPUTextureFormat
 private val PresentMode.sdl: SDL_GPUPresentMode
     get() = SDL_GPUPresentMode.entries.first { it.value == raw }
 
-/** The native command buffer. */
-internal val CommandBuffer.handle: CPointer<SDL_GPUCommandBuffer>
-    get() = address.toCPointer()!!
-
-/** The native fence. */
-internal val GpuFence.handle: CPointer<SDL_GPUFence>
-    get() = address.toCPointer()!!
-
 internal actual fun platformSubmitCommandBuffer(commands: Long): Boolean = SDL_SubmitGPUCommandBuffer(commands.toCPointer())
 
 internal actual fun platformSubmitCommandBufferAndAcquireFence(commands: Long): Long =
     SDL_SubmitGPUCommandBufferAndAcquireFence(commands.toCPointer()).toLong()
 
 internal actual fun platformCancelCommandBuffer(commands: Long): Boolean = SDL_CancelGPUCommandBuffer(commands.toCPointer())
-
-/** The native device. */
-internal val GpuDevice.handle: CPointer<SDL_GPUDevice>
-    get() = address.toCPointer()!!
 
 internal actual fun platformCreateGpuDevice(bits: UInt, validation: Boolean): Long =
     SDL_CreateGPUDevice(bits, validation, null).toLong()

@@ -53,6 +53,47 @@ public value class TransferBuffer internal constructor(
     override fun toString(): String = "TransferBuffer"
 }
 
+/** What a [MappedFloats] points at: native memory, or on the JVM an array that [GpuDevice.unmap] copies from. */
+internal expect class MappedMemory
+
+/**
+ * Mapped transfer-buffer memory, addressed as 32-bit floats. Valid until [GpuDevice.unmap].
+ * The setters inline to plain stores, so filling a buffer allocates nothing.
+ */
+@KlyphPlatformApi
+@JvmInline
+public value class MappedFloats @PublishedApi internal constructor(
+    @PublishedApi internal val rawAddress: MappedMemory,
+) {
+    /** Writes [value] at float [index]. No bounds check: the caller owns the buffer size. */
+    @Suppress("NOTHING_TO_INLINE")
+    public inline operator fun set(index: Int, value: Float) {
+        platformSetFloat(rawAddress, index, value)
+    }
+
+    /**
+     * Copies [count] floats from [source] starting at [sourceStart] into this mapping at
+     * [destinationIndex]. The caller owns the mapped buffer size.
+     *
+     * @throws IllegalArgumentException if [destinationIndex] is negative or the source slice is out of bounds.
+     */
+    public fun copyFrom(
+        source: FloatArray,
+        destinationIndex: Int,
+        sourceStart: Int = 0,
+        count: Int = source.size - sourceStart,
+    ) {
+        require(destinationIndex >= 0) { "Destination index $destinationIndex is negative." }
+        require(sourceStart in 0..source.size && count in 0..(source.size - sourceStart)) {
+            "Copy slice [$sourceStart, $count] is outside 0..${source.size}."
+        }
+        if (count == 0) return
+        platformCopyFloats(source, sourceStart, rawAddress, destinationIndex, count)
+    }
+
+    override fun toString(): String = "MappedFloats"
+}
+
 /**
  * Sampling state for textures: filtering and addressing.
  */
@@ -260,6 +301,22 @@ public fun GpuDevice.createTransferBuffer(sizeInBytes: Int): TransferBuffer {
 @KlyphPlatformApi
 public fun GpuDevice.release(buffer: TransferBuffer) {
     platformReleaseTransferBuffer(address, buffer.address)
+}
+
+/**
+ * Maps [buffer] for writing and returns its memory as floats. Call [unmap] before uploading.
+ *
+ * @throws SdlException if mapping fails.
+ */
+@KlyphPlatformApi
+public fun GpuDevice.map(buffer: TransferBuffer, cycle: Cycle): MappedFloats {
+    return MappedFloats(platformMapTransferBuffer(address, buffer.address, cycle))
+}
+
+/** Ends a mapping started with [map]. The [MappedFloats] handed out is invalid afterwards. */
+@KlyphPlatformApi
+public fun GpuDevice.unmap(buffer: TransferBuffer) {
+    platformUnmapTransferBuffer(address, buffer.address)
 }
 
 /**
@@ -534,3 +591,20 @@ internal expect fun platformReleasePipeline(device: Long, pipeline: Long)
 
 /** Frees the fence at [fence]. */
 internal expect fun platformReleaseFence(device: Long, fence: Long)
+
+/**
+ * Returns the memory of the transfer buffer at [buffer], mapped for writing.
+ *
+ * @throws SdlException if mapping fails.
+ */
+internal expect fun platformMapTransferBuffer(device: Long, buffer: Long, cycle: Cycle): MappedMemory
+
+/** Ends the mapping of the transfer buffer at [buffer]. */
+internal expect fun platformUnmapTransferBuffer(device: Long, buffer: Long)
+
+/** Writes [value] at float [index] of [memory]. */
+@PublishedApi
+internal expect fun platformSetFloat(memory: MappedMemory, index: Int, value: Float)
+
+/** Copies [count] floats, at least one, from [source] at [sourceStart] to float [destinationIndex] of [memory]. */
+internal expect fun platformCopyFloats(source: FloatArray, sourceStart: Int, memory: MappedMemory, destinationIndex: Int, count: Int)

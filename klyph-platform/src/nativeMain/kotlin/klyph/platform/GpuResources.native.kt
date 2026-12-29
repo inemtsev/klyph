@@ -1,16 +1,9 @@
-// The actual functions of GpuResources.kt's expects and the pointer views of the resources.
-@file:Suppress("MatchingDeclarationName", "TooManyFunctions")
+// The actual functions of GpuResources.kt's expects and MappedMemory.
+@file:Suppress("TooManyFunctions")
 
 package klyph.platform
 
-import cnames.structs.SDL_GPUBuffer
-import cnames.structs.SDL_GPUGraphicsPipeline
-import cnames.structs.SDL_GPUSampler
-import cnames.structs.SDL_GPUShader
-import cnames.structs.SDL_GPUTexture
-import cnames.structs.SDL_GPUTransferBuffer
 import kotlin.native.internal.NativePtr
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
@@ -62,73 +55,6 @@ import sdl3.SDL_UnmapGPUTransferBuffer
 
 // GPU resources are plain handles, released through the device that created them, as in SDL.
 
-/**
- * Mapped transfer-buffer memory, addressed as 32-bit floats. Valid until [GpuDevice.unmap].
- * The setters inline to plain stores, so filling a buffer allocates nothing.
- */
-@KlyphPlatformApi
-public value class MappedFloats @PublishedApi internal constructor(
-    @PublishedApi internal val rawAddress: NativePtr,
-) {
-    /** Writes [value] at float [index]. No bounds check: the caller owns the buffer size. */
-    @Suppress("NOTHING_TO_INLINE")
-    public inline operator fun set(index: Int, value: Float) {
-        interpretPointed<FloatVar>(rawAddress + (index.toLong() shl 2)).value = value
-    }
-
-    /**
-     * Copies [count] floats from [source] starting at [sourceStart] into this mapping at
-     * [destinationIndex]. The caller owns the mapped buffer size.
-     *
-     * @throws IllegalArgumentException if [destinationIndex] is negative or the source slice is out of bounds.
-     */
-    public fun copyFrom(
-        source: FloatArray,
-        destinationIndex: Int,
-        sourceStart: Int = 0,
-        count: Int = source.size - sourceStart,
-    ) {
-        require(destinationIndex >= 0) { "Destination index $destinationIndex is negative." }
-        require(sourceStart in 0..source.size && count in 0..(source.size - sourceStart)) {
-            "Copy slice [$sourceStart, $count] is outside 0..${source.size}."
-        }
-        if (count == 0) return
-        source.usePinned { pinned ->
-            platform.posix.memcpy(
-                interpretCPointer<FloatVar>(rawAddress + (destinationIndex.toLong() shl 2)),
-                pinned.addressOf(sourceStart),
-                (count.toLong() * 4L).convert(),
-            )
-        }
-    }
-
-    override fun toString(): String = "MappedFloats"
-}
-
-/** The native texture. */
-internal val GpuTexture.handle: CPointer<SDL_GPUTexture>
-    get() = address.toCPointer()!!
-
-/** The native buffer. */
-internal val GpuBuffer.handle: CPointer<SDL_GPUBuffer>
-    get() = address.toCPointer()!!
-
-/** The native transfer buffer. */
-internal val TransferBuffer.handle: CPointer<SDL_GPUTransferBuffer>
-    get() = address.toCPointer()!!
-
-/** The native sampler. */
-internal val Sampler.handle: CPointer<SDL_GPUSampler>
-    get() = address.toCPointer()!!
-
-/** The native shader. */
-internal val GpuShader.handle: CPointer<SDL_GPUShader>
-    get() = address.toCPointer()!!
-
-/** The native pipeline. */
-internal val GraphicsPipeline.handle: CPointer<SDL_GPUGraphicsPipeline>
-    get() = address.toCPointer()!!
-
 /** SDL's constant for this filter, which shared code holds as a number. */
 private val SamplerFilter.sdl: SDL_GPUFilter
     get() = SDL_GPUFilter.entries.first { it.value == raw }
@@ -140,24 +66,6 @@ internal val SamplerAddress.sdl: SDL_GPUSamplerAddressMode
 /** SDL's constant for this stage, which shared code holds as a number. */
 private val ShaderStage.sdl: SDL_GPUShaderStage
     get() = SDL_GPUShaderStage.entries.first { it.value == raw }
-
-/**
- * Maps [buffer] for writing and returns its memory as floats. Call [unmap] before uploading.
- *
- * @throws SdlException if mapping fails.
- */
-@KlyphPlatformApi
-public fun GpuDevice.map(buffer: TransferBuffer, cycle: Cycle): MappedFloats {
-    val address = SDL_MapGPUTransferBuffer(handle, buffer.handle, cycle == Cycle.CYCLE)
-        ?: sdlFailure("SDL_MapGPUTransferBuffer")
-    return MappedFloats(address.rawValue)
-}
-
-/** Ends a mapping started with [map]. The [MappedFloats] handed out is invalid afterwards. */
-@KlyphPlatformApi
-public fun GpuDevice.unmap(buffer: TransferBuffer) {
-    SDL_UnmapGPUTransferBuffer(handle, buffer.handle)
-}
 
 /** Zero-fills a freshly allocated struct, since native allocations start with garbage. */
 internal inline fun <reified T : kotlinx.cinterop.CStructVar> T.zeroed(): T {
@@ -317,4 +225,32 @@ internal actual fun platformReleasePipeline(device: Long, pipeline: Long) {
 
 internal actual fun platformReleaseFence(device: Long, fence: Long) {
     SDL_ReleaseGPUFence(device.toCPointer(), fence.toCPointer())
+}
+
+internal actual typealias MappedMemory = NativePtr
+
+internal actual fun platformMapTransferBuffer(device: Long, buffer: Long, cycle: Cycle): MappedMemory {
+    val address = SDL_MapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer(), cycle == Cycle.CYCLE)
+        ?: sdlFailure("SDL_MapGPUTransferBuffer")
+    return address.rawValue
+}
+
+internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long) {
+    SDL_UnmapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
+}
+
+@Suppress("NOTHING_TO_INLINE")
+@PublishedApi
+internal actual inline fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
+    interpretPointed<FloatVar>(memory + (index.toLong() shl 2)).value = value
+}
+
+internal actual fun platformCopyFloats(source: FloatArray, sourceStart: Int, memory: MappedMemory, destinationIndex: Int, count: Int) {
+    source.usePinned { pinned ->
+        platform.posix.memcpy(
+            interpretCPointer<FloatVar>(memory + (destinationIndex.toLong() shl 2)),
+            pinned.addressOf(sourceStart),
+            (count.toLong() * 4L).convert(),
+        )
+    }
 }

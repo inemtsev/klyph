@@ -50,3 +50,18 @@ internal actual fun platformCreateGraphicsPipeline(
 internal actual fun platformReleasePipeline(device: Long, pipeline: Long): Unit = jniNotYet()
 
 internal actual fun platformReleaseFence(device: Long, fence: Long): Unit = jniNotYet()
+
+internal actual typealias MappedMemory = FloatArray
+
+internal actual fun platformMapTransferBuffer(device: Long, buffer: Long, cycle: Cycle): MappedMemory = jniNotYet()
+
+internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long): Unit = jniNotYet()
+
+@PublishedApi
+internal actual fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
+    memory[index] = value
+}
+
+internal actual fun platformCopyFloats(source: FloatArray, sourceStart: Int, memory: MappedMemory, destinationIndex: Int, count: Int) {
+    source.copyInto(memory, destinationIndex, sourceStart, sourceStart + count)
+}

@@ -1,13 +1,10 @@
-// The actual functions of GpuCommands.kt's expects, the pointer views of the passes and the scratch structs recording reuses.
+// The actual functions of GpuCommands.kt's expects and the scratch structs recording reuses.
 @file:Suppress("MatchingDeclarationName", "TooManyFunctions")
 
 package klyph.platform
 
 import cnames.structs.SDL_GPUBuffer
-import cnames.structs.SDL_GPUCopyPass
-import cnames.structs.SDL_GPURenderPass
 import cnames.structs.SDL_GPUTexture
-import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.UIntVar
 import kotlinx.cinterop.addressOf
@@ -71,14 +68,6 @@ internal object CommandScratch {
 
     const val MAX_INLINE_UNIFORM_FLOATS = 20
 }
-
-/** The native copy pass. */
-internal val CopyPass.handle: CPointer<SDL_GPUCopyPass>
-    get() = address.toCPointer()!!
-
-/** The native render pass. */
-internal val RenderPass.handle: CPointer<SDL_GPURenderPass>
-    get() = address.toCPointer()!!
 
 internal actual fun platformEndCopyPass(pass: Long) {
     SDL_EndGPUCopyPass(pass.toCPointer())
