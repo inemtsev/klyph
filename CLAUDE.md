@@ -43,15 +43,19 @@ to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`;
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
 in `jvmMain`; the JVM actuals are not written yet and each calls `jniNotYet()`, so on the JVM only
-what calls none of them runs. A shared type holds a native handle as a `Long`, and default
-arguments and KDoc are on the shared declaration. The GPU types (`GpuDevice`, its handles,
-commands and resources, `TextureFormat`, `FrameCapture`), `AudioDevice`, `EventPump`,
-`WindowReader` and `MainRunner` are still wholly in `nativeMain` (`EventPump.rumbleGamepads` and
-the finger readers with them). Shared code
+what calls none of them runs. A shared type holds a native handle as a `Long`, the GPU handle value
+classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
+exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
+made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
+`expect class` that is a pointer (`NativePtr`) in `nativeMain` and a `FloatArray` in `jvmMain`,
+which `unmap` is to copy from; `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
+this one internal type. `AudioDevice`, `EventPump`, `WindowReader` and `MainRunner` are still
+wholly in `nativeMain` (`EventPump.rumbleGamepads` and the finger readers with them). Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 `python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
 with the native test that holds each constant to cinterop's, so add a name to the script and run
-it; its engine-only
+it; for an enum shared code prints by name, `TextureFormat`'s, the script reads every name from
+the header into a table, which the test holds to cinterop's entries; its engine-only
 plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, the
 `Window` factory, `CompiledShader`, `FrameCapture`, `printError`, `LifecycleSignal` and `HapticDevice`, is marked
 `@KlyphPlatformApi`, an opt-in that is an error without it, outside the 1.0 promise; `klyph`,
