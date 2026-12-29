@@ -151,7 +151,8 @@ internal class FingerReader(private val touchScreens: TouchScreens) : AutoClosea
      */
     private fun isScreen(touchId: ULong): Boolean {
         if (touchId == MOUSE_TOUCH_ID || touchId == PEN_TOUCH_ID) return false
-        if (!hasLastTouch || touchId != lastTouchId) {
+        // Compared as Longs: comparing two ULongs that are not constants makes an object.
+        if (!hasLastTouch || touchId.toLong() != lastTouchId.toLong()) {
             lastTouchId = touchId
             lastTouchIsScreen = touchScreens.isScreen(touchId)
             hasLastTouch = true

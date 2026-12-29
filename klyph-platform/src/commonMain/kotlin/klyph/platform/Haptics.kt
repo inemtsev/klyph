@@ -54,8 +54,8 @@ public fun EventPump.rumbleGamepads(strength: Float) {
     requireStrength(strength)
     val speed = rumbleSpeedOf(strength)
     if (speed == 0u.toUShort()) return
-    for (index in 0 until rumblingGamepads.size) {
-        source.rumbleGamepad(rumblingGamepads[index], speed, TAP_RUMBLE_MILLISECONDS)
+    for (index in 0 until gamepads.size) {
+        if (gamepads.hasRumbleAt(index)) source.rumbleGamepad(gamepads.addressAt(index), speed, TAP_RUMBLE_MILLISECONDS)
     }
 }
 

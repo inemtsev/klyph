@@ -46,18 +46,14 @@ import sdl3.SDL_EVENT_WILL_ENTER_BACKGROUND
 import sdl3.SDL_EVENT_WILL_ENTER_FOREGROUND
 import sdl3.SDL_Event
 import sdl3.SDL_EventAction
-import sdl3.SDL_GetBooleanProperty
 import sdl3.SDL_GetGamepadName
-import sdl3.SDL_GetGamepadProperties
 import sdl3.SDL_GetWindowFromID
 import sdl3.SDL_GetWindowPixelDensity
 import sdl3.SDL_GetWindowSafeArea
 import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
 import sdl3.SDL_HINT_PEN_TOUCH_EVENTS
 import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
-import sdl3.SDL_MouseWheelDirection
 import sdl3.SDL_OpenGamepad
-import sdl3.SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN
 import sdl3.SDL_PeepEvents
 import sdl3.SDL_PollEvent
 import sdl3.SDL_Rect
@@ -66,6 +62,8 @@ import sdl3.SDL_RumbleGamepad
 import sdl3.SDL_SetHint
 import sdl3.SDL_WaitEventTimeout
 import sdl3.klyph_event_type
+import sdl3.klyph_gamepad_rumbles
+import sdl3.klyph_wheel_is_flipped
 
 @OptIn(ExperimentalNativeApi::class)
 internal actual val platformSendsLifecycleSignals: Boolean = Platform.osFamily == OsFamily.IOS
@@ -137,7 +135,7 @@ internal class SdlEventSource : EventSource {
     private fun fillWheel(record: EventRecord) {
         val wheel = event.wheel
         record.which = wheel.which.toInt()
-        record.flag = wheel.direction == SDL_MouseWheelDirection.SDL_MOUSEWHEEL_FLIPPED
+        record.flag = klyph_wheel_is_flipped(event.ptr)
         record.x = wheel.x
         record.y = wheel.y
     }
@@ -189,11 +187,7 @@ internal class SdlEventSource : EventSource {
 
     override fun gamepadName(gamepad: Long): String = SDL_GetGamepadName(gamepad.toCPointer())?.toKString().orEmpty()
 
-    override fun gamepadRumbles(gamepad: Long): Boolean = SDL_GetBooleanProperty(
-        SDL_GetGamepadProperties(gamepad.toCPointer()),
-        SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN,
-        false,
-    )
+    override fun gamepadRumbles(gamepad: Long): Boolean = klyph_gamepad_rumbles(gamepad.toCPointer())
 
     override fun closeGamepad(gamepad: Long) {
         SDL_CloseGamepad(gamepad.toCPointer())

@@ -75,7 +75,7 @@ PhoneMotor?`, the module's one code that differs between native targets: its act
 tap; SDL has no haptic device for the phone), and `src/macosMain`, `src/linuxMain`, `src/mingwMain` and
 `src/jvmMain` each return `null`; `EventPump.rumbleGamepads(strength)`, the same range, runs `SDL_RumbleGamepad` with both motors
 at the strength for 100 ms on the open gamepads whose `SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN` was true when
-they opened, kept in a list of their own and walked by index, so it allocates nothing; these are the default hierarchy template's source sets, so no build script names them, a build
+they opened, which the pump keeps with the open ones in arrays walked by index (`OpenGamepads`); these are the default hierarchy template's source sets, so no build script names them, a build
 without the iOS targets never sees `iosMain`, and a new target without an actual fails to compile), `klyph` (the engine, no interop;
 its `klyph.app` package owns the frame loop, which games and executables enter through `runApp`;
 systems get `app.assets`, which loads from `assets/` next to the executable unless

@@ -513,14 +513,11 @@ public class EventPump internal constructor(
     /** The event [source] read last. */
     private val record = EventRecord()
 
-    /** The address of each open gamepad. */
-    private val gamepads = HashMap<UInt, Long>()
-
     /**
-     * The open gamepads SDL says have rumble motors, asked once as each opens, in a list of their
-     * own so [rumbleGamepads] walks it by index without allocating. Empty after [close].
+     * The open gamepads and whether SDL says each has rumble motors, asked once as it opens, in
+     * arrays so [rumbleGamepads] walks them by index without allocating. Empty after [close].
      */
-    internal val rumblingGamepads = ArrayList<Long>()
+    internal val gamepads = OpenGamepads()
 
     /** Hands the signals to the listener and keeps what it throws, or `null` without a watch. */
     private val relay: LifecycleRelay? = if (watchesLifecycle) lifecycleListener?.let { LifecycleRelay(it, source) } else null
@@ -704,24 +701,23 @@ public class EventPump internal constructor(
                 mouseDy = record.dy
             }
             SDL_EVENT_MOUSE_BUTTON_DOWN -> {
-                val button = mouseButtonOrNull(record.a)
-                if (button == null) {
+                // Not through mouseButtonOrNull: a nullable MouseButton is an object.
+                if (!isMouseButton(record.a)) {
                     matched = false
                 } else {
                     eventKind = PlatformEventKind.MOUSE_BUTTON_DOWN
-                    mouseButton = button
+                    mouseButton = MouseButton(record.a - 1)
                     mouseX = record.x
                     mouseY = record.y
                     mouseClicks = record.b
                 }
             }
             SDL_EVENT_MOUSE_BUTTON_UP -> {
-                val button = mouseButtonOrNull(record.a)
-                if (button == null) {
+                if (!isMouseButton(record.a)) {
                     matched = false
                 } else {
                     eventKind = PlatformEventKind.MOUSE_BUTTON_UP
-                    mouseButton = button
+                    mouseButton = MouseButton(record.a - 1)
                     mouseX = record.x
                     mouseY = record.y
                 }
@@ -777,10 +773,9 @@ public class EventPump internal constructor(
     }
 
     private fun openGamepad(id: UInt): Boolean {
-        val gamepad = if (id in gamepads) 0L else source.openGamepad(id)
+        val gamepad = if (gamepads.indexOf(id) >= 0) 0L else source.openGamepad(id)
         if (gamepad == 0L) return false
-        gamepads[id] = gamepad
-        if (source.gamepadRumbles(gamepad)) rumblingGamepads += gamepad
+        gamepads.add(id, gamepad, hasRumble = source.gamepadRumbles(gamepad))
         eventKind = PlatformEventKind.GAMEPAD_CONNECTED
         gamepadId = GamepadId(id)
         gamepadName = source.gamepadName(gamepad)
@@ -788,9 +783,10 @@ public class EventPump internal constructor(
     }
 
     private fun closeGamepad(id: UInt): Boolean {
-        val gamepad = gamepads.remove(id) ?: return false
-        rumblingGamepads.remove(gamepad)
-        source.closeGamepad(gamepad)
+        val index = gamepads.indexOf(id)
+        if (index < 0) return false
+        source.closeGamepad(gamepads.addressAt(index))
+        gamepads.removeAt(index)
         eventKind = PlatformEventKind.GAMEPAD_DISCONNECTED
         gamepadId = GamepadId(id)
         return true
@@ -851,11 +847,15 @@ public class EventPump internal constructor(
             PlatformEvent.KeyDown(KeyCode(record.a.toUInt()), isRepeat = record.flag, scancode = Scancode(record.b.toUInt()))
         SDL_EVENT_KEY_UP -> PlatformEvent.KeyUp(KeyCode(record.a.toUInt()), scancode = Scancode(record.b.toUInt()))
         SDL_EVENT_MOUSE_MOTION -> PlatformEvent.MouseMoved(x = record.x, y = record.y, dx = record.dx, dy = record.dy)
-        SDL_EVENT_MOUSE_BUTTON_DOWN -> mouseButtonOrNull(record.a)?.let {
-            PlatformEvent.MouseButtonDown(it, x = record.x, y = record.y, clicks = record.b)
+        SDL_EVENT_MOUSE_BUTTON_DOWN -> if (isMouseButton(record.a)) {
+            PlatformEvent.MouseButtonDown(MouseButton(record.a - 1), x = record.x, y = record.y, clicks = record.b)
+        } else {
+            null
         }
-        SDL_EVENT_MOUSE_BUTTON_UP -> mouseButtonOrNull(record.a)?.let {
-            PlatformEvent.MouseButtonUp(it, x = record.x, y = record.y)
+        SDL_EVENT_MOUSE_BUTTON_UP -> if (isMouseButton(record.a)) {
+            PlatformEvent.MouseButtonUp(MouseButton(record.a - 1), x = record.x, y = record.y)
+        } else {
+            null
         }
         SDL_EVENT_FINGER_DOWN, SDL_EVENT_FINGER_MOTION, SDL_EVENT_FINGER_UP, SDL_EVENT_FINGER_CANCELED ->
             fingers.readOrNull(record)?.let { fingers.eventOf(it) }
@@ -894,9 +894,8 @@ public class EventPump internal constructor(
         isClosed = true
         fingers.close()
         if (relay != null) source.removeLifecycleWatch()
-        for (gamepad in gamepads.values) source.closeGamepad(gamepad)
+        for (index in 0 until gamepads.size) source.closeGamepad(gamepads.addressAt(index))
         gamepads.clear()
-        rumblingGamepads.clear()
         source.close()
     }
 

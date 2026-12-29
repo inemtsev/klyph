@@ -612,6 +612,26 @@ class EventPumpTest {
     }
 
     @Test
+    fun manyGamepadsKeepTheirOrderAsOthersGo() {
+        val ids = (1u..9u).toList()
+        for (id in ids) source.gamepadNames[id] = "Pad $id"
+        source.rumblingIds += listOf(2u, 5u, 9u)
+        pump().use { pump ->
+            for (id in ids) sendGamepad(SDL_EVENT_GAMEPAD_ADDED, id)
+            sendGamepad(SDL_EVENT_GAMEPAD_REMOVED, 1u)
+            sendGamepad(SDL_EVENT_GAMEPAD_REMOVED, 5u)
+            sendGamepad(SDL_EVENT_GAMEPAD_ADDED, 5u)
+            drain(pump)
+            assertEquals("EventPump(gamepads=8)", pump.toString())
+            source.calls.clear()
+            pump.rumbleGamepads(1f)
+            assertEquals(listOf("rumbleGamepad 2 65535 100", "rumbleGamepad 9 65535 100", "rumbleGamepad 5 65535 100"), source.calls)
+            source.calls.clear()
+        }
+        assertEquals(listOf(2u, 3u, 4u, 6u, 7u, 8u, 9u, 5u).map { "closeGamepad $it" } + "close", source.calls)
+    }
+
+    @Test
     fun closingTwiceClosesEverythingOnce() {
         source.gamepadNames[5u] = "Pad"
         val pump = pump(listener = {}, watchesLifecycle = true)
