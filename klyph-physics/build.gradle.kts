@@ -9,10 +9,10 @@ kotlin {
     explicitApi()
 
     sourceSets {
-        nativeMain.dependencies {
+        commonMain.dependencies {
             api(project(":klyph"))
         }
-        nativeTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
