@@ -7,9 +7,9 @@ KDoc and sample rules every public declaration follows. Copy its review checklis
 into the pull request description and tick each item.
 
 Every public declaration gets KDoc, and every public function with non-trivial behavior gets a
-`@sample` that points at a function in `samples/src/nativeTest/kotlin`, or in
-`samples/src/commonTest/kotlin` for a declaration in `klyph-platform`'s `commonMain`. Samples
-compile and run as tests, so a sample that stops matching the code fails the build.
+`@sample` that points at a function in `samples/src/commonTest/kotlin`, the one folder the API
+reference reads samples from. Samples compile and run as tests, on Kotlin/Native and the JVM, so a
+sample that stops matching the code fails the build.
 
 Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for every change a user of the
 engine or the plugin would notice.
@@ -18,7 +18,7 @@ engine or the plugin would notice.
 
 The guide pages are Markdown files in [docs/](docs), rendered into the Dokka site's `guide/`
 folder by `./gradlew dokkaGenerate`. A page's first line names the Kotlin file its snippets come
-from, under `samples/src/nativeTest/kotlin/samples/guide/`, and each code block follows a
+from, under `samples/src/commonTest/kotlin/samples/guide/`, and each code block follows a
 `<!-- snippet: <name> -->` marker that matches a `// snippet: <name>` ... `// end snippet` region
 there. The samples compile with `check`, and `:samples:checkGuideSnippets`, part of `check`,
 fails when a page's code differs from its region. Change the Kotlin file first, then copy the
@@ -103,7 +103,8 @@ Run `./gradlew check` and the plugin's `check` before opening a pull request, an
 Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a
 `klyph-platform` function with no JVM actual yet goes on the list in `klyph/build.gradle.kts` that
 leaves it out of the JVM run. Samples are in
-`samples/src/nativeTest/kotlin` and `samples/src/commonTest/kotlin`, and the plugin's tests in `klyph-gradle-plugin/src/test` and
+`samples/src/commonTest/kotlin`, with the same kind of list in `samples/build.gradle.kts`, and the
+plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.
 

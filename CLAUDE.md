@@ -9,8 +9,8 @@ or changing public API, and run its review checklist before finishing a change.
 
 ## Build and run
 
-Kotlin/Native, plus a JVM target that only `klyph-platform`, `klyph` and `klyph-physics` have, not
-published yet, which Android will run on. By default the build configures the host's own target
+Kotlin/Native, plus a JVM target that only `klyph-platform`, `klyph`, `klyph-physics` and `samples`
+have, not published yet, which Android will run on. By default the build configures the host's own target
 (macosArm64, linuxX64, linuxArm64, mingwX64); `-Pklyph.targets` picks others, `iosArm64` and
 `iosSimulatorArm64` among them on a Mac (see Publishing below). The target name `ios` selects
 both iOS targets on a Mac with the iPhone SDK (`xcrun --sdk iphoneos --show-sdk-version`
@@ -390,11 +390,12 @@ the target or is `all`, never for `ios` alone. On a Mac with Xcode a plain root 
 the iOS main and test sources of `klyph-platform`, `klyph`, `klyph-physics` and `samples` for both
 iOS targets, their iOS cinterops and the shared metadata, about 10 s when those tasks run cold
 and nothing when warm, and runs no simulator test; CI's `macos` job runs them in a step of its
-own, naming the simulator target). `klyph-platform`, `klyph` and `klyph-physics` also run their
-`commonTest` on the JVM, `:<module>:jvmTest`, part of `check`. The tests of `klyph` and
+own, naming the simulator target). `klyph-platform`, `klyph`, `klyph-physics` and `samples` also run
+their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`. The tests of `klyph` and
 `klyph-physics` are in `commonTest` except those that need Kotlin/Native (allocation counts, and in
 `klyph` a `Worker`), in `nativeTest`, and the list in `klyph/build.gradle.kts` leaves out of its JVM
-run the ones that reach a `klyph-platform` function with no JVM actual yet. GPU, window, event and
+run the ones that reach a `klyph-platform` function with no JVM actual yet. All the samples are in
+`commonTest`, and `samples/build.gradle.kts` keeps the same kind of list. GPU, window, event and
 audio device functions, `runApp`, `App`,
 `Assets`, `Haptics` and `HapticDevice` have no samples because they need a display or a device; `Audio` has samples because it
 also mixes without a device. `buildSrc` serves the engine modules (`klyph-platform`, `klyph`, `klyph-physics`,
@@ -413,14 +414,13 @@ on Kotlin/Native, with the `api-style` rules of `tools/detekt-rules` on for `kly
 `klyph-platform` only (excluded by path in `detekt.yml`, whose `config.excludes` keeps their
 section out of validation because the plugin build, which reads the same file, does not load them). `klyph.docs`, applied through
 `klyph.publish`, configures Dokka for the three published modules: `@sample` bodies from
-`samples/src/commonTest/kotlin` for `commonMain` and `samples/src/nativeTest/kotlin` for
-`nativeMain`, or both for `commonMain` in a module with no `nativeMain` (`klyph`, `klyph-physics`),
+`samples/src/commonTest/kotlin` for `commonMain`, where every declaration with a `@sample` is,
 module documentation from `docs/klyph.md`,
 `docs/klyph-platform.md` and `docs/klyph-physics.md`, and source links to GitHub. `./gradlew dokkaGenerate` writes the
 aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page; it is not part of
 `check`. The guide pages under `docs/` (`docs/iphone.md` is the walkthrough for a phone) are rendered by the root `renderGuide` task into
 `build/guide/` and copied by `installGuide` into `build/dokka/html/guide/`; their Kotlin snippets
-are checked against `samples/src/nativeTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
+are checked against `samples/src/commonTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
 part of `check`. Of a module's published
 javadoc jars only the root artifact's (`klyph`, not `klyph-macosarm64`) holds its Dokka HTML; each
 target's holds `config/javadoc-jar/README.md`, which says where to find it, because Maven Central
