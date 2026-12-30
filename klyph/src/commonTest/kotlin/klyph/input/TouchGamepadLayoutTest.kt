@@ -1,10 +1,9 @@
 package klyph.input
 
-import klyph.event.Events
 import klyph.math.Rect
+import klyph.platform.FingerId
 import klyph.platform.GamepadButton
 import klyph.platform.PlatformEvent
-import klyph.platform.FingerId
 import klyph.render.Camera
 import klyph.render.Canvas
 import klyph.render.DesignSize
@@ -24,43 +23,12 @@ import kotlin.test.assertTrue
  * landscape, the same physical size with a design size as without, out of a design size's bars,
  * shrunk where nothing fits, and laid out again when the window turns.
  */
-class TouchGamepadLayoutTest {
-    private val full = touchGamepadSpecOf {
-        leftStick()
-        rightStick()
-        button(GamepadButton.SOUTH, label = "A")
-        button(GamepadButton.EAST, label = "B")
-        button(GamepadButton.WEST, label = "X")
-        button(GamepadButton.NORTH, label = "Y")
-        button(GamepadButton.START)
-        button(GamepadButton.BACK)
-        button(GamepadButton.LEFT_SHOULDER, label = "L")
-        button(GamepadButton.RIGHT_SHOULDER, label = "R")
-    }
-
+class TouchGamepadLayoutTest : TouchGamepadLayoutHarness() {
     /**
      * A phone upright, 390 by 844 points at density 3, its safe area clear of the camera housing at
      * the top and the home indicator at the bottom.
      */
     private val portraitArea = Rect(0f, 47f, 390f, 763f)
-
-    /** The same phone turned, the camera housing on the left, so the safe area is uneven: 59 points left, 47 right, 21 at the bottom. */
-    private val landscapeArea = Rect(59f, 0f, 738f, 369f)
-
-    private fun mapping(width: Int, height: Int, area: Rect, design: DesignSize? = null, density: Float = 3f) =
-        ScreenMapping(design).apply {
-            update(pixelWidth = (width * density).toInt(), pixelHeight = (height * density).toInt(), pixelDensity = density, area = area)
-        }
-
-    /** Returns a touch gamepad over [screen] declaring [spec], shown and laid out as after a frame on a phone. */
-    private fun shown(screen: ScreenMapping, spec: TouchGamepadSpec = full): Input {
-        val input = Input(Events(), touchSimulation = TouchSimulation.MOUSE, screen = screen)
-        input.touchGamepad.appSpec = spec
-        input.beginFrame()
-        input.endFrame(Camera(viewportWidth = 100f, viewportHeight = 100f))
-        assertTrue(input.touchGamepad.isShown)
-        return input
-    }
 
     /** Asserts that every control of [pad] lies inside [area], in points, and that none overlaps another. */
     private fun assertInside(pad: TouchGamepad, area: Rect) {
@@ -319,38 +287,6 @@ class TouchGamepadLayoutTest {
         assertEquals(3 + 2 + 2 + 4 + 2, quads)
         for (i in 0 until quads) assertTrue(canvas.quads.layers[i] < Int.MAX_VALUE, "Quad $i is under the overlay's layer.")
         assertEquals(0, TouchGamepadPainter(Input().touchGamepad).draw(canvas, art, builtIn.font), "A hidden pad draws nothing.")
-    }
-
-    @Test
-    fun drawingAShownPadAllocatesNothingOnceTheBuffersHaveGrown() {
-        val builtIn = BuiltInFont.over(Texture(BuiltInFont.ATLAS_WIDTH, BuiltInFont.ATLAS_HEIGHT))
-        val art = TouchGamepadArt.of(Texture(2 * TouchGamepadArt.SIZE + 4, TouchGamepadArt.SIZE + 2))
-        for (screen in listOf(mapping(844, 390, landscapeArea), mapping(844, 390, landscapeArea, DesignSize(320, 180, ScaleMode.FIT)))) {
-            val input = shown(screen)
-            val layout = input.touchGamepad.layout
-            // A held stick and a held button, so their drawing in both states runs.
-            input.beginFrame()
-            input.handle(PlatformEvent.FingerDown(FingerId(1u), x = layout.leftStick.homeX, y = layout.leftStick.homeY))
-            input.handle(PlatformEvent.FingerDown(FingerId(2u), x = layout.buttonX[0], y = layout.buttonY[0]))
-            input.endFrame(Camera(viewportWidth = 100f, viewportHeight = 100f))
-            val painter = TouchGamepadPainter(input.touchGamepad)
-            val canvas = Canvas(builtIn.whitePixel)
-            val frames = 2_000
-            var quads = 0
-            fun drawFrames() {
-                repeat(frames) {
-                    canvas.open()
-                    quads += painter.draw(canvas, art, builtIn.font)
-                    canvas.finish()
-                }
-            }
-            drawFrames()
-            // The collector's own bookkeeping shows up in every measurement, an empty block's too.
-            val floor = allocationsOf { }
-            val count = allocationsOf { drawFrames() } - floor
-            assertEquals(0L, count, "$frames frames of the pad over $screen made $count objects.")
-            assertTrue(quads > 0)
-        }
     }
 
     @Test
