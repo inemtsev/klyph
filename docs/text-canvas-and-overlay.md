@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/TextCanvasAndOverlay.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/TextCanvasAndOverlay.kt -->
 # Text, canvas and overlay
 
 Text in klyph is a bitmap font drawn as one quad per glyph, sorted with the sprites. It reaches

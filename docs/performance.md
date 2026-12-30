@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Performance.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Performance.kt -->
 # Performance
 
 klyph draws 100,000 moving sprites in 2.5 ms a frame on an Apple M4 Pro, so a typical 2D game

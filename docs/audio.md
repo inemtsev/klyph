@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Audio.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Audio.kt -->
 # Audio
 
 klyph plays sound effects and music through `app.audio` and mixes them itself, on SDL's audio
