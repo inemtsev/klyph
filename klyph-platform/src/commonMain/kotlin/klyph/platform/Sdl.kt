@@ -44,6 +44,14 @@ internal fun sdlErrorText(): String = platformSdlErrorOrNull().orEmpty().trim().
  */
 public object Sdl {
     /**
+     * Whether the player of the system this program was built for holds a touch screen: `true` on
+     * iOS and Android, `false` on a desktop.
+     */
+    @KlyphPlatformApi
+    public val isTouchFirst: Boolean
+        get() = platformIsTouchFirst
+
+    /**
      * Starts the given [subsystems] in addition to those already running; SDL counts each
      * subsystem separately, so the call may be repeated for different subsystems. Start video
      * before using any other platform function. [quit] shuts all of them down.
@@ -128,6 +136,9 @@ public object Sdl {
      */
     public fun environmentVariable(name: String): String? = platformEnvironmentVariableOrNull(name)
 }
+
+/** The value of [Sdl.isTouchFirst]. */
+internal expect val platformIsTouchFirst: Boolean
 
 /** Returns SDL's error text as SDL holds it, or `null` when SDL gives none. */
 internal expect fun platformSdlErrorOrNull(): String?

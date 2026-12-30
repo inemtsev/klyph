@@ -17,9 +17,9 @@ import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.platform.PlatformEventKind
 import klyph.platform.Scancode
+import klyph.platform.Sdl
 import klyph.render.Camera
 import klyph.render.ScreenMapping
-import kotlin.experimental.ExperimentalNativeApi
 import kotlin.time.Duration
 
 /**
@@ -475,10 +475,9 @@ public enum class InputDevice {
 }
 
 /**
- * Returns the device [Input.lastUsedDevice] starts as: [InputDevice.TOUCH] on an iPhone or iPad,
- * whose player has a touch screen in hand, and when [touchSimulation] makes the mouse a finger, and
- * [InputDevice.KEYBOARD_MOUSE] elsewhere.
+ * Returns the device [Input.lastUsedDevice] starts as: [InputDevice.TOUCH] where the player holds a
+ * touch screen ([Sdl.isTouchFirst]), as on an iPhone or iPad, and when [touchSimulation] makes the
+ * mouse a finger, and [InputDevice.KEYBOARD_MOUSE] elsewhere.
  */
-@OptIn(ExperimentalNativeApi::class)
 private fun startDeviceOf(touchSimulation: TouchSimulation): InputDevice =
-    if (Platform.osFamily == OsFamily.IOS || touchSimulation == TouchSimulation.MOUSE) InputDevice.TOUCH else InputDevice.KEYBOARD_MOUSE
+    if (Sdl.isTouchFirst || touchSimulation == TouchSimulation.MOUSE) InputDevice.TOUCH else InputDevice.KEYBOARD_MOUSE

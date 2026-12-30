@@ -8,6 +8,9 @@ description = "A 2D game engine in pure Kotlin/Native on SDL3 and SDL_GPU."
 kotlin {
     explicitApi()
 
+    // The whole engine is in commonMain, which also builds for the JVM.
+    klyphJvm()
+
     sourceSets {
         // The engine is the one caller of the platform plumbing; games never opt in.
         all {

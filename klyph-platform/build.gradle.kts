@@ -1,4 +1,3 @@
-import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.konan.target.Family
 
@@ -18,15 +17,8 @@ kotlin {
         freeCompilerArgs.add("-Xexpect-actual-classes")
     }
 
-    // commonMain, the part of the module that needs no interop, also builds for the JVM, which
-    // Android will run on. Not published yet (klyph.native).
-    jvm {
-        compilerOptions {
-            jvmTarget.set(JvmTarget.JVM_17)
-            // jvmTarget sets only the bytecode version; this also hides newer JDK API.
-            freeCompilerArgs.add("-Xjdk-release=17")
-        }
-    }
+    // commonMain, the part of the module that needs no interop, also builds for the JVM.
+    klyphJvm()
 
     targets.withType<KotlinNativeTarget>().configureEach {
         val target = this

@@ -14,11 +14,11 @@ import klyph.platform.KeyCode
 import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.platform.Scancode
+import klyph.platform.Sdl
 import klyph.render.Camera
 import klyph.render.ScreenMapping
 import klyph.render.update
 import klyph.render.lookAt
-import kotlin.experimental.ExperimentalNativeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -263,10 +263,9 @@ class FingerInputTest {
         assertTrue(published<FingerPressed>().isEmpty())
     }
 
-    @OptIn(ExperimentalNativeApi::class)
     @Test
     fun theLastUsedDeviceStartsWithThePlatform() {
-        val phone = Platform.osFamily == OsFamily.IOS
+        val phone = Sdl.isTouchFirst
         assertEquals(if (phone) InputDevice.TOUCH else InputDevice.KEYBOARD_MOUSE, Input().lastUsedDevice)
         assertEquals(InputDevice.TOUCH, Input(touchSimulation = TouchSimulation.MOUSE).lastUsedDevice)
     }
