@@ -10,6 +10,14 @@ plugins {
 val sampleSources: File = rootDir.resolve("samples/src/commonTest/kotlin")
 val repositoryPath: String = projectDir.relativeTo(rootDir).invariantSeparatorsPath
 
+// klyph's own Dokka plugin, which leaves out of the reference the members inherited from Kotlin's
+// own types, such as an enum's name and ordinal. The root settings include its build,
+// tools/dokka-plugin. The filter runs as each module is generated, so the root project, which only
+// puts the modules' pages together, does without it.
+dependencies {
+    dokkaPlugin("com.eventslooped.klyph.tools:dokka-plugin")
+}
+
 dokka {
     dokkaSourceSets.configureEach {
         // Module documentation; Dokka takes the "# Module <name>" section matching this module

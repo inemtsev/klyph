@@ -145,13 +145,15 @@ jobs:
       - uses: ./.github/actions/setup-klyph
 
       # Binaries get an rpath to $SDL3_PREFIX/lib, so test executables find libSDL3.so at runtime.
-      # Linux also runs detekt across every module and tests klyph's own detekt rules.
+      # Linux also runs detekt across every module and tests klyph's own detekt rules and Dokka
+      # plugin, the latter against the catalog's Dokka, so an upgrade that breaks it fails here.
       - name: Test and link
         run: >-
           ./gradlew
           -Psdl3.prefix="$SDL3_PREFIX"
           check
           :detekt-rules:check
+          :dokka-plugin:check
           :sandbox:linkDebugExecutableLinuxX64
           :games:shooter:linkDebugExecutableLinuxX64
           :benchmarks:linkReleaseExecutableLinuxX64
