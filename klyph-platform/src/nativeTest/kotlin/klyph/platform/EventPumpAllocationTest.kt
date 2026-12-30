@@ -52,29 +52,25 @@ class EventPumpAllocationTest {
             sendGamepad(SDL_EVENT_GAMEPAD_ADDED)
             assertTrue(pump.pollNext())
             val nothing = allocationsOf { }
-            // The debug binary makes an object of the mouse's id as the pump asks whether SDL made a
-            // mouse event from a touch, so the other mouse events are compared with motion, which
-            // asks the same and reads only floats besides.
-            val motion = objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_MOTION) }
-
-            fun check(kind: String, objects: Long, baseline: Long) {
+            fun check(kind: String, objects: Long) {
                 // One object an event would show as thousands; reading the statistics makes a few dozen.
-                assertTrue(objects - baseline < EVENTS / 10, "$EVENTS $kind events made ${objects - baseline} objects.")
+                assertTrue(objects - nothing < EVENTS / 10, "$EVENTS $kind events made ${objects - nothing} objects.")
             }
-            check("mouse button down", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_DOWN) }, motion)
-            check("mouse button up", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_UP) }, motion)
-            check("mouse wheel", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_WHEEL) }, motion)
-            check("finger down", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_DOWN) }, nothing)
-            check("finger motion", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_MOTION) }, nothing)
-            check("finger up", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_UP) }, nothing)
-            check("gamepad button down", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_DOWN) }, nothing)
-            check("gamepad button up", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_UP) }, nothing)
-            check("gamepad axis", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_AXIS_MOTION) }, nothing)
+            check("mouse motion", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_MOTION) })
+            check("mouse button down", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_DOWN) })
+            check("mouse button up", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_UP) })
+            check("mouse wheel", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_WHEEL) })
+            check("finger down", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_DOWN) })
+            check("finger motion", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_MOTION) })
+            check("finger up", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_UP) })
+            check("gamepad button down", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_DOWN) })
+            check("gamepad button up", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_UP) })
+            check("gamepad axis", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_AXIS_MOTION) })
             val reconnections = objectsPolling(pump, eventsPerSend = 2) {
                 sendGamepad(SDL_EVENT_GAMEPAD_REMOVED)
                 sendGamepad(SDL_EVENT_GAMEPAD_ADDED)
             }
-            check("gamepad removed and added", reconnections, nothing)
+            check("gamepad removed and added", reconnections)
         }
     }
 

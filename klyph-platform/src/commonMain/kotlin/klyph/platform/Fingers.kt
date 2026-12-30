@@ -133,7 +133,8 @@ internal class FingerReader(private val touchScreens: TouchScreens) : AutoClosea
      */
     fun isMouseMadeFromTouch(record: EventRecord): Boolean = when (record.type) {
         SDL_EVENT_MOUSE_MOTION, SDL_EVENT_MOUSE_BUTTON_DOWN, SDL_EVENT_MOUSE_BUTTON_UP, SDL_EVENT_MOUSE_WHEEL ->
-            record.which.toUInt() == TOUCH_MOUSE_ID
+            // Compared as Ints: a debug build makes an object of a UInt compared here.
+            record.which == TOUCH_MOUSE_ID.toInt()
         else -> false
     }
 
