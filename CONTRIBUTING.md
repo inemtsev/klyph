@@ -108,6 +108,11 @@ plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.
 
+Engine code goes in `commonMain`, which builds for Kotlin/Native and for the JVM. It may call only
+what the common standard library has, and a value class there carries `@JvmInline`. A test that
+counts allocations with the garbage collector, or needs a `Worker`, goes in `nativeTest`; every
+other test goes in `commonTest`.
+
 The build configures the host's own target: `macosArm64`, `linuxX64`, `linuxArm64` or
 `mingwX64`. `-Pklyph.targets=all` configures the four plus `iosArm64` and `iosSimulatorArm64` on a
 macOS host, and only the four on Linux and Windows; `run` stays on the host target. On a Mac,
