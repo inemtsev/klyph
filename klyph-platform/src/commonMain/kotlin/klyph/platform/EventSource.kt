@@ -3,6 +3,9 @@
 
 package klyph.platform
 
+import kotlin.concurrent.atomics.AtomicReference
+import kotlin.concurrent.atomics.ExperimentalAtomicApi
+
 /**
  * The fields [EventPump] reads from one SDL event, whatever its kind, so the translation is
  * written once. A pump makes one and every poll fills it: [type] and [timestamp] for each event,
@@ -128,10 +131,16 @@ internal expect fun platformEventSource(): EventSource
 /** Whether the system this program was built for sends [LifecycleSignal]s, which iOS and Android do. */
 internal expect val platformSendsLifecycleSignals: Boolean
 
-/** Hands lifecycle signals to [listener] from the watch of [source] and keeps what it throws for the poll to throw. */
+/**
+ * Hands lifecycle signals to [listener] from the watch of [source] and keeps what it throws for the
+ * poll to throw. SDL's documentation says an event watch may be called from another thread than
+ * the one that added it, so the kept exception is an atomic, although on iOS and Android the
+ * lifecycle events reach the watch on the thread that pumps events.
+ */
+@OptIn(ExperimentalAtomicApi::class)
 internal class LifecycleRelay(private val listener: (LifecycleSignal) -> Unit, private val source: EventSource) {
     /** The first exception the listener threw since the last [throwFailure]. */
-    private var failure: Throwable? = null
+    private val failure = AtomicReference<Throwable?>(null)
 
     /** Hands [signal] to the listener, keeping what it throws and waking a wait that is running. */
     fun deliver(signal: LifecycleSignal) {
@@ -139,8 +148,7 @@ internal class LifecycleRelay(private val listener: (LifecycleSignal) -> Unit, p
             listener(signal)
         } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
             // A Kotlin exception must not unwind through SDL's C frames; the poll throws it instead.
-            if (failure == null) {
-                failure = e
+            if (failure.compareAndSet(null, e)) {
                 // SDL never queues the lifecycle event itself, so without this a wait would sleep on.
                 source.queueWakeUp()
             }
@@ -149,10 +157,10 @@ internal class LifecycleRelay(private val listener: (LifecycleSignal) -> Unit, p
 
     /** Throws, once, the exception the listener threw since the last call. */
     fun throwFailure() {
-        val thrown = failure ?: return
-        failure = null
-        throw thrown
+        // Every poll comes through here, so without a failure it is one load.
+        if (failure.load() == null) return
+        failure.exchange(null)?.let { throw it }
     }
 
-    override fun toString(): String = "LifecycleRelay(failed=${failure != null})"
+    override fun toString(): String = "LifecycleRelay(failed=${failure.load() != null})"
 }

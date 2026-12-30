@@ -88,7 +88,7 @@ internal class FingerReader(private val touchScreens: TouchScreens) : AutoClosea
         private set
 
     /** The touch device the last finger event came from, so a run of events asks [touchScreens] once. */
-    private var lastTouchId: ULong = 0u
+    private var lastTouchId = 0L
 
     /** Whether [lastTouchId] holds a device already asked about. */
     private var hasLastTouch = false
@@ -103,7 +103,7 @@ internal class FingerReader(private val touchScreens: TouchScreens) : AutoClosea
      */
     fun readOrNull(record: EventRecord): PlatformEventKind? {
         val kind = fingerKindOrNull(record.type)
-        val isRead = kind != null && isScreen(record.touchId.toULong()) && read(record, kind)
+        val isRead = kind != null && isScreen(record.touchId) && read(record, kind)
         return if (isRead) kind else null
     }
 
@@ -149,12 +149,11 @@ internal class FingerReader(private val touchScreens: TouchScreens) : AutoClosea
      * Returns `true` when the touch device [touchId] is a screen. The touches SDL makes from the
      * mouse or a pen are on none. The answer for the last device asked about is kept.
      */
-    private fun isScreen(touchId: ULong): Boolean {
-        if (touchId == MOUSE_TOUCH_ID || touchId == PEN_TOUCH_ID) return false
-        // Compared as Longs: comparing two ULongs that are not constants makes an object.
-        if (!hasLastTouch || touchId.toLong() != lastTouchId.toLong()) {
+    private fun isScreen(touchId: Long): Boolean {
+        if (touchId == MOUSE_TOUCH_ID.toLong() || touchId == PEN_TOUCH_ID.toLong()) return false
+        if (!hasLastTouch || touchId != lastTouchId) {
             lastTouchId = touchId
-            lastTouchIsScreen = touchScreens.isScreen(touchId)
+            lastTouchIsScreen = touchScreens.isScreen(touchId.toULong())
             hasLastTouch = true
         }
         return lastTouchIsScreen

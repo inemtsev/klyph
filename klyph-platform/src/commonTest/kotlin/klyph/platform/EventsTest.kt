@@ -2,8 +2,8 @@ package klyph.platform
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class EventsTest {
@@ -17,11 +17,11 @@ class EventsTest {
     }
 
     @Test
-    fun mouseButtonsAreZeroBased() {
-        assertEquals(MouseButton.LEFT, mouseButtonOrNull(1))
-        assertEquals(MouseButton.X2, mouseButtonOrNull(5))
-        assertNull(mouseButtonOrNull(6))
-        assertNull(mouseButtonOrNull(0))
+    fun mouseButtonNumbersStartAtOne() {
+        assertTrue(isMouseButton(1))
+        assertTrue(isMouseButton(5))
+        assertFalse(isMouseButton(0))
+        assertFalse(isMouseButton(6))
         assertEquals(5, MouseButton.COUNT)
     }
 

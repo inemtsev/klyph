@@ -701,7 +701,7 @@ public class EventPump internal constructor(
                 mouseDy = record.dy
             }
             SDL_EVENT_MOUSE_BUTTON_DOWN -> {
-                // Not through mouseButtonOrNull: a nullable MouseButton is an object.
+                // The number is checked before the button is made: a nullable MouseButton would be an object.
                 if (!isMouseButton(record.a)) {
                     matched = false
                 } else {
