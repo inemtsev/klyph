@@ -13,10 +13,10 @@ kotlin {
         all {
             languageSettings.optIn("klyph.platform.KlyphPlatformApi")
         }
-        nativeMain.dependencies {
+        commonMain.dependencies {
             api(project(":klyph-platform"))
         }
-        nativeTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
@@ -33,7 +33,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     sources.from(fileTree("src/shaders") { include("*.hlsl") })
     tool.set(shadercrossPath)
     packageName.set("klyph.render.generated")
-    output.set(file("src/nativeMain/kotlin/klyph/render/generated/Shaders.kt"))
+    output.set(file("src/commonMain/kotlin/klyph/render/generated/Shaders.kt"))
     workDir.set(layout.buildDirectory.dir("shaders"))
     // Plain locals only: the configuration cache cannot serialize references to the build script.
     val toolFile = file(shadercrossPath)
@@ -45,7 +45,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     }
 }
 
-// Everything that reads src/nativeMain runs after the shaders are generated into it: the Kotlin
+// Everything that reads src/commonMain runs after the shaders are generated into it: the Kotlin
 // compilations of every target, the shared metadata compilation, the published sources jars and
 // Dokka (which otherwise fails Gradle's dependency validation when `check` and `dokkaGenerate`
 // run in one invocation).
