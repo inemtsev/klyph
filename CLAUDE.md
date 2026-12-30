@@ -39,7 +39,10 @@ it out of SDL's release `.dmg` into `<Gradle user home>/caches/klyph/sdl3/<versi
 offline.
 
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
-to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its types are
+to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`, and inside it
+only the native source sets do (`nativeMain`, the per-target ones such as `iosMain`, and
+`nativeTest`), while `commonMain`, `commonTest` and `jvmMain` cannot, since they also compile for
+the JVM; its types are
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
 in `jvmMain`; the JVM actuals are not written yet and each calls `jniNotYet()`, so on the JVM only
@@ -716,7 +719,7 @@ skipped when they ran and no frame has run its systems since), then every scene 
 and SHUTDOWN runs; an exception from any of the three skips the rest, and a system that threw
 reaches none of them.
 
-Lifecycle (iOS only; a desktop sends no signal). `EventPump(lifecycleListener)` adds an SDL event
+Lifecycle (iOS sends the signals today and a desktop none; Android is not built yet). `EventPump(lifecycleListener)` adds an SDL event
 watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, removed in `close`; SDL holds its watch lock while the listener runs),
 because SDL never queues the six lifecycle events and the system may stop the process before the
 next poll; the watch sees every event SDL adds, reads the type through the C helper
@@ -750,7 +753,8 @@ screen; UIKit would then `exit(0)` itself) runs the save and suspend actions if 
 last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by default, also after
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
-actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`, an `expect val` whose JVM actual is `true` for Android;
+actions ran, which matters only where the end returns. The watch is added only where the `expect val`
+`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `true` too, but Android is not built yet (the JVM actuals call `jniNotYet()`);
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
