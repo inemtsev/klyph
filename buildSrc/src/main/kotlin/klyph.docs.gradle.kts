@@ -23,12 +23,16 @@ dokka {
         }
     }
     // Dokka resolves a declaration's @sample references against the samples of its own source set,
-    // and a sample root may belong to one source set only, so the samples module mirrors them.
+    // and a sample root may belong to one source set only, so the samples module mirrors them. In a
+    // module without a nativeMain folder, such as klyph, whose code is all in commonMain while its
+    // samples are in nativeTest, both roots belong to commonMain.
+    val hasNativeMain = projectDir.resolve("src/nativeMain").isDirectory
     dokkaSourceSets.matching { it.name == "commonMain" }.configureEach {
         samples.from(commonSampleSources)
+        if (!hasNativeMain) samples.from(nativeSampleSources)
     }
     dokkaSourceSets.matching { it.name == "nativeMain" }.configureEach {
-        samples.from(nativeSampleSources)
+        if (hasNativeMain) samples.from(nativeSampleSources)
     }
     // The JVM target is not published (klyph.native), so the reference leaves it out.
     dokkaSourceSets.matching { it.name == "jvmMain" }.configureEach {
