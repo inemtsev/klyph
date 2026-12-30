@@ -399,8 +399,8 @@ run the ones that reach a `klyph-platform` function with no JVM actual yet. All 
 `commonTest`, and `samples/build.gradle.kts` keeps the same kind of list. New engine code goes in
 `commonMain` and may call only what the common standard library has: a call that Kotlin/Native and
 the JVM both have and common lacks, as `Float.nextDown()` was, compiles for every target and fails
-only in the shared metadata compile (`compileCommonMainKotlinMetadata`), which `check` runs only
-with several native targets configured, as on a Mac with Xcode. A test that counts allocations
+only in the shared metadata compile (`compileCommonMainKotlinMetadata`), which `check` runs on
+every host for a module with a JVM target. A test that counts allocations
 with the garbage collector or starts a `Worker` goes in `nativeTest` as `<Name>AllocationTest` or
 `<Name>ThreadTest`, and what it shares with the module's other tests in a file in `commonTest`.
 GPU, window, event and

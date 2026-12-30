@@ -72,3 +72,11 @@ val metadataCompilations = tasks.matching { it.name.startsWith("compile") && it.
 tasks.named("check") {
     dependsOn(configuredTargets.map { targets -> if (targets.size > 1) metadataCompilations.toList() else emptyList() })
 }
+
+// A JVM target beside one native target already shares commonMain, and only its metadata
+// compilation resolves that against the common standard library: a call that the JVM and Native
+// both have and common lacks compiles for every target. So `check` runs it on every host.
+val commonMetadataCompilation = tasks.matching { it.name == "compileCommonMainKotlinMetadata" }
+kotlin.targets.matching { it.platformType == KotlinPlatformType.jvm }.configureEach {
+    tasks.named("check") { dependsOn(commonMetadataCompilation) }
+}
