@@ -17,15 +17,35 @@ class EventsNativeTest {
 
     // Native alone, since the exception's message asks SDL for its error.
     @Test
-    fun aPumpWhoseWatchCannotBeAddedClosesItsSourceAndFails() {
+    fun aPumpWhoseWatchCannotBeAddedClosesItsSourceAndTouchScreensAndFails() {
         val source = FakeEventSource()
+        val screens = ClosingScreens()
         val refusing = object : EventSource by source {
             override fun addLifecycleWatch(relay: LifecycleRelay): Boolean = false
         }
         val failure = assertFailsWith<SdlException> {
-            EventPump({}, watchesLifecycle = true, source = refusing)
+            EventPump({}, watchesLifecycle = true, touchScreens = screens, source = refusing)
         }
         assertTrue(failure.message.orEmpty().startsWith("SDL_AddEventWatch"), failure.message)
         assertEquals(listOf("close"), source.calls)
+        assertEquals(1, screens.closes)
+    }
+
+    /** Touch screens that are never asked anything and count how often they are closed. */
+    private class ClosingScreens : TouchScreens, AutoCloseable {
+        var closes = 0
+
+        override val width: Float get() = 0f
+        override val height: Float get() = 0f
+
+        override fun isScreen(touchId: ULong): Boolean = false
+
+        override fun readSizeOf(windowId: UInt): Boolean = false
+
+        override fun close() {
+            closes++
+        }
+
+        override fun toString(): String = "ClosingScreens(closes=$closes)"
     }
 }

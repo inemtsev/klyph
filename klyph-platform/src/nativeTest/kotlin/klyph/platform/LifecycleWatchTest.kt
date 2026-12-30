@@ -26,8 +26,6 @@ import sdl3.SDL_RunOnMainThread
 import kotlin.native.concurrent.ObsoleteWorkersApi
 import kotlin.native.concurrent.TransferMode
 import kotlin.native.concurrent.Worker
-import kotlin.native.runtime.GC
-import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -38,7 +36,6 @@ import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
 import kotlin.time.Duration
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.seconds
 import kotlin.time.TimeSource
@@ -184,12 +181,9 @@ class LifecycleWatchTest {
 
     /**
      * The watch runs for every event SDL adds, so for the others it must allocate nothing. The
-     * count is the garbage collector's, as in klyph-physics' `AllocationTest`: collect, push, collect
-     * again, and every object the pushes made was either freed or kept by the second collection.
-     * Filling the record in Kotlin makes objects of its own, so the same pushes without a watch are
-     * taken off.
+     * count is [allocationsOf]'s. Filling the record in Kotlin makes objects of its own, so the
+     * same pushes without a watch are taken off.
      */
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
     @Test
     fun theWatchAllocatesNothing() {
         val pushes = 2_000
@@ -212,32 +206,6 @@ class LifecycleWatchTest {
             // One object a push would show as thousands; reading the statistics makes a few dozen.
             assertTrue(keys < pushes / 10, "$pushes key events made $keys objects in the watch.")
             assertTrue(lifecycle < pushes / 10, "$pushes lifecycle events made $lifecycle objects in the watch.")
-        }
-    }
-
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-    private fun allocationsOf(block: () -> Unit): Long {
-        val interval = GC.regularGCInterval
-        val target = GC.targetHeapBytes
-        val autotune = GC.autotune
-        GC.autotune = false
-        GC.regularGCInterval = 24.hours
-        GC.targetHeapBytes = 1L shl 34
-        try {
-            GC.collect()
-            val before = checkNotNull(GC.lastGCInfo)
-            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
-            block()
-            GC.collect()
-            val after = checkNotNull(GC.lastGCInfo)
-            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
-            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
-            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
-            return swept + (keptAfter - keptBefore)
-        } finally {
-            GC.regularGCInterval = interval
-            GC.targetHeapBytes = target
-            GC.autotune = autotune
         }
     }
 
