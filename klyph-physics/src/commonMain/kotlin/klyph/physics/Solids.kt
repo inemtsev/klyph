@@ -1,5 +1,6 @@
 package klyph.physics
 
+import kotlin.jvm.JvmInline
 import kotlin.math.floor
 import kotlin.math.sqrt
 
@@ -21,6 +22,7 @@ private const val MIN_FLOOR_NORMAL_Y = -0.5f
  *
  * @sample samples.physics.SolidSamples.solidTags
  */
+@JvmInline
 public value class SolidTags(
     /** The tags as bits: tag `i` is in the set when bit `i` is set. */
     public val bits: Int,

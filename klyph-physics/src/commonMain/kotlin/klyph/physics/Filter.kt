@@ -1,6 +1,7 @@
 package klyph.physics
 
 import klyph.collision.CollisionLayers
+import kotlin.jvm.JvmInline
 
 /**
  * How physics reads klyph's [CollisionLayers]. Everything that collides is on some layers and has a
@@ -50,6 +51,7 @@ public enum class TouchKind {
  * [toString] gives the kind and the handle, for example `TouchSide(RigidBody(slot=3, generation=0))`
  * or `TouchSide(SOLIDS)`.
  */
+@JvmInline
 public value class TouchSide internal constructor(internal val packed: Long) {
     /** What this side is. */
     public val kind: TouchKind get() = TouchKind.entries[(packed ushr KIND_SHIFT).toInt()]
