@@ -378,12 +378,17 @@ reference in `klyph-gradle-plugin/README.md`; an included build through `pluginM
 their targets, SDL3 link flags, asset sync, `run`, `runRelease` and `distribute` from it; its
 library mode, `com.eventslooped.klyph.library`, does the same without executables or their tasks
 for the engine modules; it is a separate Gradle build, so its unit and TestKit tests run with
-`./gradlew -p klyph-gradle-plugin check`, not with the root `check`), and `tools/detekt-rules`
+`./gradlew -p klyph-gradle-plugin check`, not with the root `check`), `tools/detekt-rules`
 (klyph's own detekt rules, the `api-style` rule set: `FunctionKDocStartsWithVerb`,
 `BooleanBehaviorParameter` and `StatefulClassWithoutToString`, the API_STYLE rules stock detekt
 cannot express, written against the PSI alone; a separate JVM build the root settings include with
 `includeBuild`, so the `detektPlugins` dependency `klyph.lint` declares resolves to its jar; its
-tests run with `./gradlew -p tools/detekt-rules check`, not with the root `check`). `./gradlew check`
+tests run with `./gradlew -p tools/detekt-rules check`, not with the root `check`), and
+`tools/dokka-plugin` (klyph's own Dokka plugin, whose `InheritedKotlinMembersFilter` drops the
+members a type inherits from the package `kotlin` without overriding them; a separate JVM build
+included in the same way, so the `dokkaPlugin` dependency `klyph.docs` declares resolves to its
+jar; its test runs Dokka over a few lines of Kotlin, with `./gradlew -p tools/dokka-plugin check`,
+not with the root `check`). `./gradlew check`
 runs every module's tests and samples plus the interop-import rule; a single module's tests run
 with `:<module>:macosArm64Test` (`:<module>:iosSimulatorArm64Test -Pklyph.targets=host,iosSimulatorArm64`
 for the iOS Simulator: a library's simulator test binary links only when a targets setting names
@@ -424,7 +429,9 @@ section out of validation because the plugin build, which reads the same file, d
 `klyph.publish`, configures Dokka for the three published modules: `@sample` bodies from
 `samples/src/commonTest/kotlin` for `commonMain`, where every declaration with a `@sample` is,
 module documentation from `docs/klyph.md`,
-`docs/klyph-platform.md` and `docs/klyph-physics.md`, and source links to GitHub. `./gradlew dokkaGenerate` writes the
+`docs/klyph-platform.md` and `docs/klyph-physics.md`, source links to GitHub, and the plugin of
+`tools/dokka-plugin`, which keeps `name` and `ordinal` off enum pages and `message` and `cause`
+off exception pages. `./gradlew dokkaGenerate` writes the
 aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page; it is not part of
 `check`. The guide pages under `docs/` (`docs/iphone.md` is the walkthrough for a phone) are rendered by the root `renderGuide` task into
 `build/guide/` and copied by `installGuide` into `build/dokka/html/guide/`; their Kotlin snippets
