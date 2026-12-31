@@ -16,6 +16,15 @@
     X(jboolean, initSdl, "(I)Z", (JNIEnv * env, jobject self, jint flags))                                        \
     X(void, quitSdl, "()V", (JNIEnv * env, jobject self))                                                         \
     X(void, delay, "(I)V", (JNIEnv * env, jobject self, jint milliseconds))                                       \
-    X(jbyteArray, getEnvironmentVariable, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))
+    X(jbyteArray, getEnvironmentVariable, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))                \
+    /* files.c */                                                                                                 \
+    X(jbyteArray, getBasePath, "()[B", (JNIEnv * env, jobject self))                                              \
+    X(jbyteArray, getPrefPath, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))                           \
+    X(jobject, loadFile, "([B)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray path))                 \
+    X(jboolean, saveFile, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray path, jbyteArray bytes))             \
+    X(jboolean, getPathInfo, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                              \
+    X(jboolean, removePath, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                               \
+    X(jboolean, renamePath, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray from, jbyteArray to))              \
+    X(void, createDirectory, "([B)V", (JNIEnv * env, jobject self, jbyteArray path))
 
 #endif

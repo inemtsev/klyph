@@ -30,6 +30,23 @@ internal object Jni {
     external fun delay(milliseconds: Int)
 
     external fun getEnvironmentVariable(name: ByteArray): ByteArray?
+
+    external fun getBasePath(): ByteArray?
+
+    external fun getPrefPath(name: ByteArray): ByteArray?
+
+    /** Returns the contents as a `ByteArray`, a reason as a `String`, or `null` when SDL failed and has the reason. */
+    external fun loadFile(path: ByteArray): Any?
+
+    external fun saveFile(path: ByteArray, bytes: ByteArray): Boolean
+
+    external fun getPathInfo(path: ByteArray): Boolean
+
+    external fun removePath(path: ByteArray): Boolean
+
+    external fun renamePath(from: ByteArray, to: ByteArray): Boolean
+
+    external fun createDirectory(path: ByteArray)
 }
 
 /**
