@@ -45,15 +45,16 @@ only the native source sets do (`nativeMain`, the per-target ones such as `iosMa
 the JVM; its types are
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
-in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and are being
-written area by area: `Sdl`, `Console`, `Files`, `Image`, the keyboard's scancode lookup,
-`AudioDevice`, `AudioSamples` and `VorbisStream` work,
-and every other one still calls `jniNotYet()`, so on the JVM only what calls none of those runs. A shared type holds a native handle as a `Long`, the GPU handle value
+in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and none is a
+stub; what an Android game still lacks is listed there. A shared type holds a native handle as a `Long`, the GPU handle value
 classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
 exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
 made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
 `expect class` that is a pointer (`NativePtr`) in `nativeMain` and a `FloatArray` in `jvmMain`,
-which `unmap` is to copy from; `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
+which `GpuDevice.unmap(buffer, floatCount)` copies to the mapped GPU memory in one JNI call. The
+internal `TransferArrays` keeps one array for each transfer buffer's life, so a frame's mapping
+allocates nothing, and `floatCount`, all by default, leaves the unused end of a staging buffer out
+of the copy (the sprite pass gives it; native ignores it). `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
 this one internal type. `AudioDevice`'s audio thread is each platform's own: the callback SDL calls, the
 buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, and on the
 JVM in `audio.c` and `AudioDevice.jvm.kt` (see Audio), sharing
@@ -62,13 +63,18 @@ translates in `commonMain` over an internal `EventRecord`, one preallocated obje
 fields that a poll fills from one SDL event, and asks the platform for the rest through an internal
 `EventSource`: the queue, the touch emulation hints, the gamepads, a window's pixel density and safe
 area, the lifecycle watch and its wake-up event. `SdlEventSource` in `EventSource.native.kt` answers
-from SDL, `SdlTouchScreens` in `Fingers.native.kt` is the native `TouchScreens`, and the tests in
-`commonTest` give the pump a fake source and hand-filled records. `MainRunner` is still wholly in
+from SDL and `JniEventSource` in `EventSource.jvm.kt` through `events.c`, which copies an event's
+fields into two arrays the source owns, `SdlTouchScreens` and `JniTouchScreens` are the two
+`TouchScreens`, and the tests in
+`commonTest` give the pump a fake source and hand-filled records, or have SDL queue real events
+(`pushEvent` and the other `expect`s of `SdlTesting.kt`; on the JVM they are in
+`src/jvmTest/c`, a library of its own that `compileJniTestLibrary` builds and nothing ships). `MainRunner` is still wholly in
 `nativeMain`. Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 `python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
-with the native test that holds each constant to cinterop's, so add a name to the script and run
-it; for an enum shared code prints by name, `TextureFormat`'s, the script reads every name from
+with the native test that holds each constant to cinterop's and `src/jvmMain/c/sdlconstants.c`,
+C assertions that hold it to the headers `libklyphjni` is compiled against, so add a name to the
+script and run it; for an enum shared code prints by name, `TextureFormat`'s, the script reads every name from
 the header into a table, which the test holds to cinterop's entries; its engine-only
 plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, `Sdl.isTouchFirst`, the
 `Window` factory, `CompiledShader`, `FrameCapture`, `printError`, `LifecycleSignal` and `HapticDevice`, is marked
@@ -712,7 +718,8 @@ fun` fails when the library loads, and `JniRegistrationTest` fails for an `exter
 line. A new native call is a line in `methods.h`, a C function in the file of its topic and the
 `external fun`; the build takes every `.c` file of the folder. A handle is a `Long`, no Kotlin code
 lays out an SDL struct, and text crosses as UTF-8 in a `ByteArray` (`cString` for an argument),
-never as JNI's modified UTF-8. Only `JNI_OnLoad` is exported (`-fvisibility=hidden`). Java calls
+never as JNI's modified UTF-8. Only `JNI_OnLoad` is exported (`-fvisibility=hidden`), and on
+Android `SDL_main`. An enum crosses as SDL's own value from `SdlConstants.kt`. Java calls
 must exist on Android API 24, the oldest the engine will run on. C that SDL calls on a thread of its
 own gets its environment from `klyph_thread_env` (`threads.c`): SDL has attached its threads on
 Android already, and elsewhere the first call attaches one, as a daemon, and SDL's thread-local
@@ -721,6 +728,20 @@ macOS, where the JDK has forgotten the thread by then and its `Thread` never end
 never returns to Java, so C makes no local reference on it, and class and method ids are looked up
 on the thread that registers the callback, since a thread attached from C does not find an app's
 classes on Android.
+
+On Android SDL's `SDLActivity` starts the game: once it has a surface it calls `SDL_main`
+(`main.c`) on its own thread, which runs the static `main(String[])` of the class named by the first
+of the activity's `getArguments()`, such as `game.MainKt`, with the rest. It returns 0, or 1 after an
+exception, whose stack trace goes to logcat as `System.err`. `Sdl.runMain` just calls its body there.
+`src/jvmMain/resources/META-INF/proguard/klyph-platform.pro` in the jar tells an app's R8 to keep
+what C looks up by name: `Jni`'s functions, `AudioCallback.render` and `LifecycleWatch.deliver`
+(`KeepRulesTest` holds it to the code). A new Kotlin method called from C needs a line there. It is
+not in `META-INF/com.android.tools/r8/`, which only R8 reads and which would hide the other folder.
+
+Still to come for Android: the frame loop and lifecycle, with the Back gesture and how an
+exception ends the process (issue 162), assets and saves (163), audio's settings (164), the `X::class` allocations (165), the plugin's
+Android builds (166) and the phone kit, density, system bars and haptics included (167). Until 163 a game's relative asset paths do not open there: SDL's base path is `./`,
+which the engine puts before a relative path twice and SDL takes off once.
 
 `./gradlew :klyph-platform:compileJni`, part of `check`, compiles it for Android's `arm64-v8a` and
 `x86_64` into `klyph-platform/build/jni/<abi>/libklyphjni.so`, with 16 KB segments, linked against
@@ -786,12 +807,12 @@ skipped when they ran and no frame has run its systems since), then every scene 
 and SHUTDOWN runs; an exception from any of the three skips the rest, and a system that threw
 reaches none of them.
 
-Lifecycle (iOS sends the signals today and a desktop none; Android is not built yet). `EventPump(lifecycleListener)` adds an SDL event
-watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, removed in `close`; SDL holds its watch lock while the listener runs),
+Lifecycle (iOS sends the signals and a desktop none; Android's wait for issue 162). `EventPump(lifecycleListener)` adds an SDL event
+watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, and on the JVM `watch_lifecycle` in `events.c`, which calls `LifecycleWatch.deliver`; removed in `close`; SDL holds its watch lock while the listener runs),
 because SDL never queues the six lifecycle events and the system may stop the process before the
 next poll; the watch sees every event SDL adds, reads the type through the C helper
 `klyph_event_type` in `sdl3.def` and compares `Int`s, so it allocates nothing (`LifecycleWatchTest`
-counts with the GC), and an exception from the listener is kept and thrown from the poll call that
+counts with the GC on native and in bytes of heap on the JVM), and an exception from the listener is kept and thrown from the poll call that
 was running, and the relay has the source queue an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
 `waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
@@ -821,7 +842,7 @@ last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by de
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
 actions ran, which matters only where the end returns. The watch is added only where the `expect val`
-`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `true` too, but Android is not built yet (the JVM actuals for events and windows call `jniNotYet()`);
+`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `false` until issue 162 runs the loop through an Android background (the watch itself works and is tested;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
@@ -907,5 +928,6 @@ DXIL plus resource counts as `CompiledShader` values. That file is checked in; c
 with the HLSL change. The task runs before every Kotlin compile and is skipped with a warning when
 the tool is missing (default path `~/.local/shadercross/bin/shadercross`, override with
 `-Pklyph.shadercross=<path>`). Binding conventions for HLSL: vertex storage buffers `space0`,
-vertex uniforms `space1`, fragment samplers `space2`. The MSL entry point is `main0`;
+vertex uniforms `space1`, fragment samplers `space2`. Pad a uniform block with separate `uint`s,
+not a `uint3`, which Vulkan 1.0 wants at a multiple of 16 bytes and its validation layer rejects. The MSL entry point is `main0`;
 `GpuDevice.createShader(CompiledShader)` handles that.
