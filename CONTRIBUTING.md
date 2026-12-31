@@ -81,6 +81,14 @@ opting the game in.
   the pinned SHA-256 hashes in `Sdl3Release.kt`. The iOS targets need no install: the build
   copies `SDL3.xcframework` out of SDL's release disk image, or uses the one named by
   `-Psdl3.xcframework=<path>`.
+- A C compiler (`cc` or `clang`) on macOS and Linux, for the native library the JVM tests load.
+  Without one, without SDL3 or on Windows, the tests that need it are left out of the JVM run and
+  the build says so.
+- The [Android NDK](https://developer.android.com/ndk) r27 or newer, only to compile the engine's
+  C for Android: `sdkmanager "ndk;27.0.12077973"`, found through `-Pklyph.android.ndk=<folder>`,
+  `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT` or the Android SDK's `ndk/` folder. Without one those
+  builds are skipped with a warning. With one, the build fetches SDL's Android package, or uses the
+  `.aar` named by `-Psdl3.android=<path>`.
 - [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross), only to change a shader.
   Without it the build uses the checked-in compiled shaders and prints a warning. Commit the
   regenerated `klyph/src/commonMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
@@ -92,18 +100,20 @@ opting the game in.
 ./gradlew :klyph:macosArm64Test        # one module's tests on the host target
 ./gradlew :klyph:jvmTest               # that module's shared tests on the JVM
 ./gradlew -p klyph-gradle-plugin check # the Gradle plugin's unit and TestKit tests
+./gradlew -p buildSrc check            # the tests of the engine's own build logic
 ./gradlew -p tools/detekt-rules check  # the tests of klyph's own detekt rules
 ./gradlew -p tools/dokka-plugin check  # the test of klyph's own Dokka plugin
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
 ```
 
-Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
-`check` after changing them. Engine tests live in
+Run `./gradlew check` and the plugin's `check` before opening a pull request, the rules'
+`check` after changing them and `buildSrc`'s after changing the build logic. Engine tests live in
 `klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
 `klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
 Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a
 `klyph-platform` function with no JVM actual yet goes on the list in `klyph/build.gradle.kts` that
-leaves it out of the JVM run. Samples are in
+leaves it out of the JVM run, and one that reaches a function written in C goes in that file's
+`klyphJniTests(…)`, so it is left out only where the library cannot be built. Samples are in
 `samples/src/commonTest/kotlin`, with the same kind of list in `samples/build.gradle.kts`, and the
 plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,

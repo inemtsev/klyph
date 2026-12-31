@@ -45,8 +45,9 @@ only the native source sets do (`nativeMain`, the per-target ones such as `iosMa
 the JVM; its types are
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
-in `jvmMain`; the JVM actuals are not written yet and each calls `jniNotYet()`, so on the JVM only
-what calls none of them runs. A shared type holds a native handle as a `Long`, the GPU handle value
+in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and are being
+written area by area: `Sdl`, `Console`, `Files`, `Image` and the keyboard's scancode lookup work,
+and every other one still calls `jniNotYet()`, so on the JVM only what calls none of those runs. A shared type holds a native handle as a `Long`, the GPU handle value
 classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
 exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
 made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
@@ -397,7 +398,10 @@ the iOS main and test sources of `klyph-platform`, `klyph`, `klyph-physics` and 
 iOS targets, their iOS cinterops and the shared metadata, about 10 s when those tasks run cold
 and nothing when warm, and runs no simulator test; CI's `macos` job runs them in a step of its
 own, naming the simulator target). `klyph-platform`, `klyph`, `klyph-physics` and `samples` also run
-their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`. The tests of `klyph` and
+their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`; the tests there that reach
+`klyph-platform`'s JNI library are listed in `klyphJniTests(…)` in each module's build file, which
+builds the library for the machine first and, where it cannot, leaves those tests out and prints
+why (below). The tests of `klyph` and
 `klyph-physics` are in `commonTest` except those that need Kotlin/Native (allocation counts, and in
 `klyph` a `Worker`), in `nativeTest`, and the list in `klyph/build.gradle.kts` leaves out of its JVM
 run the ones that reach a `klyph-platform` function with no JVM actual yet. All the samples are in
@@ -698,6 +702,41 @@ the Gradle properties `mavenCentralUsername`, `mavenCentralPassword`, `signingIn
 environment variables; without `signingInMemoryKey` nothing is signed, which is how CI publishes
 to `mavenLocal`.
 
+## The JNI library
+
+The JVM target, which Android will run on, calls SDL and stb through `libklyphjni`, C in
+`klyph-platform/src/jvmMain/c/` built over SDL3 and the vendored `stb_image` headers. The Kotlin
+side is one internal object, `Jni`, with an `external fun` per native call; `methods.h` lists them
+all once, and `JNI_OnLoad` binds them with `RegisterNatives`, so a line there with no `external
+fun` fails when the library loads, and `JniRegistrationTest` fails for an `external fun` with no
+line. A new native call is a line in `methods.h`, a C function in the file of its topic and the
+`external fun`; the build takes every `.c` file of the folder. A handle is a `Long`, no Kotlin code
+lays out an SDL struct, and text crosses as UTF-8 in a `ByteArray` (`cString` for an argument),
+never as JNI's modified UTF-8. Only `JNI_OnLoad` is exported (`-fvisibility=hidden`). Java calls
+must exist on Android API 24, the oldest the engine will run on.
+
+`./gradlew :klyph-platform:compileJni`, part of `check`, compiles it for Android's `arm64-v8a` and
+`x86_64` into `klyph-platform/build/jni/<abi>/libklyphjni.so`, with 16 KB segments, linked against
+the `libSDL3.so` of SDL's Android package. It needs an NDK r27 or newer: `-Pklyph.android.ndk=<NDK
+folder>`, else `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, or the highest version under `ndk/` of the
+SDK in `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the system's usual folder (`AndroidNdkLocator` in
+`buildSrc`; a set property is the only candidate). Without one those tasks are skipped with one
+warning that names the fix, and nothing fails. With one, the first build fetches
+`SDL3-<version>.aar` from SDL's Android release archive into `<Gradle user
+home>/caches/klyph/sdl3/<version>/android/` (the root task `fetchSdl3Android`, checked against
+hashes pinned in `Sdl3Release.kt`); `-Psdl3.android=<path to the .aar>` names one instead, to build
+offline, and `klyph.sdl3.download=false` does not stop the fetch.
+
+`compileJniHost` compiles the same sources for the machine running the build, against the host's
+SDL3 and the headers of the JDK that runs the tests, with `cc` or `clang`, on macOS and Linux. It
+is never published and only the JVM tests load it: `jvmTest` of `klyph-platform`, `klyph` and
+`samples` gets it on `java.library.path`, and `klyph.basePath`, a folder under the module's build
+directory, which stands in for `Files.basePath` since SDL answers with the JDK's own folder. On
+Windows, without SDL3 or a C compiler, or with `-Pklyph.jni.host=false`, it is skipped with a
+warning and the tests that need it (`klyphJniTests(…)` in the build files) are left out.
+
+`buildSrc`'s own tests run with `./gradlew -p buildSrc check`, not with the root `check`.
+
 ## Frame order
 
 `runApp` runs STARTUP once and applies the scene transitions queued so far. The internal
@@ -775,7 +814,7 @@ last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by de
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
 actions ran, which matters only where the end returns. The watch is added only where the `expect val`
-`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `true` too, but Android is not built yet (the JVM actuals call `jniNotYet()`);
+`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `true` too, but Android is not built yet (the JVM actuals for events and windows call `jniNotYet()`);
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
