@@ -21,6 +21,7 @@ jbyteArray klyph_registeredMethods(JNIEnv *env, jobject self) {
 JNIEXPORT jint JNICALL JNI_OnLoad(JavaVM *vm, void *reserved) {
     JNIEnv *env;
     if ((*vm)->GetEnv(vm, (void **)&env, JNI_VERSION_1_6) != JNI_OK) return JNI_ERR;
+    klyph_init_threads(vm);
     jclass jni = (*env)->FindClass(env, "klyph/platform/Jni");
     if (jni == NULL) return JNI_ERR;
     if ((*env)->RegisterNatives(env, jni, methods, sizeof methods / sizeof methods[0]) != JNI_OK) return JNI_ERR;

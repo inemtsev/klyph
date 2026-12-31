@@ -32,6 +32,14 @@
     X(jbyteArray, encodePng, "([BII)[B", (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height)) \
     /* keyboard.c */                                                                                              \
     X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))                                   \
+    /* audio.c */                                                                                                 \
+    X(jboolean, openAudioStream, "(IILklyph/platform/AudioCallback;[F[J)Z",                                       \
+      (JNIEnv * env, jobject self, jint sample_rate, jint buffer_frames, jobject callback, jfloatArray buffer,    \
+       jlongArray handles))                                                                                       \
+    X(jboolean, isAudioStreamPaused, "(J)Z", (JNIEnv * env, jobject self, jlong stream))                          \
+    X(jboolean, pauseAudioStream, "(J)Z", (JNIEnv * env, jobject self, jlong stream))                             \
+    X(jboolean, resumeAudioStream, "(J)Z", (JNIEnv * env, jobject self, jlong stream))                            \
+    X(void, closeAudioStream, "(JJ)V", (JNIEnv * env, jobject self, jlong stream, jlong state))                   \
     /* samples.c */                                                                                               \
     X(jobject, decodeWav, "([B[I)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray bytes, jintArray format)) \
     /* vorbis.c */                                                                                                \

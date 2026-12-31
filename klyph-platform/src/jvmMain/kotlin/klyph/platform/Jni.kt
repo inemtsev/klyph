@@ -56,6 +56,27 @@ internal object Jni {
     external fun getScancodeFromKey(key: Int): Int
 
     /**
+     * Opens a paused stream whose callback has [callback] fill [buffer] and writes the handles of the stream and of the
+     * callback's state into [handles]. Returns `false` when SDL failed and has the reason.
+     */
+    external fun openAudioStream(
+        sampleRate: Int,
+        bufferFrames: Int,
+        callback: AudioCallback,
+        buffer: FloatArray,
+        handles: LongArray,
+    ): Boolean
+
+    external fun isAudioStreamPaused(stream: Long): Boolean
+
+    external fun pauseAudioStream(stream: Long): Boolean
+
+    external fun resumeAudioStream(stream: Long): Boolean
+
+    /** Waits for a callback that is running, then frees the stream and [state]. */
+    external fun closeAudioStream(stream: Long, state: Long)
+
+    /**
      * Returns the samples as a `FloatArray` and writes the channels and the sample rate into [format], or returns a reason
      * as a `String`, or `null` when SDL failed and has the reason.
      */

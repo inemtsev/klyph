@@ -26,6 +26,17 @@ KLYPH_METHODS(KLYPH_DECLARE)
 #define KLYPH_HANDLE(pointer) ((jlong)(intptr_t)(pointer))
 #define KLYPH_POINTER(type, handle) ((type *)(intptr_t)(handle))
 
+/* Keeps the virtual machine for klyph_thread_env. */
+void klyph_init_threads(JavaVM *vm);
+
+/*
+ * Returns the environment of the calling thread, which must be one SDL made or one the virtual
+ * machine knows. SDL's threads are attached already on Android; elsewhere the first call attaches
+ * one, as a daemon called `name`, and it is detached as it ends. Returns NULL when it cannot be
+ * attached.
+ */
+JNIEnv *klyph_thread_env(const char *name);
+
 /* Leaves an OutOfMemoryError pending. `message` is ASCII. */
 void klyph_throw_out_of_memory(JNIEnv *env, const char *message);
 
