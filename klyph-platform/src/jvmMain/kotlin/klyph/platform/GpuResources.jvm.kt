@@ -130,8 +130,10 @@ internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long, floa
     Jni.unmapTransferBuffer(device, buffer, memory, floats, count)
 }
 
+/** Stores into the array, inline because as a call it made the sprite `extract` more than twice as slow on Android. */
+@Suppress("NOTHING_TO_INLINE")
 @PublishedApi
-internal actual fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
+internal actual inline fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
     memory[index] = value
 }
 
