@@ -54,6 +54,12 @@ internal object Jni {
     external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
 
     external fun getScancodeFromKey(key: Int): Int
+
+    /**
+     * Returns the samples as a `FloatArray` and writes the channels and the sample rate into [format], or returns a reason
+     * as a `String`, or `null` when SDL failed and has the reason.
+     */
+    external fun decodeWav(bytes: ByteArray, format: IntArray): Any?
 }
 
 /**

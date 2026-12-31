@@ -31,6 +31,8 @@
       (JNIEnv * env, jobject self, jbyteArray bytes, jint channels, jintArray size))                              \
     X(jbyteArray, encodePng, "([BII)[B", (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height)) \
     /* keyboard.c */                                                                                              \
-    X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))
+    X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))                                   \
+    /* samples.c */                                                                                               \
+    X(jobject, decodeWav, "([B[I)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray bytes, jintArray format))
 
 #endif
