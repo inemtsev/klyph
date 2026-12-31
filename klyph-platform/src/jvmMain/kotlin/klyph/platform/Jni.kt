@@ -186,6 +186,159 @@ internal object Jni {
     external fun removeLifecycleWatch(watch: Long)
 
     external fun queueWakeUp()
+
+    external fun submitCommandBuffer(commands: Long): Boolean
+
+    external fun submitCommandBufferAndAcquireFence(commands: Long): Long
+
+    external fun cancelCommandBuffer(commands: Long): Boolean
+
+    external fun createGpuDevice(formats: Int, validation: Boolean): Long
+
+    external fun destroyGpuDevice(device: Long)
+
+    external fun getGpuDriverName(device: Long): ByteArray?
+
+    external fun getGpuShaderFormats(device: Long): Int
+
+    external fun claimWindow(device: Long, window: Long): Boolean
+
+    external fun unclaimWindow(device: Long, window: Long)
+
+    external fun setPresentMode(device: Long, window: Long, mode: Int): Boolean
+
+    external fun supportsPresentMode(device: Long, window: Long, mode: Int): Boolean
+
+    external fun getSwapchainFormat(device: Long, window: Long): Int
+
+    external fun acquireCommandBuffer(device: Long): Long
+
+    external fun waitForFence(device: Long, fence: Long): Boolean
+
+    external fun pushVertexUniformUInt(commands: Long, slot: Int, value: Int)
+
+    external fun setScissor(pass: Long, x: Int, y: Int, width: Int, height: Int)
+
+    external fun endCopyPass(pass: Long)
+
+    external fun endRenderPass(pass: Long)
+
+    /** Writes the texture, 0 when there is none, its width and its height into [acquired], or returns `false`. */
+    external fun acquireSwapchainTexture(commands: Long, window: Long, acquired: LongArray): Boolean
+
+    external fun beginCopyPass(commands: Long): Long
+
+    @Suppress("LongParameterList")
+    external fun uploadToBuffer(
+        pass: Long,
+        source: Long,
+        destination: Long,
+        size: Int,
+        cycle: Boolean,
+        sourceOffset: Int,
+        destinationOffset: Int,
+    )
+
+    @Suppress("LongParameterList")
+    external fun uploadToTexture(
+        pass: Long,
+        source: Long,
+        destination: Long,
+        width: Int,
+        height: Int,
+        sourceOffset: Int,
+        x: Int,
+        y: Int,
+    )
+
+    external fun blitTexture(commands: Long, source: Long, destination: Long, width: Int, height: Int)
+
+    @Suppress("LongParameterList")
+    external fun beginRenderPass(
+        commands: Long,
+        target: Long,
+        red: Float,
+        green: Float,
+        blue: Float,
+        alpha: Float,
+        cycle: Boolean,
+    ): Long
+
+    external fun pushVertexUniforms(commands: Long, slot: Int, floats: FloatArray)
+
+    external fun bindPipeline(pass: Long, pipeline: Long)
+
+    external fun bindVertexStorageBuffer(pass: Long, slot: Int, buffer: Long)
+
+    external fun bindFragmentSampler(pass: Long, slot: Int, texture: Long, sampler: Long)
+
+    external fun draw(pass: Long, vertexCount: Int, firstVertex: Int)
+
+    external fun createTransferBuffer(device: Long, size: Int): Long
+
+    external fun releaseTransferBuffer(device: Long, buffer: Long)
+
+    external fun createBuffer(device: Long, usage: Int, size: Int): Long
+
+    external fun releaseBuffer(device: Long, buffer: Long)
+
+    external fun writeBytes(device: Long, buffer: Long, bytes: ByteArray, offset: Int, cycle: Boolean): Boolean
+
+    external fun writeFloats(device: Long, buffer: Long, floats: FloatArray, count: Int, cycle: Boolean): Boolean
+
+    /** Returns the address of the memory of [buffer], or 0 when SDL cannot map it. */
+    external fun mapTransferBuffer(device: Long, buffer: Long, cycle: Boolean): Long
+
+    /**
+     * Copies the first [count] floats of [floats] to [memory], the address [mapTransferBuffer]
+     * returned, and unmaps the buffer.
+     */
+    external fun unmapTransferBuffer(device: Long, buffer: Long, memory: Long, floats: FloatArray, count: Int)
+
+    external fun createTexture(device: Long, width: Int, height: Int, format: Int, usage: Int): Long
+
+    external fun releaseTexture(device: Long, texture: Long)
+
+    external fun createSampler(device: Long, filter: Int, addressMode: Int): Long
+
+    external fun releaseSampler(device: Long, sampler: Long)
+
+    @Suppress("LongParameterList")
+    external fun createShader(
+        device: Long,
+        code: ByteArray,
+        format: Int,
+        stage: Int,
+        entryPoint: ByteArray,
+        samplers: Int,
+        storageTextures: Int,
+        storageBuffers: Int,
+        uniformBuffers: Int,
+    ): Long
+
+    external fun releaseShader(device: Long, shader: Long)
+
+    /** Blends with the two factors, values of `SDL_GPUBlendFactor`, when [blends]. */
+    @Suppress("LongParameterList")
+    external fun createGraphicsPipeline(
+        device: Long,
+        vertex: Long,
+        fragment: Long,
+        format: Int,
+        blends: Boolean,
+        sourceFactor: Int,
+        destinationFactor: Int,
+    ): Long
+
+    external fun releasePipeline(device: Long, pipeline: Long)
+
+    external fun releaseFence(device: Long, fence: Long)
+
+    external fun createDownloadBuffer(device: Long, size: Int): Long
+
+    external fun downloadTexture(pass: Long, texture: Long, width: Int, height: Int, buffer: Long)
+
+    external fun readTransferBuffer(device: Long, buffer: Long, destination: ByteArray): Boolean
 }
 
 /**

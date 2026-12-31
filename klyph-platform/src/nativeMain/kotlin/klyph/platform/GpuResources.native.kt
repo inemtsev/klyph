@@ -235,7 +235,8 @@ internal actual fun platformMapTransferBuffer(device: Long, buffer: Long, cycle:
     return address.rawValue
 }
 
-internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long) {
+/** The stores went to the mapped memory itself, so nothing is left to copy and [floatCount] is not read. */
+internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long, floatCount: Int) {
     SDL_UnmapGPUTransferBuffer(device.toCPointer(), buffer.toCPointer())
 }
 

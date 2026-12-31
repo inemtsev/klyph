@@ -5,6 +5,7 @@
 
 package klyph.platform.sdl
 
+import sdl3.SDL_GPUBlendFactor
 import sdl3.SDL_GPUFilter
 import sdl3.SDL_GPUPresentMode
 import sdl3.SDL_GPUSamplerAddressMode
@@ -265,6 +266,13 @@ class SdlConstantsTest {
     fun samplerAddressModes() {
         assertEquals<UInt>(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE.value, SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE)
         assertEquals<UInt>(SDL_GPUSamplerAddressMode.SDL_GPU_SAMPLERADDRESSMODE_REPEAT.value, SDL_GPU_SAMPLERADDRESSMODE_REPEAT)
+    }
+
+    @Test
+    fun blendFactors() {
+        assertEquals<UInt>(SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE.value, SDL_GPU_BLENDFACTOR_ONE)
+        assertEquals<UInt>(SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA.value, SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA)
+        assertEquals<UInt>(SDL_GPUBlendFactor.SDL_GPU_BLENDFACTOR_SRC_ALPHA.value, SDL_GPU_BLENDFACTOR_SRC_ALPHA)
     }
 
     @Test

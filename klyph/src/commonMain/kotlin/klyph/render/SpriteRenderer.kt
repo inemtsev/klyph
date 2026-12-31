@@ -244,7 +244,7 @@ internal class SpriteRenderer(
                 records.copyFrom(staged, 0, 0, count * SPRITE_RECORD_FLOATS)
             }
         } finally {
-            device.unmap(staging)
+            device.unmap(staging, floatCount = count * SPRITE_RECORD_FLOATS)
         }
         mode.update(order.isSorted, predictionHeld = false)
         return count

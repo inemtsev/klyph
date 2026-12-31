@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Writes the SDL constants klyph-platform's shared code reads, and the native test that holds them to cinterop's.
+"""Writes the SDL constants klyph-platform's shared code reads, and the two checks that hold them to SDL's: a native
+test against cinterop's, and C assertions that libklyphjni compiles against the headers it is built with.
 
 Usage: python3 tools/gen-sdl-constants.py [SDL include folder]
 
 The folder is the one that holds SDL3/SDL.h, Homebrew's by default. The names are listed below; the values come
 from compiling a C program against that folder's headers, so none is typed by hand. A constant is listed only
-when shared code reads it. An enum shared code prints by name gets a table of every name instead, read from the
+when shared code reads it, or the JVM's when the JNI library takes it as a number. An enum shared code prints by name gets a table of every name instead, read from the
 header, each at the index of its value.
 """
 import pathlib
@@ -17,6 +18,7 @@ import tempfile
 DEFAULT_INCLUDE = "/opt/homebrew/include"
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 CONSTANTS = ROOT / "klyph-platform/src/commonMain/kotlin/klyph/platform/sdl/SdlConstants.kt"
+ASSERTIONS = ROOT / "klyph-platform/src/jvmMain/c/sdlconstants.c"
 TEST = ROOT / "klyph-platform/src/nativeTest/kotlin/klyph/platform/sdl/SdlConstantsTest.kt"
 
 LETTERS = "A B C D E F G H I J K L M N O P Q R S T U V W X Y Z"
@@ -51,6 +53,7 @@ FAMILIES = [
     ("samplerFilters", "UInt", "SDL_GPUFilter", named("SDL_GPU_FILTER_", "LINEAR NEAREST")),
     ("samplerAddressModes", "UInt", "SDL_GPUSamplerAddressMode",
      named("SDL_GPU_SAMPLERADDRESSMODE_", "CLAMP_TO_EDGE REPEAT")),
+    ("blendFactors", "UInt", "SDL_GPUBlendFactor", named("SDL_GPU_BLENDFACTOR_", "ONE ONE_MINUS_SRC_ALPHA SRC_ALPHA")),
     ("shaderStages", "UInt", "SDL_GPUShaderStage", named("SDL_GPU_SHADERSTAGE_", "FRAGMENT VERTEX")),
     ("textureFormats", "UInt", "SDL_GPUTextureFormat", named("SDL_GPU_TEXTUREFORMAT_",
         """B8G8R8A8_UNORM B8G8R8A8_UNORM_SRGB R8G8B8A8_UNORM R8G8B8A8_UNORM_SRGB""")),
@@ -125,6 +128,20 @@ def constants_file(version, values, tables):
     return "\n".join(out) + "\n"
 
 
+def assertions_file(version, values):
+    """Returns C that does not compile against headers in which a constant has another value than Kotlin's copy."""
+    suffixes = {"Int": "", "UInt": "", "ULong": "LL"}
+    out = [header(version) + "",
+           "/* A Kotlin constant that differs from the one in the SDL this library is built with does not compile. */",
+           "#include <SDL3/SDL.h>"]
+    for _, kind, _, names in FAMILIES:
+        out.append("")
+        for name in names:
+            value = values[name].rstrip("uL") + "u" * (kind != "Int") + suffixes[kind]
+            out.append(f'_Static_assert({name} == {value}, "{name}");')
+    return "\n".join(out) + "\n"
+
+
 def test_file(version):
     enums = sorted({enum for _, _, enum, _ in FAMILIES if enum} | {enum for _, _, enum, _ in NAME_TABLES})
     # One line and one test per constant family, however long.
@@ -158,7 +175,9 @@ def test_file(version):
 def main():
     include = sys.argv[1] if len(sys.argv) > 1 else DEFAULT_INCLUDE
     version, values, tables = values_from(include)
-    for path, text in ((CONSTANTS, constants_file(version, values, tables)), (TEST, test_file(version))):
+    for path, text in ((CONSTANTS, constants_file(version, values, tables)),
+                       (ASSERTIONS, assertions_file(version, values)),
+                       (TEST, test_file(version))):
         path.parent.mkdir(parents=True, exist_ok=True)
         path.write_text(text)
     listed = sum(len(entries) for entries in tables.values())
