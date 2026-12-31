@@ -65,6 +65,8 @@ as `run` does. Six read-only members serve build logic of your own:
 | `configuredTargets` | `Provider<List<String>>`, the targets this project configures after `-Pklyph.targets` and `-Pklyph.target`, with `host` and `ios` replaced by the targets they name here and the iOS targets an `ios { }` bundle id adds. It follows `targets`, so read it in a task or a provider, not while the script runs. |
 | `sdl3IncludeDir` | `Provider<Directory>`, the `include` folder of the SDL3 the desktop targets build against, for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. It has a value once the script has run, and every cinterop task runs after `fetchSdl3` when there is one. A build that configures only iOS targets gives it no value. |
 | `sdl3FrameworkDirOf(target)` | `Provider<Directory>`, the folder that holds `SDL3.framework` for `iosArm64` or `iosSimulatorArm64`, for a cinterop of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`. It throws `IllegalArgumentException` for any other target. |
+| `sdl3LibraryDir` | `Provider<Directory>`, the folder that holds the host's SDL3 library, for native code of your own that links against it: `lib/`, or on Linux also `lib64/` or `lib/<architecture>-linux-gnu/`. It has a value when `sdl3IncludeDir` has one. |
+| `sdl3AndroidAar()` | `Provider<RegularFile>`, the `.aar` of SDL's Android package, which holds SDL's headers and `libSDL3.so` for each ABI, for native code of your own built for Android. The first call registers `fetchSdl3Android` unless `-Psdl3.android` names a file, and whatever reads the provider runs after the download. |
 
 ## Libraries
 
@@ -116,6 +118,7 @@ compile, and `iosArm64` only ever compiles, since a phone's test binary cannot r
 | `distribute<Target>` | The same for one target whose executables link (see [Targets](#targets)), such as `distributeMingwX64` in a cross build. |
 | `fetchSdl3` | Downloads SDL3. Registered only when no installed SDL3 is found, once per build on the root project however many projects apply the plugin; every link and distribution depends on it. |
 | `fetchSdl3Xcframework` | Copies `SDL3.xcframework` out of SDL's release disk image for the iOS targets. Registered on the root project when an iOS target is configured and `-Psdl3.xcframework` is not set; every iOS cinterop and link task runs after it. |
+| `fetchSdl3Android` | Copies SDL's `.aar` out of the Android package of SDL's release into the Gradle user home. Registered on the root project by the first call of `klyph.sdl3AndroidAar()` when `-Psdl3.android` is not set. |
 | `checkIosSetup`, `runIosDevice`, `assembleIosDevice`, `assembleIosSimulator`, `openIosProject`, `generateIosProject` | Check the Mac and the phone, build the iPhone app and run it on a phone; see [iOS apps](#ios-apps). |
 
 The zip holds one folder named after the zip, with the executable, `assets/` and
@@ -131,6 +134,7 @@ iPhone app comes from the [iOS tasks](#ios-apps).
 |---|---|
 | `-Psdl3.prefix=<path>` | SDL3 folder for the desktop targets; tried before `klyph { sdl3Prefix }`. |
 | `-Psdl3.xcframework=<path>` | The `SDL3.xcframework` the iOS targets link, in place of the fetched one. A relative path resolves against the root project folder. A folder without both `ios-arm64` and `ios-arm64_x86_64-simulator` frameworks stops the build. |
+| `-Psdl3.android=<path>` | The `.aar` of SDL's Android package that `klyph.sdl3AndroidAar()` returns, in place of the fetched one. A file that does not hold SDL's headers and its `libSDL3.so` for `arm64-v8a` and `x86_64` stops the build. |
 | `-Pklyph.targets=all` | Overrides `targets`: `host`, `all` or a comma-separated list such as `host,ios`. `-Pklyph.target=<name>` picks one; setting both fails. |
 | `-Pklyph.<name>=<value>` | Passed to `run` and `runRelease` as `KLYPH_<NAME>`, for `sprites`, `children`, `textures`, `interpolate`, `frames`, `seconds`, `offscreen`, `vsync`, `validation`, `autopilot`, `music`, `cell`, `overlay`, `screenshot`, `fullscreen`, `frameDelta`, `atlas`, `moving`, `touch`, `haptics`, `design`, `window` and `pad`. `frameDelta` sets `KLYPH_FRAME_DELTA`: a name of several words is camelCase. A property wins over the shell variable; `klyph.music` and the path in `klyph.screenshot` resolve against the root project directory. A `klyph.screenshot` or `KLYPH_SCREENSHOT` not of the form `<frame>:<path>`, with the frame counted from 1, stops `run` and `runRelease` before the link, where the game would ignore it. `runIosDevice` passes them to the phone as they are, with every `KLYPH_*` shell variable; see [Running on a phone](#running-on-a-phone). |
 | `-Pklyph.ios.bundleId=<id>` | Replaces the bundle id for one run, in every game of the build whose `ios { }` block sets one. It switches iOS on for no other project. |
