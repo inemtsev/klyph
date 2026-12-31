@@ -2,6 +2,7 @@ package klyph.platform
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
 import kotlin.test.assertTrue
@@ -85,5 +86,38 @@ class EventsTest {
             "WindowSafeAreaChanged(x=59, y=0, width=734, height=372)",
             PlatformEvent.WindowSafeAreaChanged(x = 59, y = 0, width = 734, height = 372).toString(),
         )
+    }
+
+    @Test
+    fun aPumpWhoseWatchCannotBeAddedClosesItsSourceAndTouchScreensAndFails() {
+        val source = FakeEventSource()
+        val screens = ClosingScreens()
+        val refusing = object : EventSource by source {
+            override fun addLifecycleWatch(relay: LifecycleRelay): Boolean = false
+        }
+        val failure = assertFailsWith<SdlException> {
+            EventPump({}, watchesLifecycle = true, touchScreens = screens, source = refusing)
+        }
+        assertTrue(failure.message.orEmpty().startsWith("SDL_AddEventWatch"), failure.message)
+        assertEquals(listOf("close"), source.calls)
+        assertEquals(1, screens.closes)
+    }
+
+    /** Touch screens that are never asked anything and count how often they are closed. */
+    private class ClosingScreens : TouchScreens, AutoCloseable {
+        var closes = 0
+
+        override val width: Float get() = 0f
+        override val height: Float get() = 0f
+
+        override fun isScreen(touchId: ULong): Boolean = false
+
+        override fun readSizeOf(windowId: UInt): Boolean = false
+
+        override fun close() {
+            closes++
+        }
+
+        override fun toString(): String = "ClosingScreens(closes=$closes)"
     }
 }

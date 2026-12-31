@@ -18,6 +18,18 @@ internal object Jni {
 
     /** Returns the table the library registered, one `name(arguments)result` a line. */
     external fun registeredMethods(): ByteArray
+
+    external fun getError(): ByteArray?
+
+    external fun setMainReady()
+
+    external fun initSdl(flags: Int): Boolean
+
+    external fun quitSdl()
+
+    external fun delay(milliseconds: Int)
+
+    external fun getEnvironmentVariable(name: ByteArray): ByteArray?
 }
 
 /**

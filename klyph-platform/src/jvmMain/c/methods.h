@@ -9,6 +9,13 @@
 
 #define KLYPH_METHODS(X)                                                                                          \
     /* onload.c */                                                                                                \
-    X(jbyteArray, registeredMethods, "()[B", (JNIEnv * env, jobject self))
+    X(jbyteArray, registeredMethods, "()[B", (JNIEnv * env, jobject self))                                        \
+    /* sdl.c */                                                                                                   \
+    X(jbyteArray, getError, "()[B", (JNIEnv * env, jobject self))                                                 \
+    X(void, setMainReady, "()V", (JNIEnv * env, jobject self))                                                    \
+    X(jboolean, initSdl, "(I)Z", (JNIEnv * env, jobject self, jint flags))                                        \
+    X(void, quitSdl, "()V", (JNIEnv * env, jobject self))                                                         \
+    X(void, delay, "(I)V", (JNIEnv * env, jobject self, jint milliseconds))                                       \
+    X(jbyteArray, getEnvironmentVariable, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))
 
 #endif
