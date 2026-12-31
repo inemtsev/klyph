@@ -47,6 +47,13 @@ internal object Jni {
     external fun renamePath(from: ByteArray, to: ByteArray): Boolean
 
     external fun createDirectory(path: ByteArray)
+
+    /** Returns the pixels as a `ByteArray` and writes the width and height into [size], or returns the reason as a `String`. */
+    external fun decodeImage(bytes: ByteArray, channels: Int, size: IntArray): Any
+
+    external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
+
+    external fun getScancodeFromKey(key: Int): Int
 }
 
 /**

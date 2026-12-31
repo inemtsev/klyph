@@ -25,6 +25,12 @@
     X(jboolean, getPathInfo, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                              \
     X(jboolean, removePath, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                               \
     X(jboolean, renamePath, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray from, jbyteArray to))              \
-    X(void, createDirectory, "([B)V", (JNIEnv * env, jobject self, jbyteArray path))
+    X(void, createDirectory, "([B)V", (JNIEnv * env, jobject self, jbyteArray path))                              \
+    /* image.c */                                                                                                 \
+    X(jobject, decodeImage, "([BI[I)Ljava/lang/Object;",                                                          \
+      (JNIEnv * env, jobject self, jbyteArray bytes, jint channels, jintArray size))                              \
+    X(jbyteArray, encodePng, "([BII)[B", (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height)) \
+    /* keyboard.c */                                                                                              \
+    X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))
 
 #endif

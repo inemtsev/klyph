@@ -1,6 +1,5 @@
 package klyph.platform
 
-import sdl3.SDL_RemovePath
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -8,7 +7,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The tests of [Image] that decode, encode or write files; the painters' tests are in `commonTest`. */
-class ImageNativeTest {
+class ImageFileTest {
     @Test
     fun decodesPng() {
         val image = Image.decode(TWO_BY_TWO_PNG)
@@ -52,7 +51,7 @@ class ImageNativeTest {
             assertEquals(image.height, decoded.height)
             assertEquals(image.pixels.toList(), decoded.pixels.toList())
         } finally {
-            SDL_RemovePath(path)
+            Files.delete(path)
         }
     }
 
@@ -66,14 +65,14 @@ class ImageNativeTest {
     fun saveCreatesMissingDirectory() {
         val directory = Files.basePath + "klyph-image-test-dir"
         val path = "$directory/image.png"
-        SDL_RemovePath(path)
-        SDL_RemovePath(directory)
+        Files.delete(path)
+        Files.delete(directory)
         try {
             Image(1, 1).save(path)
             assertEquals(1, Image.decode(Files.readBytes(path)).width)
         } finally {
-            SDL_RemovePath(path)
-            SDL_RemovePath(directory)
+            Files.delete(path)
+            Files.delete(directory)
         }
     }
 
@@ -84,7 +83,7 @@ class ImageNativeTest {
             Files.writeBytes(file, byteArrayOf(1))
             assertFailsWith<FileException> { Image(1, 1).save("$file/image.png") }
         } finally {
-            SDL_RemovePath(file)
+            Files.delete(file)
         }
     }
 
