@@ -27,20 +27,23 @@ val checkGuideSnippets = tasks.register<CheckGuideSnippetsTask>("checkGuideSnipp
 
 tasks.named("check") { dependsOn(checkGuideSnippets) }
 
-// The JVM target has no platform code yet: klyph-platform's JVM actuals call jniNotYet(). The
-// samples that reach one are left out of the JVM run and still run on Kotlin/Native. Take each out
-// of this list when its function is implemented.
+// The JVM target has only part of its platform code: the rest of klyph-platform's JVM actuals call
+// jniNotYet(). The samples that reach one of those are left out of the JVM run and still run on
+// Kotlin/Native. Take each out of this list when its function is implemented.
 tasks.named<Test>("jvmTest") {
     filter {
-        // Files.basePath, the folder next to the program that Storage reads under. Every sample in
-        // this class reaches it.
-        excludeTestsMatching("samples.app.Storages")
         // Vorbis decoding.
         excludeTestsMatching("samples.audio.MusicTracks.fromOggOrNull")
         excludeTestsMatching("samples.platform.Audio.openOrNull")
-        // Image decoding.
-        excludeTestsMatching("samples.platform.Images.decodeOrNull")
-        // Sdl.environmentVariable, which AppConfig.fromEnvironment reads.
-        excludeTestsMatching("samples.app.AppConfigs.fromEnvironment")
     }
 }
+
+// The samples that reach klyph-platform's native library, which is not built everywhere (buildSrc's Jni.kt).
+klyphJniTests(
+    // Files.basePath, the folder next to the program that Storage reads under.
+    "samples.app.Storages",
+    // Image decoding.
+    "samples.platform.Images.decodeOrNull",
+    // Sdl.environmentVariable, which AppConfig.fromEnvironment reads.
+    "samples.app.AppConfigs.fromEnvironment",
+)
