@@ -60,6 +60,32 @@ internal object Jni {
      * as a `String`, or `null` when SDL failed and has the reason.
      */
     external fun decodeWav(bytes: ByteArray, format: IntArray): Any?
+
+    /**
+     * Writes the handle of a copy of [bytes], the decoder over it, the channels, the sample rate and the length in frames
+     * into [file], or stb_vorbis's error into its first element and returns `false`.
+     */
+    external fun openVorbis(bytes: ByteArray, file: LongArray): Boolean
+
+    /** Writes into [file] what [openVorbis] does, with 0 for both handles, and keeps nothing open. */
+    external fun probeVorbis(bytes: ByteArray, file: LongArray): Boolean
+
+    external fun allocateVorbisScratch(floats: Int): Long
+
+    /** Runs on the audio thread, so it allocates nothing. */
+    external fun readVorbis(
+        decoder: Long,
+        scratch: Long,
+        scratchFrames: Int,
+        channels: Int,
+        output: FloatArray,
+        destinationOffset: Int,
+        frames: Int,
+    ): Int
+
+    external fun rewindVorbis(decoder: Long)
+
+    external fun closeVorbis(data: Long, decoder: Long, scratch: Long)
 }
 
 /**

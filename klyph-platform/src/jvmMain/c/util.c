@@ -12,10 +12,14 @@ void klyph_release_string(JNIEnv *env, jbyteArray text, const char *chars) {
     (*env)->ReleaseByteArrayElements(env, text, (jbyte *)chars, JNI_ABORT);
 }
 
+void klyph_throw_out_of_memory(JNIEnv *env, const char *message) {
+    jclass error = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
+    if (error != NULL) (*env)->ThrowNew(env, error, message);
+}
+
 jbyteArray klyph_bytes(JNIEnv *env, const void *data, size_t size) {
     if (size > INT32_MAX) {
-        jclass error = (*env)->FindClass(env, "java/lang/OutOfMemoryError");
-        if (error != NULL) (*env)->ThrowNew(env, error, "A native result is too large for an array.");
+        klyph_throw_out_of_memory(env, "A native result is too large for an array.");
         return NULL;
     }
     jbyteArray array = (*env)->NewByteArray(env, (jsize)size);

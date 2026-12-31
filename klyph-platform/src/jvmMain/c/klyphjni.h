@@ -14,12 +14,20 @@
 
 #include <jni.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "methods.h"
 
 #define KLYPH_DECLARE(result, name, signature, parameters) result klyph_##name parameters;
 KLYPH_METHODS(KLYPH_DECLARE)
 #undef KLYPH_DECLARE
+
+/* A native pointer as the `Long` Kotlin holds, and back. */
+#define KLYPH_HANDLE(pointer) ((jlong)(intptr_t)(pointer))
+#define KLYPH_POINTER(type, handle) ((type *)(intptr_t)(handle))
+
+/* Leaves an OutOfMemoryError pending. `message` is ASCII. */
+void klyph_throw_out_of_memory(JNIEnv *env, const char *message);
 
 /* Returns the text of a 0-terminated array, or NULL with an exception pending. Release it with klyph_release_string. */
 const char *klyph_string(JNIEnv *env, jbyteArray text);

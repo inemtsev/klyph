@@ -72,7 +72,7 @@ val jniSources = fileTree("src/jvmMain/c") { include("*.c") }
 val stbDirectory = file("src/nativeInterop/c/stb")
 val jniHeaders = files(
     fileTree("src/jvmMain/c") { include("*.h") },
-    fileTree(stbDirectory) { include("stb_image.h", "stb_image_write.h") },
+    fileTree(stbDirectory) { include("stb_image.h", "stb_image_write.h", "stb_vorbis.c") },
 )
 
 val ndk = androidNdk()

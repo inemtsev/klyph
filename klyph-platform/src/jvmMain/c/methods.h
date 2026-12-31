@@ -33,6 +33,15 @@
     /* keyboard.c */                                                                                              \
     X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))                                   \
     /* samples.c */                                                                                               \
-    X(jobject, decodeWav, "([B[I)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray bytes, jintArray format))
+    X(jobject, decodeWav, "([B[I)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray bytes, jintArray format)) \
+    /* vorbis.c */                                                                                                \
+    X(jboolean, openVorbis, "([B[J)Z", (JNIEnv * env, jobject self, jbyteArray bytes, jlongArray file))           \
+    X(jboolean, probeVorbis, "([B[J)Z", (JNIEnv * env, jobject self, jbyteArray bytes, jlongArray file))          \
+    X(jlong, allocateVorbisScratch, "(I)J", (JNIEnv * env, jobject self, jint floats))                            \
+    X(jint, readVorbis, "(JJII[FII)I",                                                                            \
+      (JNIEnv * env, jobject self, jlong decoder, jlong scratch, jint scratch_frames, jint channels,              \
+       jfloatArray output, jint destination_offset, jint frames))                                                 \
+    X(void, rewindVorbis, "(J)V", (JNIEnv * env, jobject self, jlong decoder))                                    \
+    X(void, closeVorbis, "(JJJ)V", (JNIEnv * env, jobject self, jlong data, jlong decoder, jlong scratch))
 
 #endif
