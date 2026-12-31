@@ -2,23 +2,26 @@
 <SmellBaseline>
   <ManuallySuppressedIssues/>
   <CurrentIssues>
-    <ID>CyclomaticComplexMethod:Events.kt:EventPump$private fun translateOrNull: PlatformEvent?</ID>
-    <ID>LoopWithTooManyJumpStatements:AudioSamples.kt:AudioSamples.Companion$while</ID>
+    <ID>CyclomaticComplexMethod:Events.native.kt:EventPump$private fun translateOrNull: PlatformEvent?</ID>
+    <ID>LoopWithTooManyJumpStatements:AudioSamples.native.kt:AudioSamples.Companion$while</ID>
+    <ID>MatchingDeclarationName:AudioSamples.kt:AudioException : KlyphException</ID>
+    <ID>MatchingDeclarationName:Files.kt:FileException : KlyphException</ID>
+    <ID>MatchingDeclarationName:Image.kt:ImageException : KlyphException</ID>
     <ID>MatchingDeclarationName:Mouse.kt:MouseButton</ID>
     <ID>MaxLineLength:FrameCapture.kt:*</ID>
-    <ID>ReturnCount:AudioDevice.kt:AudioDevice.Companion$private fun openOrReason: Any</ID>
-    <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun ByteArray.hasTag: Boolean</ID>
-    <ID>ReturnCount:AudioSamples.kt:AudioSamples.Companion$private fun readAll: Any</ID>
-    <ID>ReturnCount:Events.kt:EventPump$private fun connectGamepadOrNull: PlatformEvent?</ID>
-    <ID>ReturnCount:Events.kt:EventPump$public fun waitOrNull: PlatformEvent?</ID>
-    <ID>ReturnCount:Files.kt:private inline fun &lt;R> readBytesOrElse: R</ID>
+    <ID>ReturnCount:AudioDevice.native.kt:AudioDevice.Companion$private fun openOrReason: Any</ID>
+    <ID>ReturnCount:AudioSamples.native.kt:AudioSamples.Companion$private fun ByteArray.hasTag: Boolean</ID>
+    <ID>ReturnCount:AudioSamples.native.kt:AudioSamples.Companion$private fun readAll: Any</ID>
+    <ID>ReturnCount:Events.native.kt:EventPump$private fun connectGamepadOrNull: PlatformEvent?</ID>
+    <ID>ReturnCount:Events.native.kt:EventPump$public fun waitOrNull: PlatformEvent?</ID>
+    <ID>ReturnCount:Files.native.kt:private inline fun &lt;R> readBytesOrElse: R</ID>
     <ID>ReturnCount:FrameCapture.kt:@KlyphPlatformApi public fun CommandBuffer.recordCaptureOrNull: FrameCapture?</ID>
-    <ID>ReturnCount:Image.kt:Image.Companion$private inline fun &lt;R> decodeOrElse: R</ID>
+    <ID>ReturnCount:Image.native.kt:Image.Companion$private inline fun &lt;R> decodeOrElse: R</ID>
     <ID>ReturnCount:VorbisStream.kt:VorbisStream.Companion$internal fun &lt;R> openOrElse: R</ID>
-    <ID>SwallowedException:AudioDevice.kt:AudioDevice.Companion$e: Throwable</ID>
-    <ID>TooGenericExceptionCaught:AudioDevice.kt:AudioDevice.CallbackState$e: Throwable</ID>
-    <ID>TooGenericExceptionCaught:AudioDevice.kt:AudioDevice.Companion$e: Throwable</ID>
-    <ID>TooGenericExceptionCaught:GpuResources.kt:e: Throwable</ID>
-    <ID>TooManyFunctions:GpuResources.kt:klyph.platform.GpuResources.kt</ID>
+    <ID>SwallowedException:AudioDevice.native.kt:AudioDevice.Companion$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AudioDevice.native.kt:AudioDevice.CallbackState$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:AudioDevice.native.kt:AudioDevice.Companion$e: Throwable</ID>
+    <ID>TooGenericExceptionCaught:GpuResources.native.kt:e: Throwable</ID>
+    <ID>TooManyFunctions:GpuResources.native.kt:klyph.platform.GpuResources.native.kt</ID>
   </CurrentIssues>
 </SmellBaseline>

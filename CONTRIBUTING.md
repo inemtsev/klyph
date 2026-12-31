@@ -7,7 +7,8 @@ KDoc and sample rules every public declaration follows. Copy its review checklis
 into the pull request description and tick each item.
 
 Every public declaration gets KDoc, and every public function with non-trivial behavior gets a
-`@sample` that points at a function in `samples/src/nativeTest/kotlin`. Samples compile and run
+`@sample` that points at a function in `samples/src/nativeTest/kotlin`, or in
+`samples/src/commonTest/kotlin` for a declaration in `commonMain`. Samples compile and run
 as tests, so a sample that stops matching the code fails the build.
 
 Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for every change a user of the
@@ -97,8 +98,9 @@ opting the game in.
 Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
 `check` after changing them. Engine tests live in
 `klyph/src/nativeTest/kotlin`, `klyph-platform/src/nativeTest/kotlin` and
-`klyph-physics/src/nativeTest/kotlin`, samples in
-`samples/src/nativeTest/kotlin`, and the plugin's tests in `klyph-gradle-plugin/src/test` and
+`klyph-physics/src/nativeTest/kotlin` (those of `klyph-platform`'s shared code in
+`klyph-platform/src/commonTest/kotlin`, which also run on the JVM), samples in
+`samples/src/nativeTest/kotlin` and `samples/src/commonTest/kotlin`, and the plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.
 

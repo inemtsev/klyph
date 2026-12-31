@@ -1,3 +1,4 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
 import org.jetbrains.kotlin.konan.target.Family
 
@@ -10,6 +11,16 @@ description = "The SDL3, stb_image, stb_image_write and stb_vorbis bindings and 
 
 kotlin {
     explicitApi()
+
+    // commonMain, the part of the module that needs no interop, also builds for the JVM, which
+    // Android will run on. Not published yet (klyph.native).
+    jvm {
+        compilerOptions {
+            jvmTarget.set(JvmTarget.JVM_17)
+            // jvmTarget sets only the bytecode version; this also hides newer JDK API.
+            freeCompilerArgs.add("-Xjdk-release=17")
+        }
+    }
 
     targets.withType<KotlinNativeTarget>().configureEach {
         val target = this
@@ -43,11 +54,14 @@ kotlin {
 
     sourceSets {
         all {
-            languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi")
             // The module defines the platform plumbing and calls it everywhere.
             languageSettings.optIn("klyph.platform.KlyphPlatformApi")
         }
-        nativeTest.dependencies {
+        // The common and JVM source sets have no cinterop, so naming its marker there warns.
+        matching { !it.name.startsWith("common") && !it.name.startsWith("jvm") }.configureEach {
+            languageSettings.optIn("kotlinx.cinterop.ExperimentalForeignApi")
+        }
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
