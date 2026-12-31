@@ -183,11 +183,18 @@ tasks.register<CompileJniTask>("compileJniHost") {
 klyphJniTests(
     "klyph.platform.FilesTest",
     "klyph.platform.ImageFileTest",
+    "klyph.platform.AudioFileTest",
+    "klyph.platform.AudioPlaybackTest",
+    "klyph.platform.VorbisStreamTest",
     "klyph.platform.EventsTest.aPumpWhoseWatchCannotBeAddedClosesItsSourceAndTouchScreensAndFails",
+    "klyph.platform.AudioDeviceJvmTest",
     "klyph.platform.FilesJvmTest",
     "klyph.platform.JniRegistrationTest",
     "klyph.platform.SdlJvmTest",
 )
+
+// SDL's audio driver that needs no hardware, which the native tests choose with a hint of SDL's.
+tasks.named<Test>("jvmTest") { environment("SDL_AUDIO_DRIVER", "dummy") }
 
 // This is the one module that is allowed to touch native interop.
 tasks.named("checkNoInteropImports") {

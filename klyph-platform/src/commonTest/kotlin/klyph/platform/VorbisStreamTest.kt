@@ -39,6 +39,35 @@ class VorbisStreamTest {
     }
 
     @Test
+    fun decodesToTheSameSamplesOnEveryPlatformAndAgainAfterARewind() {
+        // Every 367th sample from the 100th, printed by the macOS native build. A processor that rounds
+        // a multiply and an add once and one that rounds them twice differ in the last bits.
+        assertSamples(
+            TestSounds.MONO_TONE_OGG,
+            size = 5512,
+            -0.014107045f, 0.4611037f, -0.3858825f, -0.109326f, 0.48978963f, -0.32654616f, -0.19518061f, 0.4967902f,
+            -0.24597177f, -0.2826431f, 0.4985793f, -0.15790753f, -0.35567316f, 0.48065758f, -0.07186951f,
+        )
+        assertSamples(
+            TestSounds.STEREO_TONE_OGG,
+            size = 4410,
+            -0.006362389f, -0.08952323f, 0.44462815f, -0.13208526f, -0.3959756f, -0.18216439f, -0.10151388f, -0.20952743f,
+            0.48498905f, -0.25416157f, -0.32295945f, -0.29802263f,
+        )
+    }
+
+    /** Reads [bytes] to the end twice, expecting [size] samples and [expected] among them, and the same samples both times. */
+    private fun assertSamples(bytes: ByteArray, size: Int, vararg expected: Float) {
+        VorbisStream.open(bytes).use { stream ->
+            val first = readAll(stream, blockFrames = 512)
+            assertEquals(size, first.size)
+            for ((i, value) in expected.withIndex()) assertEquals(value, first[100 + i * 367], 1e-5f, "Sample ${100 + i * 367}")
+            stream.rewind()
+            assertContentEquals(first, readAll(stream, blockFrames = 512))
+        }
+    }
+
+    @Test
     fun stereoIsInterleaved() {
         VorbisStream.open(TestSounds.STEREO_TONE_OGG).use { stream ->
             assertEquals(2, stream.channels)
