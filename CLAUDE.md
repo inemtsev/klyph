@@ -46,15 +46,17 @@ the JVM; its types are
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
 in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and are being
-written area by area: `Sdl`, `Console`, `Files`, `Image` and the keyboard's scancode lookup work,
+written area by area: `Sdl`, `Console`, `Files`, `Image`, the keyboard's scancode lookup,
+`AudioDevice`, `AudioSamples` and `VorbisStream` work,
 and every other one still calls `jniNotYet()`, so on the JVM only what calls none of those runs. A shared type holds a native handle as a `Long`, the GPU handle value
 classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
 exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
 made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
 `expect class` that is a pointer (`NativePtr`) in `nativeMain` and a `FloatArray` in `jvmMain`,
 which `unmap` is to copy from; `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
-this one internal type. `AudioDevice`'s audio thread stays native: the callback SDL calls, the
-buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, sharing
+this one internal type. `AudioDevice`'s audio thread is each platform's own: the callback SDL calls, the
+buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, and on the
+JVM in `audio.c` and `AudioDevice.jvm.kt` (see Audio), sharing
 with the class only the `AtomicReference` that holds the renderer's first failure. `EventPump`
 translates in `commonMain` over an internal `EventRecord`, one preallocated object of primitive
 fields that a poll fills from one SDL event, and asks the platform for the rest through an internal
@@ -403,9 +405,7 @@ their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`; the tests t
 builds the library for the machine first and, where it cannot, leaves those tests out and prints
 why (below). The tests of `klyph` and
 `klyph-physics` are in `commonTest` except those that need Kotlin/Native (allocation counts, and in
-`klyph` a `Worker`), in `nativeTest`, and the list in `klyph/build.gradle.kts` leaves out of its JVM
-run the ones that reach a `klyph-platform` function with no JVM actual yet. All the samples are in
-`commonTest`, and `samples/build.gradle.kts` keeps the same kind of list. New engine code goes in
+`klyph` a `Worker`), in `nativeTest`. All the samples are in `commonTest`. New engine code goes in
 `commonMain` and may call only what the common standard library has: a call that Kotlin/Native and
 the JVM both have and common lacks, as `Float.nextDown()` was, compiles for every target and fails
 only in the shared metadata compile (`compileCommonMainKotlinMetadata`), which `check` runs on
@@ -705,7 +705,7 @@ to `mavenLocal`.
 ## The JNI library
 
 The JVM target, which Android will run on, calls SDL and stb through `libklyphjni`, C in
-`klyph-platform/src/jvmMain/c/` built over SDL3 and the vendored `stb_image` headers. The Kotlin
+`klyph-platform/src/jvmMain/c/` built over SDL3 and the vendored stb libraries. The Kotlin
 side is one internal object, `Jni`, with an `external fun` per native call; `methods.h` lists them
 all once, and `JNI_OnLoad` binds them with `RegisterNatives`, so a line there with no `external
 fun` fails when the library loads, and `JniRegistrationTest` fails for an `external fun` with no
@@ -713,7 +713,14 @@ line. A new native call is a line in `methods.h`, a C function in the file of it
 `external fun`; the build takes every `.c` file of the folder. A handle is a `Long`, no Kotlin code
 lays out an SDL struct, and text crosses as UTF-8 in a `ByteArray` (`cString` for an argument),
 never as JNI's modified UTF-8. Only `JNI_OnLoad` is exported (`-fvisibility=hidden`). Java calls
-must exist on Android API 24, the oldest the engine will run on.
+must exist on Android API 24, the oldest the engine will run on. C that SDL calls on a thread of its
+own gets its environment from `klyph_thread_env` (`threads.c`): SDL has attached its threads on
+Android already, and elsewhere the first call attaches one, as a daemon, and SDL's thread-local
+storage detaches it as its function returns (a `pthread_key_create` destructor runs too late on
+macOS, where the JDK has forgotten the thread by then and its `Thread` never ends). Such a thread
+never returns to Java, so C makes no local reference on it, and class and method ids are looked up
+on the thread that registers the callback, since a thread attached from C does not find an app's
+classes on Android.
 
 `./gradlew :klyph-platform:compileJni`, part of `check`, compiles it for Android's `arm64-v8a` and
 `x86_64` into `klyph-platform/build/jni/<abi>/libklyphjni.so`, with 16 KB segments, linked against
@@ -863,6 +870,18 @@ samples and the `benchmarkMixer` task use. `SDL_AUDIO_DRIVER=dummy` gives a devi
 its output; environment variables that are not `KLYPH_*` reach a Gradle run task only with
 `--no-configuration-cache`, because the cached task keeps the environment it was configured with.
 
+On the JVM SDL's audio thread calls `fill_stream` in `audio.c`, which calls `AudioCallback.render`
+for each block of at most `bufferFrames` frames, copies the block out of the `FloatArray` that lives
+as long as the device and gives it to SDL. `AudioCallback` catches what the renderer throws, errors
+such as `OutOfMemoryError` too, keeps the first as the device's failure and fills silence from then
+on, as the native callback does. `closeAudioStream` relies on SDL: `SDL_DestroyAudioStream` takes
+the device's lock, which the audio thread holds through the whole callback, so nothing is freed
+under a running renderer, and it waits in C, where a garbage collection does not wait for it; a
+renderer must not wait for the thread that closes. A block and a `VorbisStream.read` allocate
+nothing, in Kotlin or through JNI, which `AudioDeviceJvmTest` counts in bytes of heap. The tests
+that open a device use SDL's dummy driver on every machine, chosen by a hint on native and by
+`SDL_AUDIO_DRIVER=dummy`, which `klyph-platform/build.gradle.kts` sets for `jvmTest`.
+
 `AudioConfig.category` (`AudioCategory` in `klyph.platform`, no opt-in, like `SamplerFilter`:
 `AMBIENT`, the default, muted by Silent mode with the player's music mixed under it, or
 `PLAYBACK`, heard in Silent mode with other apps' audio ducked) reaches `AudioDevice.open`, which
@@ -870,7 +889,8 @@ on iOS only sets `SDL_HINT_AUDIO_CATEGORY` to `ambient` or `playback` (the inter
 `audioCategoryHintOrNull`) next to the buffer-size hint, before `SDL_OpenAudioDeviceStream`. SDL
 3.4.22 reads the hint only in `UpdateAudioSession` (`SDL_coreaudio.m`, iOS section), which the
 device open calls, and with no hint uses the playback category mixed with others, which Silent
-mode does not mute, so klyph always sets it. SDL handles the rest itself and klyph adds nothing:
+mode does not mute, so klyph always sets it. The JVM actual ignores the category, on Android too,
+until what it means there is decided (issue 164). SDL handles the rest itself and klyph adds nothing:
 an interruption (a call, an alarm, Siri) pauses SDL's AudioQueue, so the callback and the mixer
 stop where they are, and the queue restarts at the interruption's end or, as iOS may send no end,
 at `UIApplicationWillEnterForeground` and `DidBecomeActive`; a route change (headphones out) is
