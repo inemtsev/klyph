@@ -162,3 +162,16 @@ TEST_FUNCTION(jint, getWindowId)(JNIEnv *env, jobject self, jlong window) {
 TEST_FUNCTION(void, setWindowSize)(JNIEnv *env, jobject self, jlong window, jint width, jint height) {
     SDL_SetWindowSize((SDL_Window *)(intptr_t)window, width, height);
 }
+
+TEST_FUNCTION(jlong, allocateFloats)(JNIEnv *env, jobject self, jint count) {
+    return (jlong)(intptr_t)SDL_calloc((size_t)count, sizeof(jfloat));
+}
+
+TEST_FUNCTION(void, readFloats)(JNIEnv *env, jobject self, jlong address, jfloatArray destination) {
+    (*env)->SetFloatArrayRegion(env, destination, 0, (*env)->GetArrayLength(env, destination),
+                                (const jfloat *)(intptr_t)address);
+}
+
+TEST_FUNCTION(void, freeFloats)(JNIEnv *env, jobject self, jlong address) {
+    SDL_free((void *)(intptr_t)address);
+}
