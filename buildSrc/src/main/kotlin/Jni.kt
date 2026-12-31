@@ -32,7 +32,7 @@ val jniCompileFlags: List<String> = listOf(
     "-Werror=missing-prototypes",
     "-Werror=implicit-function-declaration",
     "-Werror=incompatible-pointer-types",
-    // Only JNI_OnLoad, which jni.h marks, is exported.
+    // Only JNI_OnLoad, which jni.h marks, is exported, and on Android SDL_main, which SDL_main.h does.
     "-fvisibility=hidden",
 )
 
