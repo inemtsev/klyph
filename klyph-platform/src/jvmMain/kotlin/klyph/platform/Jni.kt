@@ -107,6 +107,85 @@ internal object Jni {
     external fun rewindVorbis(decoder: Long)
 
     external fun closeVorbis(data: Long, decoder: Long, scratch: Long)
+
+    external fun createWindow(title: ByteArray, width: Int, height: Int, flags: Long): Long
+
+    external fun destroyWindow(window: Long)
+
+    external fun getWindowWidth(window: Long): Int
+
+    external fun getWindowHeight(window: Long): Int
+
+    external fun getWindowPixelWidth(window: Long): Int
+
+    external fun getWindowPixelHeight(window: Long): Int
+
+    external fun getWindowPixelDensity(window: Long): Float
+
+    external fun getWindowFlags(window: Long): Long
+
+    external fun clearWindowFullscreenMode(window: Long): Boolean
+
+    external fun setWindowFullscreen(window: Long, fullscreen: Boolean): Boolean
+
+    external fun allocateRect(): Long
+
+    external fun freeRect(rect: Long)
+
+    external fun getWindowSafeArea(window: Long, rect: Long): Boolean
+
+    /** Returns x, y, the width or the height of [rect] for an [index] from 0 to 3. */
+    external fun getRectValue(rect: Long, index: Int): Int
+
+    external fun isCursorVisible(): Boolean
+
+    external fun showCursor()
+
+    external fun hideCursor()
+
+    /** Returns the cursor, 0 when `SDL_CreateSurfaceFrom` failed or -1 when `SDL_CreateColorCursor` did. */
+    external fun createCursor(pixels: ByteArray, width: Int, height: Int, hotspotX: Int, hotspotY: Int): Long
+
+    external fun setCursor(cursor: Long): Boolean
+
+    external fun showDefaultCursor()
+
+    external fun destroyCursor(cursor: Long)
+
+    external fun isTouchScreen(touchId: Long): Boolean
+
+    /** Writes the width and height of a window with an area into [size], or returns `false` for any other id. */
+    external fun getWindowSizeById(windowId: Int, size: IntArray): Boolean
+
+    /** Writes the next event into [integers] and [floats], whose elements `JniEventSource` names, or returns `false`. */
+    external fun pollEvent(integers: LongArray, floats: FloatArray): Boolean
+
+    /** Does what [pollEvent] does for the event that arrives within [milliseconds], or at any time for -1. */
+    external fun waitEvent(integers: LongArray, floats: FloatArray, milliseconds: Int): Boolean
+
+    external fun turnOffTouchEmulation()
+
+    external fun openGamepad(id: Int): Long
+
+    external fun getGamepadName(gamepad: Long): ByteArray?
+
+    external fun hasGamepadRumble(gamepad: Long): Boolean
+
+    external fun closeGamepad(gamepad: Long)
+
+    external fun rumbleGamepad(gamepad: Long, speed: Int, milliseconds: Int)
+
+    external fun getPixelDensityById(windowId: Int): Float
+
+    /** Writes x, y, width and height into [area], or returns `false`. */
+    external fun getSafeAreaById(windowId: Int, area: IntArray): Boolean
+
+    /** Returns the handle [removeLifecycleWatch] takes, or 0 when SDL failed and has the reason. */
+    external fun addLifecycleWatch(watch: LifecycleWatch): Long
+
+    external fun removeLifecycleWatch(watch: Long)
+
+    external fun queueWakeUp()
 }
 
 /**
