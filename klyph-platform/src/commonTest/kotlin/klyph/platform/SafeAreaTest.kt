@@ -1,17 +1,6 @@
 package klyph.platform
 
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.free
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.ptr
-import sdl3.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED
-import sdl3.SDL_Event
-import sdl3.SDL_GetWindowID
-import sdl3.SDL_HINT_VIDEO_DRIVER
-import sdl3.SDL_PushEvent
-import sdl3.SDL_ResetHint
-import sdl3.SDL_SetHint
-import sdl3.SDL_SetWindowSize
+import klyph.platform.sdl.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -26,19 +15,16 @@ import kotlin.test.assertTrue
  * reports no covered strip, as a desktop window outside fullscreen does.
  */
 class SafeAreaTest {
-    private val event = nativeHeap.alloc<SDL_Event>()
-
     @BeforeTest
     fun startVideo() {
-        SDL_SetHint(SDL_HINT_VIDEO_DRIVER, "dummy")
+        selectDummyVideoDriver()
         Sdl.init(setOf(Subsystem.VIDEO))
     }
 
     @AfterTest
     fun stopVideo() {
         Sdl.quit()
-        SDL_ResetHint(SDL_HINT_VIDEO_DRIVER)
-        nativeHeap.free(event)
+        resetVideoDriver()
     }
 
     private fun pump(): EventPump = EventPump(null, watchesLifecycle = false)
@@ -51,13 +37,8 @@ class SafeAreaTest {
     }
 
     /** Pushes the event SDL sends when the safe area of the window [windowId] changes, which carries no rectangle. */
-    private fun pushSafeAreaChanged(windowId: UInt) {
-        event.type = SDL_EVENT_WINDOW_SAFE_AREA_CHANGED
-        event.common.timestamp = 0u
-        event.window.windowID = windowId
-        event.window.data1 = 0
-        event.window.data2 = 0
-        SDL_PushEvent(event.ptr)
+    private fun pushSafeAreaChanged(windowId: UInt) = pushEvent(SDL_EVENT_WINDOW_SAFE_AREA_CHANGED) {
+        this.windowId = windowId.toInt()
     }
 
     @Test
@@ -83,7 +64,7 @@ class SafeAreaTest {
         Window("safe area", width = 320, height = 200).use { window ->
             pump().use { pump ->
                 pump.drainSafeAreaChanges()
-                SDL_SetWindowSize(window.handle, 400, 300)
+                resize(window, width = 400, height = 300)
                 var found = false
                 while (pump.pollNext()) {
                     if (pump.eventKind != PlatformEventKind.WINDOW_SAFE_AREA_CHANGED) continue
@@ -108,7 +89,7 @@ class SafeAreaTest {
         Window("safe area", width = 320, height = 200).use { window ->
             pump().use { pump ->
                 pump.drainSafeAreaChanges()
-                pushSafeAreaChanged(SDL_GetWindowID(window.handle))
+                pushSafeAreaChanged(windowIdOf(window))
                 assertTrue(pump.pollNext())
                 assertEquals(PlatformEventKind.WINDOW_SAFE_AREA_CHANGED, pump.eventKind)
                 assertEquals(listOf(0, 0, 320, 200), listOf(pump.safeAreaX, pump.safeAreaY, pump.safeAreaWidth, pump.safeAreaHeight))
@@ -116,7 +97,7 @@ class SafeAreaTest {
                 // poll loop does, so an event pushed before the loop ends waits for the next one.
                 assertFalse(pump.pollNext())
 
-                pushSafeAreaChanged(SDL_GetWindowID(window.handle))
+                pushSafeAreaChanged(windowIdOf(window))
                 assertEquals(PlatformEvent.WindowSafeAreaChanged(x = 0, y = 0, width = 320, height = 200), pump.pollOrNull())
                 assertNull(pump.pollOrNull())
             }

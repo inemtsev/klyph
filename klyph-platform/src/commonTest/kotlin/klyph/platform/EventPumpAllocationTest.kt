@@ -19,7 +19,6 @@ import kotlin.test.assertTrue
 /**
  * Counts what [EventPump.pollNext] allocates for the events a game gets while it runs. The pump
  * reads a [FakeEventSource], so SDL's own work, such as making a gamepad's name, is not counted.
- * Native alone, since the count is the garbage collector's.
  */
 class EventPumpAllocationTest {
     private val source = FakeEventSource()
@@ -54,7 +53,7 @@ class EventPumpAllocationTest {
             val nothing = allocationsOf { }
             fun check(kind: String, objects: Long) {
                 // One object an event would show as thousands; reading the statistics makes a few dozen.
-                assertTrue(objects - nothing < EVENTS / 10, "$EVENTS $kind events made ${objects - nothing} objects.")
+                assertTrue(objects - nothing < EVENTS / 10, "$EVENTS $kind events allocated ${objects - nothing}.")
             }
             check("mouse motion", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_MOTION) })
             check("mouse button down", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_DOWN) })

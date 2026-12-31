@@ -13,7 +13,7 @@ import kotlin.time.Duration.Companion.hours
  * or with another block's count. Fails when a collection runs while the block does.
  */
 @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-internal fun allocationsOf(block: () -> Unit): Long {
+internal actual fun allocationsOf(block: () -> Unit): Long {
     val interval = GC.regularGCInterval
     val target = GC.targetHeapBytes
     val autotune = GC.autotune

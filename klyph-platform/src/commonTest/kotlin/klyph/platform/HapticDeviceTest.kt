@@ -3,6 +3,7 @@ package klyph.platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /**
  * Taps the phone's motor where no motor runs that anyone feels: a desktop and the JVM have no
@@ -35,7 +36,38 @@ class HapticDeviceTest {
         assertEquals(UShort.MAX_VALUE, rumbleSpeedOf(1f))
     }
 
-    internal companion object {
+    @Test
+    fun aPhoneMotorExistsOnIosAlone() {
+        val text = HapticDevice().toString()
+        // The simulator answers for the device it simulates, an iPhone or an iPad.
+        if (platformSendsLifecycleSignals) {
+            assertTrue(text == "HapticDevice(phone=true)" || text == "HapticDevice(phone=false)", text)
+        } else {
+            assertEquals("HapticDevice(phone=false)", text)
+        }
+    }
+
+    /** With none open and SDL's gamepad subsystem stopped, no motor runs that anyone feels. */
+    @Test
+    fun aPumpWithNoGamepadRumblesNothing() {
+        Sdl.init(setOf(Subsystem.EVENTS))
+        try {
+            EventPump().use { pump ->
+                pump.rumbleGamepads(0f)
+                pump.rumbleGamepads(0.5f)
+                pump.rumbleGamepads(1f)
+                for (strength in OUT_OF_RANGE) {
+                    assertFailsWith<IllegalArgumentException> { pump.rumbleGamepads(strength) }
+                }
+                pump.close()
+                pump.rumbleGamepads(1f)
+            }
+        } finally {
+            Sdl.quit()
+        }
+    }
+
+    private companion object {
         val OUT_OF_RANGE = listOf(-0.1f, 1.1f, Float.NaN, Float.POSITIVE_INFINITY, Float.NEGATIVE_INFINITY)
     }
 }
