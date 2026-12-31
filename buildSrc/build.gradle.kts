@@ -18,4 +18,6 @@ dependencies {
     // The klyph Gradle plugin, from the build buildSrc/settings.gradle.kts includes: klyph.native
     // applies its library mode, which owns the target rules and the SDL3 lookup.
     implementation("com.eventslooped.klyph:klyph-gradle-plugin")
+    // For the tests of the build logic's own decisions: ./gradlew -p buildSrc check.
+    testImplementation(kotlin("test"))
 }

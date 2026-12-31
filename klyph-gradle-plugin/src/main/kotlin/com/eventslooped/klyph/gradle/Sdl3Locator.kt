@@ -51,6 +51,10 @@ internal sealed interface Sdl3Xcframework {
  * The iOS targets take SDL3 from `SDL3.xcframework`, which no package manager installs: the
  * `sdl3.xcframework` Gradle property names one, and without it the build copies the one in SDL's
  * release disk image into the Gradle user home ([locateXcframework]).
+ *
+ * Android takes SDL3 from the `.aar` of SDL's Android package in the same way: the
+ * `sdl3.android` Gradle property names one, and without it the build copies the one in SDL's
+ * release into the Gradle user home ([Sdl3Android.locate]).
  */
 internal object Sdl3Locator {
     const val HEADER: String = "include/SDL3/SDL.h"
@@ -124,11 +128,11 @@ internal object Sdl3Locator {
             .all { exists(File(xcframework, "${xcframeworkSlice(it)}/$FRAMEWORK_HEADER")) }
 
     /**
-     * Returns the folder the `sdl3.xcframework` property names, or `null` when [property] is not
-     * set or blank. Spaces around the path are dropped, since a line of `gradle.properties`
+     * Returns the file or folder the `sdl3.xcframework` or `sdl3.android` property names, or
+     * `null` when [property] is not set or blank. Spaces around the path are dropped, since a line of `gradle.properties`
      * keeps the ones at its end, and a relative path resolves against [rootDirectory].
      */
-    fun givenXcframework(property: String?, rootDirectory: File): File? {
+    fun givenPath(property: String?, rootDirectory: File): File? {
         val path = property?.trim().orEmpty()
         if (path.isEmpty()) return null
         return File(path).takeIf { it.isAbsolute } ?: File(rootDirectory, path)

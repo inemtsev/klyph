@@ -150,6 +150,56 @@ class Sdl3FetcherTest {
     }
 
     @Test
+    fun cachedAndroidPackageGivesItsAar() {
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-devel-3.4.22-android.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            for (name in listOf("SDL3-3.4.22.aar", "INSTALL.md", "README.md")) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.write(name.toByteArray())
+                zip.closeEntry()
+            }
+        }
+        val prefix = File(versionDirectory, "android")
+        repeat(2) { fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive)) }
+        assertEquals("SDL3-3.4.22.aar", File(prefix, "SDL3-3.4.22.aar").readText())
+        assertEquals(setOf("SDL3-3.4.22.aar", ".klyph-sdl3"), prefix.list()!!.toSet())
+        // A marker left behind without the file it stands for does not count.
+        File(prefix, "SDL3-3.4.22.aar").delete()
+        fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive))
+        assertTrue(File(prefix, "SDL3-3.4.22.aar").isFile)
+    }
+
+    @Test
+    fun anAarThatDoesNotMatchThePinIsReplaced() {
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-devel-3.4.22-android.zip")
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("SDL3-3.4.22.aar"))
+            zip.write("from the package".toByteArray())
+            zip.closeEntry()
+        }
+        val prefix = File(versionDirectory, "android")
+        val aar = File(prefix.apply { mkdirs() }, "SDL3-3.4.22.aar").apply { writeText("put here by hand") }
+        fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive))
+        assertEquals("from the package", aar.readText())
+    }
+
+    private fun fetchAndroid(archive: File, prefix: File, sha256: String) {
+        Sdl3Fetcher.fetch(
+            url = "https://invalid.example/never-used",
+            fileName = archive.name,
+            target = Sdl3Release.ANDROID,
+            version = "3.4.22",
+            sha256 = sha256,
+            downloadDirectory = archive.parentFile,
+            prefix = prefix,
+            run = { error("No tool runs for Android: $it") },
+            log = {},
+        )
+    }
+
+    @Test
     fun mismatchedDownloadIsDeleted() {
         val directory = File(cache, "3.4.22").apply { mkdirs() }
         val archive = File(directory, "SDL3-3.4.22.dmg")

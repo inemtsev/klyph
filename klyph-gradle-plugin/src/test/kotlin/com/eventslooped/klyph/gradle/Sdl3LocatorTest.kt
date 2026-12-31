@@ -185,12 +185,12 @@ class Sdl3LocatorTest {
     fun xcframeworkPropertyIsTrimmedAndResolvedAgainstTheRoot() {
         val root = File("/work/game")
         val absolute = File("/sdl/SDL3.xcframework").absolutePath
-        assertEquals(File(absolute), Sdl3Locator.givenXcframework(absolute, root))
+        assertEquals(File(absolute), Sdl3Locator.givenPath(absolute, root))
         // A line of gradle.properties keeps the spaces at its end.
-        assertEquals(File(absolute), Sdl3Locator.givenXcframework("  $absolute \t", root))
-        assertEquals(File(root, "libs/SDL3.xcframework"), Sdl3Locator.givenXcframework(" libs/SDL3.xcframework ", root))
-        assertNull(Sdl3Locator.givenXcframework(null, root))
-        assertNull(Sdl3Locator.givenXcframework("   ", root))
+        assertEquals(File(absolute), Sdl3Locator.givenPath("  $absolute \t", root))
+        assertEquals(File(root, "libs/SDL3.xcframework"), Sdl3Locator.givenPath(" libs/SDL3.xcframework ", root))
+        assertNull(Sdl3Locator.givenPath(null, root))
+        assertNull(Sdl3Locator.givenPath("   ", root))
     }
 
     @Test
@@ -225,14 +225,21 @@ class Sdl3LocatorTest {
     }
 
     @Test
-    fun hashTableHasBothAssetsOfTheDefaultVersion() {
+    fun hashTableHasEveryAssetOfTheDefaultVersion() {
         val version = Sdl3Release.DEFAULT_VERSION
-        for (target in listOf(KlyphTargets.MACOS_ARM64, KlyphTargets.MINGW_X64)) {
-            val release = assertNotNull(Sdl3Release.forTarget(target, version))
-            val hash = assertNotNull(release.sha256)
-            assertTrue(Regex("[0-9a-f]{64}").matches(hash), "SHA-256 of ${release.fileName} is not 64 hex digits: $hash")
+        val releases = listOf(
+            assertNotNull(Sdl3Release.forTarget(KlyphTargets.MACOS_ARM64, version)),
+            assertNotNull(Sdl3Release.forTarget(KlyphTargets.MINGW_X64, version)),
+            Sdl3Release.android(version),
+        )
+        for (release in releases) assertNotNull(release.sha256, release.fileName)
+        assertEquals(
+            setOf("SDL3-$version.dmg", "SDL3-devel-$version-mingw.zip", "SDL3-devel-$version-android.zip", "SDL3-$version.aar"),
+            Sdl3Release.PINNED_SHA256.keys,
+        )
+        for ((name, hash) in Sdl3Release.PINNED_SHA256) {
+            assertTrue(Regex("[0-9a-f]{64}").matches(hash), "SHA-256 of $name is not 64 hex digits: $hash")
         }
-        assertEquals(setOf("SDL3-$version.dmg", "SDL3-devel-$version-mingw.zip"), Sdl3Release.PINNED_SHA256.keys)
     }
 
     @Test

@@ -37,10 +37,12 @@ import javax.inject.Inject
  * `<cache>/<version>/<target>/`. The prefix is shared by every build on the machine; a finished
  * one is marked with `.klyph-sdl3` and never downloaded again. For the iOS targets the [target]
  * is [Sdl3Release.IOS] and the prefix holds `SDL3.xcframework`, copied whole from the same disk
- * image the macOS prefix comes from.
+ * image the macOS prefix comes from. For Android the [target] is [Sdl3Release.ANDROID] and the
+ * prefix holds the `.aar` of SDL's Android package, as it is.
  *
- * A build has at most one of these for the host and one for iOS, both on the root project,
- * however many projects apply the plugin; the work itself goes through [Sdl3FetchService].
+ * A build has at most one of these for the host, one for iOS and one for Android, all on the
+ * root project, however many projects apply the plugin; the work itself goes through
+ * [Sdl3FetchService].
  */
 @DisableCachingByDefault(because = "Writes into the Gradle user home, shared by every build on the machine.")
 internal abstract class FetchSdl3 @Inject constructor(private val exec: ExecOperations) : DefaultTask() {
@@ -73,10 +75,10 @@ internal abstract class FetchSdl3 @Inject constructor(private val exec: ExecOper
     @TaskAction
     fun fetch() {
         val name = fileName.get()
-        val other = if (target.get() == Sdl3Release.IOS) {
-            "pass -Psdl3.xcframework=<path to ${Sdl3Locator.XCFRAMEWORK}>"
-        } else {
-            "install SDL3 and set klyph { sdl3Prefix }"
+        val other = when (target.get()) {
+            Sdl3Release.IOS -> "pass -Psdl3.xcframework=<path to ${Sdl3Locator.XCFRAMEWORK}>"
+            Sdl3Release.ANDROID -> "pass -Psdl3.android=<path to ${Sdl3Release.aarName(version.get())}>"
+            else -> "install SDL3 and set klyph { sdl3Prefix }"
         }
         val expected = sha256.orNull?.lowercase() ?: throw GradleException(
             "No SHA-256 is pinned for $name. This plugin pins SDL3 ${Sdl3Release.DEFAULT_VERSION}; for another version pass " +
@@ -162,13 +164,13 @@ internal object Sdl3Fetcher {
         run: (List<String>) -> String,
         log: (String) -> Unit,
     ) {
-        if (isComplete(prefix, sha256)) return
+        if (isComplete(prefix, target, version, sha256)) return
         downloadDirectory.mkdirs()
         // One fetch at a time per machine: other builds may want the same prefix.
         synchronized(this) {
             FileChannel.open(File(downloadDirectory, ".lock").toPath(), StandardOpenOption.CREATE, StandardOpenOption.WRITE).use { channel ->
                 channel.lock().use {
-                    if (isComplete(prefix, sha256)) return
+                    if (isComplete(prefix, target, version, sha256) || adoptAar(prefix, target, version, sha256, log)) return
                     val archive = File(downloadDirectory, fileName)
                     if (!archive.isFile || sha256Of(archive) != sha256) {
                         log("Downloading $url")
@@ -180,9 +182,10 @@ internal object Sdl3Fetcher {
                             KlyphTargets.MACOS_ARM64 -> unpackDmg(archive, staging, run)
                             KlyphTargets.MINGW_X64 -> unpackMingwZip(archive, staging, version)
                             Sdl3Release.IOS -> unpackXcframework(archive, staging, run)
+                            Sdl3Release.ANDROID -> unpackAar(archive, staging, version)
                             else -> throw GradleException("SDL publishes no release for $target.")
                         }
-                        missingAfterUnpack(target, staging)?.let { throw GradleException("$fileName unpacked without $it.") }
+                        missingAfterUnpack(target, version, staging)?.let { throw GradleException("$fileName unpacked without $it.") }
                         File(staging, MARKER).writeText(sha256)
                         deleteTree(prefix.toPath())
                         Files.move(staging.toPath(), prefix.toPath(), StandardCopyOption.ATOMIC_MOVE)
@@ -196,15 +199,34 @@ internal object Sdl3Fetcher {
     }
 
     /** Returns what an unpacked [staging] folder for [target] lacks, as words for an error message, or `null` when it is whole. */
-    private fun missingAfterUnpack(target: String, staging: File): String? = when {
-        target != Sdl3Release.IOS -> Sdl3Locator.HEADER.takeUnless { File(staging, it).isFile }
-        Sdl3Locator.hasIosSlices(File(staging, Sdl3Locator.XCFRAMEWORK)) -> null
-        else -> "the iOS folders of ${Sdl3Locator.XCFRAMEWORK}"
+    private fun missingAfterUnpack(target: String, version: String, staging: File): String? = when (target) {
+        Sdl3Release.IOS ->
+            "the iOS folders of ${Sdl3Locator.XCFRAMEWORK}".takeUnless { Sdl3Locator.hasIosSlices(File(staging, Sdl3Locator.XCFRAMEWORK)) }
+        Sdl3Release.ANDROID -> Sdl3Release.aarName(version).takeUnless { File(staging, it).isFile }
+        else -> Sdl3Locator.HEADER.takeUnless { File(staging, it).isFile }
     }
 
-    private fun isComplete(prefix: File, sha256: String): Boolean {
+    private fun isComplete(prefix: File, target: String, version: String, sha256: String): Boolean {
         val marker = File(prefix, MARKER)
-        return marker.isFile && marker.readText().trim() == sha256
+        if (!marker.isFile || marker.readText().trim() != sha256) return false
+        // The Android prefix is one file, so a marker left behind without it must not count.
+        return target != Sdl3Release.ANDROID || File(prefix, Sdl3Release.aarName(version)).isFile
+    }
+
+    /**
+     * Marks an Android [prefix] that already holds the pinned `.aar`, such as one copied there by
+     * hand, as finished, and returns whether it did. Its hash is checked against
+     * [Sdl3Release.PINNED_SHA256], so a version without a pin is always downloaded.
+     */
+    private fun adoptAar(prefix: File, target: String, version: String, sha256: String, log: (String) -> Unit): Boolean {
+        val aar = File(prefix, Sdl3Release.aarName(version))
+        val pinned = Sdl3Release.PINNED_SHA256[aar.name]
+        val adopted = target == Sdl3Release.ANDROID && pinned != null && aar.isFile && sha256Of(aar) == pinned
+        if (adopted) {
+            File(prefix, MARKER).writeText(sha256)
+            log("SDL3 $version for $target is already in $prefix")
+        }
+        return adopted
     }
 
     /** Downloads [url] into [archive]; a file whose SHA-256 is not [sha256] is deleted and fails the build. */
@@ -287,6 +309,17 @@ internal object Sdl3Fetcher {
                 run(listOf("hdiutil", "detach", mount.path, "-force", "-quiet"))
             }
             mount.delete()
+        }
+    }
+
+    /** Copies the `.aar` out of SDL's Android package into [staging]; nothing else of the package is used. */
+    private fun unpackAar(archive: File, staging: File, version: String) {
+        val name = Sdl3Release.aarName(version)
+        ZipInputStream(archive.inputStream().buffered()).use { zip ->
+            while (true) {
+                val entry = zip.nextEntry ?: break
+                if (entry.name == name) Files.copy(zip, File(staging, name).toPath())
+            }
         }
     }
 

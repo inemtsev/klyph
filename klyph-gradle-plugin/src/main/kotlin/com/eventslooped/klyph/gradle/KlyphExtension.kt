@@ -3,6 +3,7 @@ package com.eventslooped.klyph.gradle
 import org.gradle.api.Action
 import org.gradle.api.file.Directory
 import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.file.RegularFile
 import org.gradle.api.file.ProjectLayout
 import org.gradle.api.model.ObjectFactory
 import org.gradle.api.provider.ListProperty
@@ -192,6 +193,32 @@ public abstract class KlyphExtension @Inject constructor(
         val slice = Sdl3Locator.xcframeworkSlice(target)
         return layout.dir(providers.provider { locatedSdl3Xcframework?.resolve(slice) })
     }
+
+    /**
+     * The folder of the same SDL3 that holds its library for the host, for native code of your
+     * own that links against it: `lib/`, or on Linux also `lib64/` or `lib/<architecture>-linux-gnu/`.
+     * It has a value when [sdl3IncludeDir] has one and the folder belongs to the host's SDL3,
+     * which in a cross build (the host is not among [configuredTargets]) it may not.
+     */
+    public val sdl3LibraryDir: Provider<Directory> = layout.dir(
+        providers.provider { locatedSdl3?.let { Sdl3Locator.libraryDir(it, hostTarget.get()) } },
+    )
+
+    /**
+     * Returns the `.aar` of SDL's Android package, which holds SDL's headers and `libSDL3.so` for
+     * each ABI, for native code of your own built for Android. The Gradle property `sdl3.android`
+     * names one; without it the root project's task `fetchSdl3Android`, registered by the first
+     * call, copies the one in SDL's release of [sdl3Version] into the Gradle user home, and the
+     * returned provider carries that task, so whatever reads it runs after the download.
+     *
+     * The version is read at the call, so call this after setting [sdl3Version].
+     *
+     * @throws org.gradle.api.GradleException if `sdl3.android` names a file that is not SDL's `.aar`.
+     */
+    public fun sdl3AndroidAar(): Provider<RegularFile> = locateSdl3Android()
+
+    /** Does the work of [sdl3AndroidAar]; the plugin sets it once it is applied. */
+    internal var locateSdl3Android: () -> Provider<RegularFile> = { error("The klyph plugin is not applied.") }
 
     /** The SDL3 prefix the plugin settled on for the desktop targets, set once it has located SDL3. */
     internal var locatedSdl3: File? = null
