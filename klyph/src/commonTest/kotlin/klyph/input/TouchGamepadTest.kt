@@ -5,7 +5,6 @@ import klyph.app.Haptics
 import klyph.app.HapticsStart
 import klyph.app.PAD_TAP_STRENGTH
 import klyph.app.tapOnPressesOf
-import klyph.event.Events
 import klyph.event.FingerMoved
 import klyph.event.FingerPressed
 import klyph.event.GamepadButtonPressed
@@ -13,7 +12,6 @@ import klyph.event.GamepadButtonReleased
 import klyph.event.GamepadConnected
 import klyph.event.GamepadDisconnected
 import klyph.event.MouseButtonPressed
-import klyph.math.Rect
 import klyph.math.Vec2
 import klyph.math.length
 import klyph.platform.FingerId
@@ -24,16 +22,12 @@ import klyph.platform.KeyCode
 import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.platform.Scancode
-import klyph.render.Camera
-import klyph.render.ScreenMapping
-import klyph.render.lookAt
 import kotlin.math.abs
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotEquals
-import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -45,36 +39,7 @@ import kotlin.test.assertTrue
  * size layout puts the left stick's home at (88, 312), the right stick's at (532, 312), beside the
  * diamond whose SOUTH button is at (696, 346), and START at (756, 44).
  */
-class TouchGamepadTest {
-    private val events = Events()
-    private val camera = Camera(zoom = 1f, viewportWidth = 800f, viewportHeight = 400f).apply { lookAt(400f, 200f) }
-    private val screen = ScreenMapping().apply {
-        update(pixelWidth = 800, pixelHeight = 400, pixelDensity = 1f, area = Rect(0f, 0f, 800f, 400f))
-    }
-    private var input = Input(events, touchSimulation = TouchSimulation.MOUSE, screen = screen)
-    private val pad get() = input.touchGamepad
-
-    private val twinSticks = touchGamepadSpecOf {
-        leftStick()
-        rightStick()
-        button(GamepadButton.SOUTH, label = "JUMP")
-        button(GamepadButton.START)
-    }
-
-    /** The top scene's declaration, handed to the pad at the start of every frame. */
-    private var sceneSpec: TouchGamepadSpec? = null
-
-    /** Runs one frame's input update with [platformEvents], as `FrameIntake` does. */
-    private fun frame(vararg platformEvents: PlatformEvent) = frameOf(platformEvents)
-
-    private fun frameOf(platformEvents: Array<out PlatformEvent>) {
-        events.endFrame()
-        input.beginFrame()
-        pad.declare(sceneSpec, input.lastUsedDevice)
-        for (event in platformEvents) input.handle(event)
-        input.endFrame(camera)
-    }
-
+class TouchGamepadTest : TouchGamepadHarness() {
     /** Runs one fixed step and returns what [read] answers inside it. */
     private fun <T> step(read: () -> T): T {
         input.beginFixedStep()
@@ -85,10 +50,6 @@ class TouchGamepadTest {
         }
     }
 
-    private fun down(id: Int, x: Float, y: Float) = PlatformEvent.FingerDown(FingerId(id.toULong()), x = x, y = y)
-
-    private fun move(id: Int, x: Float, y: Float) = PlatformEvent.FingerMoved(FingerId(id.toULong()), x = x, y = y, dx = 0f, dy = 0f)
-
     private fun up(id: Int, x: Float, y: Float) = PlatformEvent.FingerUp(FingerId(id.toULong()), x = x, y = y)
 
     private fun cancel(id: Int, x: Float, y: Float) = PlatformEvent.FingerCancelled(FingerId(id.toULong()), x = x, y = y)
@@ -97,13 +58,6 @@ class TouchGamepadTest {
         val list = mutableListOf<T>()
         events.forEach<T> { list += it }
         return list
-    }
-
-    /** Declares [spec] for the app and runs a frame, which shows it. Returns its gamepad. */
-    private fun show(spec: TouchGamepadSpec = twinSticks): Gamepad {
-        pad.appSpec = spec
-        frame()
-        return checkNotNull(pad.gamepadOrNull)
     }
 
     private fun assertNear(expected: Float, actual: Float, message: String? = null) =
@@ -620,36 +574,5 @@ class TouchGamepadTest {
             }
         }
         assertFailsWith<IllegalArgumentException> { touchGamepadSpecOf { button(GamepadButton.SOUTH, label = " ") } }
-    }
-
-    @Test
-    fun aShownPadWithMovingThumbsAllocatesNothing() {
-        input = Input(events, touchSimulation = TouchSimulation.MOUSE, mouseEmulation = MouseEmulation.NONE, screen = screen)
-        val gamepad = show()
-        frame(down(1, 150f, 250f), down(2, 550f, 150f), down(3, 696f, 346f))
-        val frames = 2_000
-        val there = arrayOf<PlatformEvent>(move(1, 170f, 260f), move(2, 530f, 170f), move(3, 700f, 350f))
-        val back = arrayOf<PlatformEvent>(move(1, 150f, 250f), move(2, 550f, 150f), move(3, 696f, 346f))
-        var sum = 0f
-        fun moving() {
-            repeat(frames) { index ->
-                frameOf(if (index % 2 == 0) there else back)
-                sum += gamepad.axis(GamepadAxis.LEFT_X) + gamepad.axis(GamepadAxis.RIGHT_Y)
-                if (gamepad.isDown(GamepadButton.SOUTH)) sum += 1f
-            }
-        }
-        val finger = input.fingers[0]
-        fun publishing() {
-            repeat(frames) {
-                events.endFrame()
-                repeat(3) { events.publish(klyph.event.FingerMoved(finger, x = 1f, y = 1f, dx = 0f, dy = 0f)) }
-            }
-        }
-        moving()
-        publishing()
-        val eventCount = allocationsOf { publishing() }
-        val count = allocationsOf { moving() } - eventCount
-        assertEquals(0L, count, "$frames frames with three thumbs moving made $count objects beyond their finger events.")
-        assertNotNull(sum)
     }
 }

@@ -1,3 +1,6 @@
+// The internal expect functions that do Sdl's native work are kept in its file, beside the object that calls them.
+@file:Suppress("TooManyFunctions")
+
 package klyph.platform
 
 import klyph.KlyphException
@@ -43,6 +46,14 @@ internal fun sdlErrorText(): String = platformSdlErrorOrNull().orEmpty().trim().
  * exposes that fact.
  */
 public object Sdl {
+    /**
+     * Whether the player of the system this program was built for holds a touch screen: `true` on
+     * iOS and Android, `false` on a desktop.
+     */
+    @KlyphPlatformApi
+    public val isTouchFirst: Boolean
+        get() = platformIsTouchFirst()
+
     /**
      * Starts the given [subsystems] in addition to those already running; SDL counts each
      * subsystem separately, so the call may be repeated for different subsystems. Start video
@@ -128,6 +139,9 @@ public object Sdl {
      */
     public fun environmentVariable(name: String): String? = platformEnvironmentVariableOrNull(name)
 }
+
+/** Returns the value of [Sdl.isTouchFirst]. */
+internal expect fun platformIsTouchFirst(): Boolean
 
 /** Returns SDL's error text as SDL holds it, or `null` when SDL gives none. */
 internal expect fun platformSdlErrorOrNull(): String?

@@ -1,5 +1,7 @@
 package klyph.tiles
 
+import kotlin.jvm.JvmInline
+
 /**
  * One cell of a tile layer: which tile of the [TileSet] it shows, by [id], and whether that tile
  * is mirrored or turned. [Tile.EMPTY] is a cell with no tile, which draws nothing and is never
@@ -18,6 +20,7 @@ package klyph.tiles
  *
  * @sample samples.tiles.Tiles.tile
  */
+@JvmInline
 public value class Tile internal constructor(internal val bits: Int) {
     /**
      * Index of the tile in its tile set, from 0, without the flips; -1 for [Tile.EMPTY]. Two tiles

@@ -1,10 +1,5 @@
-@file:OptIn(ObsoleteWorkersApi::class)
-
 package klyph.audio
 
-import kotlin.native.concurrent.ObsoleteWorkersApi
-import kotlin.native.concurrent.TransferMode
-import kotlin.native.concurrent.Worker
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -121,70 +116,5 @@ class CommandRingTest {
         assertSame(a, ring.pollOrNull())
         assertSame(b, ring.pollOrNull())
         assertNull(ring.pollOrNull())
-    }
-
-    @Test
-    fun anotherThreadPushesAMillionCommandsInOrder() {
-        val ring = CommandRing()
-        val worker = Worker.start(name = "ring producer")
-        try {
-            val done = worker.execute(TransferMode.SAFE, { ring }) { producer ->
-                var sequence = 0
-                var refused = 0L
-                while (sequence < STRESS_COUNT) {
-                    if (producer.push(1, int0 = sequence, float0 = sequence.toFloat(), reference = producer)) {
-                        sequence++
-                    } else {
-                        refused++
-                    }
-                }
-                refused
-            }
-            var expected = 0
-            var mismatches = 0
-            val consumer = CommandConsumer { r, row ->
-                if (r.int0At(row) != expected || r.referenceAt(row) !== r) mismatches++
-                expected++
-            }
-            while (expected < STRESS_COUNT) ring.drain(consumer)
-            done.result
-            assertEquals(0, mismatches)
-            assertEquals(STRESS_COUNT, expected)
-            assertEquals(0, ring.size)
-        } finally {
-            worker.requestTermination().result
-        }
-    }
-
-    private companion object {
-        const val STRESS_COUNT = 1_000_000
-    }
-}
-
-/** A stream of constant frames that counts how often it is closed and rewound. */
-internal class CountingStream(
-    override val channels: Int = 2,
-    override val sampleRate: Int = 48_000,
-    private val frames: Int = Int.MAX_VALUE,
-    private val value: Float = 1f,
-) : PcmStream {
-    var closes = 0
-    var rewinds = 0
-    private var position = 0
-
-    override fun read(output: FloatArray, frames: Int): Int {
-        val count = minOf(frames, this.frames - position)
-        output.fill(value, 0, count * channels)
-        position += count
-        return count
-    }
-
-    override fun rewind() {
-        rewinds++
-        position = 0
-    }
-
-    override fun close() {
-        closes++
     }
 }

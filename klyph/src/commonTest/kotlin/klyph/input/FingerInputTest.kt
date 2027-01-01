@@ -1,6 +1,5 @@
 package klyph.input
 
-import klyph.event.Events
 import klyph.event.FingerMoved
 import klyph.event.FingerPressed
 import klyph.event.FingerReleased
@@ -14,43 +13,19 @@ import klyph.platform.KeyCode
 import klyph.platform.MouseButton
 import klyph.platform.PlatformEvent
 import klyph.platform.Scancode
-import klyph.render.Camera
-import klyph.render.ScreenMapping
-import klyph.render.update
+import klyph.platform.Sdl
 import klyph.render.lookAt
-import kotlin.experimental.ExperimentalNativeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlin.time.Duration
 
 /**
  * Fingers and the device the player used last, driven as the frame loop drives [Input];
  * [MouseEmulationTest] covers the mouse they drive.
  */
-class FingerInputTest {
-    private val events = Events()
-    private val camera = Camera(zoom = 1f, viewportWidth = 800f, viewportHeight = 600f).apply { lookAt(400f, 300f) }
-    /** The window, 800 by 600 points at density 1, mapped onto screen units that are points. */
-    private val screen = ScreenMapping().apply { update(pixelWidth = 800, pixelHeight = 600, pixelDensity = 1f) }
-    private var input = Input(events, screen = screen)
-
-    /** The platform's clock for the events of the next [frame], which counts the clicks of the mouse a finger drives. */
-    private var now = Duration.ZERO
-
-    /** Runs one frame's input update with [platformEvents], dropping the last frame's events first, as `FrameIntake` does. */
-    private fun frame(vararg platformEvents: PlatformEvent) = frameOf(platformEvents)
-
-    /** Runs one frame as [frame] does, with an array made beforehand, so the call makes no object. */
-    private fun frameOf(platformEvents: Array<out PlatformEvent>) {
-        events.endFrame()
-        input.beginFrame()
-        for (event in platformEvents) input.handle(event, now)
-        input.endFrame(camera)
-    }
-
+class FingerInputTest : FingerInputHarness() {
     /** Runs one fixed step and returns what [read] answers inside it. */
     private fun <T> step(read: () -> T): T {
         input.beginFixedStep()
@@ -60,11 +35,6 @@ class FingerInputTest {
             input.endFixedStep()
         }
     }
-
-    private fun down(id: Int, x: Float, y: Float) = PlatformEvent.FingerDown(FingerId(id.toULong()), x = x, y = y)
-
-    private fun move(id: Int, x: Float, y: Float, dx: Float, dy: Float) =
-        PlatformEvent.FingerMoved(FingerId(id.toULong()), x = x, y = y, dx = dx, dy = dy)
 
     private fun up(id: Int, x: Float, y: Float) = PlatformEvent.FingerUp(FingerId(id.toULong()), x = x, y = y)
 
@@ -263,10 +233,9 @@ class FingerInputTest {
         assertTrue(published<FingerPressed>().isEmpty())
     }
 
-    @OptIn(ExperimentalNativeApi::class)
     @Test
     fun theLastUsedDeviceStartsWithThePlatform() {
-        val phone = Platform.osFamily == OsFamily.IOS
+        val phone = Sdl.isTouchFirst
         assertEquals(if (phone) InputDevice.TOUCH else InputDevice.KEYBOARD_MOUSE, Input().lastUsedDevice)
         assertEquals(InputDevice.TOUCH, Input(touchSimulation = TouchSimulation.MOUSE).lastUsedDevice)
     }
@@ -316,62 +285,5 @@ class FingerInputTest {
         frame(PlatformEvent.GamepadAxisMoved(pad, GamepadAxis.RIGHT_X, 0f), PlatformEvent.GamepadAxisMoved(pad, GamepadAxis.RIGHT_Y, 0f))
         frame(PlatformEvent.GamepadAxisMoved(pad, GamepadAxis.RIGHT_X, -0.7f))
         assertEquals(InputDevice.GAMEPAD, input.lastUsedDevice, "Back inside and out again counts.")
-    }
-
-    /**
-     * Frames with fingers held, read every frame, and frames with fingers moving make no object in
-     * [Input] beyond the [FingerMoved] events, whose cost the same publishing alone gives. The count
-     * is the garbage collector's, as in klyph-physics' `AllocationTest`. The mouse emulation is off,
-     * since the mouse makes its own vectors when it moves, as a real mouse does.
-     */
-    @Test
-    fun heldAndMovingFingersAllocateNothing() {
-        input = Input(events, mouseEmulation = MouseEmulation.NONE, screen = screen)
-        frame(down(1, 10f, 10f), down(2, 20f, 20f), down(3, 30f, 30f))
-        val frames = 2_000
-        val none = emptyArray<PlatformEvent>()
-        var pressedInStep = 0
-        fun held() {
-            repeat(frames) {
-                frameOf(none)
-                input.beginFixedStep()
-                if (input.fingers[0].isJustPressed) pressedInStep++
-                input.endFixedStep()
-                for (i in 0 until input.fingers.size) {
-                    val finger = input.fingers[i]
-                    finger.position
-                    finger.worldPosition
-                    finger.delta
-                }
-            }
-        }
-        held()
-        val heldCount = allocationsOf { held() }
-        assertTrue(heldCount < frames / 10, "$frames frames with fingers held made $heldCount objects.")
-
-        val there = Array(3) { move(it + 1, 100f, 100f, 1f, 1f) }
-        val back = Array(3) { move(it + 1, 10f, 10f, -1f, -1f) }
-        fun moving() {
-            repeat(frames) { index ->
-                frameOf(if (index % 2 == 0) there else back)
-                input.beginFixedStep()
-                if (input.fingers[0].isJustPressed) pressedInStep++
-                input.endFixedStep()
-            }
-        }
-        val finger = input.fingers[0]
-        fun publishing() {
-            repeat(frames) {
-                events.endFrame()
-                repeat(3) { events.publish(FingerMoved(finger, x = 1f, y = 1f, dx = 1f, dy = 1f)) }
-            }
-        }
-        moving()
-        publishing()
-        val events = allocationsOf { publishing() }
-        val movingCount = allocationsOf { moving() } - events
-        assertTrue(movingCount < frames / 10, "$frames frames with three fingers moving made $movingCount objects beyond their events.")
-        // The touches of the first frame, which ran no step, reached the first step and no other.
-        assertEquals(1, pressedInStep)
     }
 }

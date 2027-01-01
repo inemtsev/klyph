@@ -1,46 +1,28 @@
 package klyph.app
 
+import klyph.math.Rect
 import klyph.platform.Color
 import klyph.render.Canvas
 import klyph.render.DesignSize
 import klyph.render.DrawSpace
+import klyph.render.SPRITE_RECORD_FLOATS
 import klyph.render.ScaleMode
 import klyph.render.ScreenMapping
-import klyph.math.Rect
-import klyph.render.update
-import klyph.render.SPRITE_RECORD_FLOATS
 import klyph.render.Texture
+import klyph.render.update
 import klyph.text.BuiltInFont
 import kotlin.math.abs
-import kotlin.native.runtime.GC
-import kotlin.native.runtime.NativeRuntimeApi
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlin.time.Duration.Companion.hours
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.Duration.Companion.nanoseconds
 
 class DebugOverlayTest {
     private val builtIn = BuiltInFont.over(Texture(BuiltInFont.ATLAS_WIDTH, BuiltInFont.ATLAS_HEIGHT))
     private val font = builtIn.font
-
-    /** Returns stats as if the loop had published one frame with these timings and counts. */
-    private fun publishedStats(): FrameStats {
-        val stats = FrameStats()
-        stats.add(Phase.FIXED_UPDATE.ordinal, 1_250_000)
-        stats.add(Phase.UPDATE.ordinal, 300_000)
-        stats.add(Phase.LATE_UPDATE.ordinal, 6_000)
-        stats.add(Phase.RENDER.ordinal, 2_004_999)
-        stats.add(FrameStats.PROPAGATION, 50_000)
-        stats.add(FrameStats.EXTRACTION, 400_000)
-        stats.add(FrameStats.RECORDING, 123_456)
-        stats.entityCount = 1234
-        stats.publish(totalNanos = 16_000_000, fixedStepCount = 2, spriteCount = 100_000, drawCallCount = 3, collisionPairCount = 0, particleCount = 0)
-        return stats
-    }
 
     @Test
     fun writesAlignedLinesFromStats() {
@@ -233,59 +215,6 @@ class DebugOverlayTest {
         assertTrue(abs(panelTop - 8f * screen.scaleY) < 0.01f, "Panel top $panelTop.")
         assertTrue(abs(panelWidth - 624f * screen.scaleX) < 0.01f, "Panel width $panelWidth, side by side.")
         assertTrue(screen.scaleX != screen.scaleY, "STRETCH scales the axes apart here.")
-    }
-
-    /**
-     * Drawing the overlay, with and without a design size, makes no object once its buffers have
-     * grown. The count is the garbage collector's, as in klyph-physics' `AllocationTest`; the
-     * drawing needs no window, only the quads it queues.
-     */
-    @Test
-    fun drawAllocatesNothingOnceTheBuffersHaveGrown() {
-        val screen = ScreenMapping(DesignSize(320, 180, ScaleMode.FIT))
-        screen.update(pixelWidth = 1280, pixelHeight = 800, pixelDensity = 2f)
-        val stats = publishedStats()
-        val canvas = Canvas(builtIn.whitePixel)
-        val frames = 2_000
-        for (overlay in listOf(DebugOverlay(), DebugOverlay(screen))) {
-            overlay.record(10.milliseconds)
-            fun drawFrames() {
-                repeat(frames) {
-                    canvas.open()
-                    overlay.draw(canvas, font, stats, fixedDelta = 16.milliseconds, voices = 3, left = 4f, top = 2f, width = 500f)
-                    canvas.finish()
-                }
-            }
-            drawFrames()
-            val count = allocationsOf { drawFrames() }
-            assertTrue(count < frames / 10, "$frames frames of $overlay made $count objects.")
-        }
-    }
-
-    @OptIn(NativeRuntimeApi::class, ExperimentalStdlibApi::class)
-    private fun allocationsOf(block: () -> Unit): Long {
-        val interval = GC.regularGCInterval
-        val target = GC.targetHeapBytes
-        val autotune = GC.autotune
-        GC.autotune = false
-        GC.regularGCInterval = 24.hours
-        GC.targetHeapBytes = 1L shl 34
-        try {
-            GC.collect()
-            val before = checkNotNull(GC.lastGCInfo)
-            val keptBefore = before.sweepStatistics.values.sumOf { it.keptCount }
-            block()
-            GC.collect()
-            val after = checkNotNull(GC.lastGCInfo)
-            assertTrue(after.epoch == before.epoch + 1, "A collection ran while the block did, so it allocated.")
-            val swept = after.sweepStatistics.values.sumOf { it.sweptCount }
-            val keptAfter = after.sweepStatistics.values.sumOf { it.keptCount }
-            return swept + (keptAfter - keptBefore)
-        } finally {
-            GC.regularGCInterval = interval
-            GC.targetHeapBytes = target
-            GC.autotune = autotune
-        }
     }
 
     @Test

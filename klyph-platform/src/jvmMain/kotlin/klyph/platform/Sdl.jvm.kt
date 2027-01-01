@@ -1,5 +1,8 @@
 package klyph.platform
 
+// The JVM target is Android's, whose player holds the screen.
+internal actual fun platformIsTouchFirst(): Boolean = true
+
 internal actual fun platformSdlErrorOrNull(): String? = jniNotYet()
 
 internal actual fun platformSetMainReady(): Unit = jniNotYet()

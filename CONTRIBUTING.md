@@ -8,8 +8,8 @@ into the pull request description and tick each item.
 
 Every public declaration gets KDoc, and every public function with non-trivial behavior gets a
 `@sample` that points at a function in `samples/src/nativeTest/kotlin`, or in
-`samples/src/commonTest/kotlin` for a declaration in `commonMain`. Samples compile and run
-as tests, so a sample that stops matching the code fails the build.
+`samples/src/commonTest/kotlin` for a declaration in `klyph-platform`'s `commonMain`. Samples
+compile and run as tests, so a sample that stops matching the code fails the build.
 
 Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for every change a user of the
 engine or the plugin would notice.
@@ -83,13 +83,14 @@ opting the game in.
   `-Psdl3.xcframework=<path>`.
 - [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross), only to change a shader.
   Without it the build uses the checked-in compiled shaders and prints a warning. Commit the
-  regenerated `klyph/src/nativeMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
+  regenerated `klyph/src/commonMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
 
 ## Build and test
 
 ```
 ./gradlew check                        # every module's tests and samples, and the interop rule
 ./gradlew :klyph:macosArm64Test        # one module's tests on the host target
+./gradlew :klyph:jvmTest               # klyph's or klyph-platform's shared tests on the JVM
 ./gradlew -p klyph-gradle-plugin check # the Gradle plugin's unit and TestKit tests
 ./gradlew -p tools/detekt-rules check  # the tests of klyph's own detekt rules
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
@@ -97,9 +98,11 @@ opting the game in.
 
 Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
 `check` after changing them. Engine tests live in
-`klyph/src/nativeTest/kotlin`, `klyph-platform/src/nativeTest/kotlin` and
-`klyph-physics/src/nativeTest/kotlin` (those of `klyph-platform`'s shared code in
-`klyph-platform/src/commonTest/kotlin`, which also run on the JVM), samples in
+`klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin`, both of which also run on
+the JVM, and `klyph-physics/src/nativeTest/kotlin`; those of `klyph` and `klyph-platform` that need
+Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a
+`klyph-platform` function with no JVM actual yet goes on the list in `klyph/build.gradle.kts` that
+leaves it out of the JVM run. Samples are in
 `samples/src/nativeTest/kotlin` and `samples/src/commonTest/kotlin`, and the plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.

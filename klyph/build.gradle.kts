@@ -8,17 +8,45 @@ description = "A 2D game engine in pure Kotlin/Native on SDL3 and SDL_GPU."
 kotlin {
     explicitApi()
 
+    // The whole engine is in commonMain, which also builds for the JVM.
+    klyphJvm()
+
     sourceSets {
         // The engine is the one caller of the platform plumbing; games never opt in.
         all {
             languageSettings.optIn("klyph.platform.KlyphPlatformApi")
         }
-        nativeMain.dependencies {
+        commonMain.dependencies {
             api(project(":klyph-platform"))
         }
-        nativeTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
+    }
+}
+
+// The JVM target has no platform code yet: klyph-platform's JVM actuals call jniNotYet(). The tests
+// that reach one are left out of the JVM run and still run on Kotlin/Native. Take each out of this
+// list when its function is implemented.
+tasks.named<Test>("jvmTest") {
+    filter {
+        // Files.basePath, the folder next to the program that Assets and Storage read under. Every
+        // test in these classes reaches it, through the class's own fixtures.
+        excludeTestsMatching("klyph.app.AssetsTest")
+        excludeTestsMatching("klyph.app.AtlasTest")
+        excludeTestsMatching("klyph.app.StorageTest")
+        excludeTestsMatching("klyph.tiles.TiledLoaderTest")
+        // Vorbis decoding.
+        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggKeepsItsOwnCopyOfTheBytes")
+        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggReadsTheFormatAndLength")
+        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggRejectsDataThatIsNotOggVorbis")
+        excludeTestsMatching("klyph.audio.MusicTrackTest.oggStreamReadsTheSameFramesAsVorbisStream")
+        excludeTestsMatching("klyph.audio.MusicTrackTest.oggTrackPlaysThroughTheRendererAndItsStreamIsClosedAtTheEnd")
+        // WAV decoding.
+        excludeTestsMatching("klyph.audio.SoundTest.decodedWavPlaysThroughTheRenderer")
+        // The scancode the keyboard layout gives a key code.
+        excludeTestsMatching("klyph.input.InputTest.keyCodeAxisCombinesTwoKeysByLabel")
+        excludeTestsMatching("klyph.input.InputTest.keyCodeQueriesGoThroughTheScancode")
     }
 }
 
@@ -33,7 +61,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     sources.from(fileTree("src/shaders") { include("*.hlsl") })
     tool.set(shadercrossPath)
     packageName.set("klyph.render.generated")
-    output.set(file("src/nativeMain/kotlin/klyph/render/generated/Shaders.kt"))
+    output.set(file("src/commonMain/kotlin/klyph/render/generated/Shaders.kt"))
     workDir.set(layout.buildDirectory.dir("shaders"))
     // Plain locals only: the configuration cache cannot serialize references to the build script.
     val toolFile = file(shadercrossPath)
@@ -45,7 +73,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     }
 }
 
-// Everything that reads src/nativeMain runs after the shaders are generated into it: the Kotlin
+// Everything that reads src/commonMain runs after the shaders are generated into it: the Kotlin
 // compilations of every target, the shared metadata compilation, the published sources jars and
 // Dokka (which otherwise fails Gradle's dependency validation when `check` and `dokkaGenerate`
 // run in one invocation).

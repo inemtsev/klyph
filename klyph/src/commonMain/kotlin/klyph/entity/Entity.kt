@@ -1,5 +1,7 @@
 package klyph.entity
 
+import kotlin.jvm.JvmInline
+
 /**
  * Identifies an entity in a [World] by a slot [index] and a [generation] that changes when the
  * slot is reused, so a stale handle never aliases a new entity. How the two are packed is not
@@ -7,6 +9,7 @@ package klyph.entity
  *
  * @sample samples.entity.Components.entity
  */
+@JvmInline
 public value class Entity @PublishedApi internal constructor(@PublishedApi internal val raw: Long) {
     /** Slot index inside the world. Stable while the entity is alive. */
     public val index: Int get() = raw.toInt()

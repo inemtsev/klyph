@@ -1,5 +1,6 @@
 package klyph.platform
 
+import kotlin.experimental.ExperimentalNativeApi
 import kotlinx.cinterop.toKString
 import sdl3.SDL_Delay
 import sdl3.SDL_GetError
@@ -7,6 +8,9 @@ import sdl3.SDL_Init
 import sdl3.SDL_Quit
 import sdl3.SDL_SetMainReady
 import sdl3.SDL_getenv
+
+@OptIn(ExperimentalNativeApi::class)
+internal actual fun platformIsTouchFirst(): Boolean = Platform.osFamily == OsFamily.IOS
 
 internal actual fun platformSdlErrorOrNull(): String? = SDL_GetError()?.toKString()
 

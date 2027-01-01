@@ -1,6 +1,5 @@
 package klyph.app
 
-import kotlin.math.nextDown
 import kotlin.time.Duration
 
 /**
@@ -51,6 +50,7 @@ internal class FixedStepper(private val fixedDelta: Duration, private val maxSte
 
     private companion object {
         /** The largest `Float` below 1, the cap of [alpha]. */
-        val LAST_FRACTION: Float = 1f.nextDown()
+        // By its bits, because the common standard library has no Float.nextDown.
+        val LAST_FRACTION: Float = Float.fromBits(1f.toRawBits() - 1)
     }
 }
