@@ -543,10 +543,13 @@ internal expect fun platformCreateBuffer(device: Long, usage: BufferUsage, sizeI
 /** Frees the buffer at [buffer]. */
 internal expect fun platformReleaseBuffer(device: Long, buffer: Long)
 
-/** Copies [bytes] into the transfer buffer at [buffer] from byte [offset], and returns whether SDL could map it. */
+/** Copies [bytes], at least one, into the transfer buffer at [buffer] from byte [offset], and returns whether SDL could map it. */
 internal expect fun platformWriteBytes(device: Long, buffer: Long, bytes: ByteArray, offset: Int, cycle: Cycle): Boolean
 
-/** Copies the first [count] floats of [floats] into the transfer buffer at [buffer], and returns whether SDL could map it. */
+/**
+ * Copies the first [count] floats of [floats], at least one, into the transfer buffer at [buffer], and returns whether
+ * SDL could map it.
+ */
 internal expect fun platformWriteFloats(device: Long, buffer: Long, floats: FloatArray, count: Int, cycle: Cycle): Boolean
 
 /** Returns the address of a new [width] by [height] 2D texture, or 0 when SDL cannot create it. */
