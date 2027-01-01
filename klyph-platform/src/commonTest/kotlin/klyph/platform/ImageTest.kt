@@ -5,6 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class ImageTest {
@@ -53,6 +54,13 @@ class ImageTest {
         assertFailsWith<IllegalArgumentException> { Image(0, 1) }
         assertFailsWith<IllegalArgumentException> { Image(1, -1) }
         assertFailsWith<IllegalArgumentException> { Image(65536, 65536) }
+    }
+
+    @Test
+    fun decodeRefusesEmptyData() {
+        val e = assertFailsWith<ImageException> { Image.decode(byteArrayOf()) }
+        assertEquals("Image data could not be decoded: data is empty.", e.message)
+        assertNull(Image.decodeOrNull(byteArrayOf()))
     }
 
     @Test

@@ -25,13 +25,7 @@ internal actual fun platformClearFullscreenMode(window: Long): Boolean = jniNotY
 
 internal actual fun platformSetFullscreen(window: Long, fullscreen: Boolean): Boolean = jniNotYet()
 
-internal actual fun platformAllocateRect(): Long = jniNotYet()
-
-internal actual fun platformFreeRect(rect: Long): Unit = jniNotYet()
-
-internal actual fun platformReadSafeArea(window: Long, rect: Long): Boolean = jniNotYet()
-
-internal actual fun platformRectValue(rect: Long, index: Int): Int = jniNotYet()
+internal actual fun platformWindowSafeArea(window: Long, index: Int): Int = jniNotYet()
 
 internal actual fun platformIsCursorVisible(): Boolean = jniNotYet()
 
