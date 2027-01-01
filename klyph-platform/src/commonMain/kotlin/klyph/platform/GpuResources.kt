@@ -321,12 +321,14 @@ public fun GpuDevice.unmap(buffer: TransferBuffer) {
 
 /**
  * Copies [bytes] into [buffer] at byte [offset]. Convenient for one-off uploads such as texture
- * pixels; per-frame data should be written through [map] instead to avoid the extra copy.
+ * pixels; per-frame data should be written through [map] instead to avoid the extra copy. Empty
+ * [bytes] write nothing.
  *
  * @throws SdlException if mapping fails.
  */
 @KlyphPlatformApi
 public fun GpuDevice.write(buffer: TransferBuffer, bytes: ByteArray, offset: Int = 0, cycle: Cycle = Cycle.KEEP) {
+    if (bytes.isEmpty()) return
     if (!platformWriteBytes(address, buffer.address, bytes, offset, cycle)) sdlFailure("SDL_MapGPUTransferBuffer")
 }
 
