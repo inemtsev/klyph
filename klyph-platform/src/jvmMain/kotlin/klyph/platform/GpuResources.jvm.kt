@@ -57,8 +57,10 @@ internal actual fun platformMapTransferBuffer(device: Long, buffer: Long, cycle:
 
 internal actual fun platformUnmapTransferBuffer(device: Long, buffer: Long): Unit = jniNotYet()
 
+/** Stores into the array, inline so that [MappedFloats.set] does it directly, without a call. */
+@Suppress("NOTHING_TO_INLINE")
 @PublishedApi
-internal actual fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
+internal actual inline fun platformSetFloat(memory: MappedMemory, index: Int, value: Float) {
     memory[index] = value
 }
 

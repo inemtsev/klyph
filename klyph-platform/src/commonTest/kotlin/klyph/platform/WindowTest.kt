@@ -7,6 +7,7 @@ import klyph.platform.sdl.SDL_WINDOW_HIGH_PIXEL_DENSITY
 import klyph.platform.sdl.SDL_WINDOW_RESIZABLE
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class WindowTest {
     @Test
@@ -17,6 +18,14 @@ class WindowTest {
     @Test
     fun windowModeToStringIsItsName() {
         assertEquals(listOf("WINDOWED", "FULLSCREEN"), WindowMode.entries.map { it.toString() })
+    }
+
+    @Test
+    fun nonPositiveSizeThrows() {
+        val width = assertFailsWith<IllegalArgumentException> { Window("", width = 0, height = 1) }
+        assertEquals("Window width 0 is not positive.", width.message)
+        val height = assertFailsWith<IllegalArgumentException> { Window("", width = 1, height = -1) }
+        assertEquals("Window height -1 is not positive.", height.message)
     }
 
     @Test
