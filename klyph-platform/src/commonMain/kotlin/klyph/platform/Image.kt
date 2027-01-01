@@ -15,7 +15,8 @@ import kotlin.math.sqrt
  */
 public class ImageException(message: String, cause: Throwable? = null) : KlyphException(message, cause)
 
-private const val BYTES_PER_PIXEL = 4
+/** Bytes of one pixel in [Image.pixels]: red, green, blue and alpha. */
+internal const val BYTES_PER_PIXEL = 4
 
 /**
  * A [width] by [height] grid of RGBA pixels with 8 bits per channel, stored row by row from the
@@ -117,7 +118,7 @@ public class Image(public val width: Int, public val height: Int) {
             onFailure: (reason: String) -> R,
         ): R {
             if (bytes.isEmpty()) return onFailure("data is empty")
-            val result = platformDecodeImage(bytes, channels = BYTES_PER_PIXEL)
+            val result = platformDecodeImage(bytes)
             return if (result is Image) onSuccess(result) else onFailure(result as String)
         }
     }
@@ -514,10 +515,10 @@ internal fun Image.encodePng(): ByteArray =
     platformEncodePng(pixels, width, height) ?: throw ImageException("Image ${width}x$height could not be encoded as PNG.")
 
 /**
- * Decodes a PNG or JPEG file held in [bytes], which is not empty, and returns an [Image] of [channels] bytes per pixel,
- * or the decoder's reason as a [String] when it cannot.
+ * Decodes a PNG or JPEG file held in [bytes], which is not empty, and returns an [Image], expanded to RGBA when the file
+ * has fewer channels, or the decoder's reason as a [String] when it cannot.
  */
-internal expect fun platformDecodeImage(bytes: ByteArray, channels: Int): Any
+internal expect fun platformDecodeImage(bytes: ByteArray): Any
 
 /**
  * Returns the [width] by [height] RGBA pixels of [pixels] encoded as a PNG file, or `null` when the encoder fails.

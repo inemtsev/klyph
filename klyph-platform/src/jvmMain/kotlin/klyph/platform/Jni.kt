@@ -48,8 +48,11 @@ internal object Jni {
 
     external fun createDirectory(path: ByteArray)
 
-    /** Returns the pixels as a `ByteArray` and writes the width and height into [size], or returns the reason as a `String`. */
-    external fun decodeImage(bytes: ByteArray, channels: Int, size: IntArray): Any
+    /**
+     * Returns the pixels as a `ByteArray` of four bytes each and writes the width and height into [size], or returns the
+     * reason as a `String`.
+     */
+    external fun decodeImage(bytes: ByteArray, size: IntArray): Any
 
     external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
 

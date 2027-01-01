@@ -530,9 +530,11 @@ public class EventPump internal constructor(
 
     init {
         if (relay != null && !source.addLifecycleWatch(relay)) {
+            // Read before the closes, so that nothing they call can replace SDL's error text.
+            val message = sdlFailureMessage("SDL_AddEventWatch")
             source.close()
             fingers.close()
-            sdlFailure("SDL_AddEventWatch")
+            throw SdlException(message)
         }
         source.turnOffTouchEmulation()
     }

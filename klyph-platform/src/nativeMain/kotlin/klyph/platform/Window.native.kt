@@ -8,10 +8,8 @@ import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar
 import kotlinx.cinterop.addressOf
 import kotlinx.cinterop.alloc
-import kotlinx.cinterop.free
 import kotlinx.cinterop.memScoped
 import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.toCPointer
 import kotlinx.cinterop.toLong
@@ -87,22 +85,22 @@ internal actual fun platformClearFullscreenMode(window: Long): Boolean = SDL_Set
 internal actual fun platformSetFullscreen(window: Long, fullscreen: Boolean): Boolean =
     SDL_SetWindowFullscreen(window.toCPointer(), fullscreen)
 
-internal actual fun platformAllocateRect(): Long = nativeHeap.alloc<SDL_Rect>().ptr.toLong()
-
-internal actual fun platformFreeRect(rect: Long) {
-    nativeHeap.free(rect.toCPointer<SDL_Rect>()!!.pointed)
+/**
+ * A process-wide native rectangle every read of a window's safe area fills, so a read does not call `malloc`/`free`. SDL
+ * takes window calls on the main thread only, so two reads never run at once.
+ */
+private object WindowScratch {
+    val safeArea = nativeHeap.alloc<SDL_Rect>().zeroed()
 }
 
-internal actual fun platformReadSafeArea(window: Long, rect: Long): Boolean =
-    SDL_GetWindowSafeArea(window.toCPointer(), rect.toCPointer())
-
-internal actual fun platformRectValue(rect: Long, index: Int): Int {
-    val values = rect.toCPointer<SDL_Rect>()!!.pointed
+internal actual fun platformWindowSafeArea(window: Long, index: Int): Int {
+    val area = WindowScratch.safeArea
+    if (!SDL_GetWindowSafeArea(window.toCPointer(), area.ptr)) sdlFailure("SDL_GetWindowSafeArea")
     return when (index) {
-        0 -> values.x
-        1 -> values.y
-        2 -> values.w
-        else -> values.h
+        SAFE_AREA_X -> area.x
+        SAFE_AREA_Y -> area.y
+        SAFE_AREA_WIDTH -> area.w
+        else -> area.h
     }
 }
 

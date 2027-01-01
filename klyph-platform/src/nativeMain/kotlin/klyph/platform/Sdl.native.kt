@@ -9,10 +9,8 @@ import sdl3.SDL_Quit
 import sdl3.SDL_SetMainReady
 import sdl3.SDL_getenv
 
-// A getter, so that this file gets no initializer, which every function in it would have to check.
 @OptIn(ExperimentalNativeApi::class)
-internal actual val platformIsTouchFirst: Boolean
-    get() = Platform.osFamily == OsFamily.IOS
+internal actual fun platformIsTouchFirst(): Boolean = Platform.osFamily == OsFamily.IOS
 
 internal actual fun platformSdlErrorOrNull(): String? = SDL_GetError()?.toKString()
 
