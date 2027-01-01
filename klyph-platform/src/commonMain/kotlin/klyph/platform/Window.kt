@@ -108,9 +108,6 @@ public class Window internal constructor(
     public val pixelDensity: Float
         get() = platformWindowPixelDensity(address).takeIf { it > 0f } ?: 1f
 
-    /** The native rectangle [readSafeArea] fills, so reading the safe area allocates nothing. */
-    private val safeArea = platformAllocateRect()
-
     /**
      * Left edge of the window's safe area, in points from the client area's left edge.
      *
@@ -129,7 +126,7 @@ public class Window internal constructor(
      */
     @KlyphPlatformApi
     public val safeAreaX: Int
-        get() = platformRectValue(readSafeArea(), index = 0)
+        get() = safeAreaValue(SAFE_AREA_X)
 
     /**
      * Top edge of the window's safe area, in points from the client area's top edge; see [safeAreaX].
@@ -139,7 +136,7 @@ public class Window internal constructor(
      */
     @KlyphPlatformApi
     public val safeAreaY: Int
-        get() = platformRectValue(readSafeArea(), index = 1)
+        get() = safeAreaValue(SAFE_AREA_Y)
 
     /**
      * Width of the window's safe area in points; see [safeAreaX].
@@ -149,7 +146,7 @@ public class Window internal constructor(
      */
     @KlyphPlatformApi
     public val safeAreaWidth: Int
-        get() = platformRectValue(readSafeArea(), index = 2)
+        get() = safeAreaValue(SAFE_AREA_WIDTH)
 
     /**
      * Height of the window's safe area in points; see [safeAreaX].
@@ -159,17 +156,15 @@ public class Window internal constructor(
      */
     @KlyphPlatformApi
     public val safeAreaHeight: Int
-        get() = platformRectValue(readSafeArea(), index = 3)
+        get() = safeAreaValue(SAFE_AREA_HEIGHT)
 
     /**
-     * Returns [safeArea] filled with the window's safe area, which is the whole client area when
-     * nothing is covered. SDL fails only for a window it does not know, which an open window
-     * never is, and then this throws [SdlException] rather than return the last read's values.
+     * Returns the value at [index], one of the `SAFE_AREA_*` constants, of the window's safe area, which is the whole
+     * client area when nothing is covered.
      */
-    private fun readSafeArea(): Long {
+    private fun safeAreaValue(index: Int): Int {
         check(!isClosed) { "Window $title is closed." }
-        if (!platformReadSafeArea(address, safeArea)) sdlFailure("SDL_GetWindowSafeArea")
-        return safeArea
+        return platformWindowSafeArea(address, index)
     }
 
     /**
@@ -377,7 +372,6 @@ public class Window internal constructor(
         isClosed = true
         resetCursor()
         platformDestroyWindow(address)
-        platformFreeRect(safeArea)
     }
 
     override fun toString(): String = "Window(title=$title)"
@@ -439,17 +433,19 @@ internal expect fun platformClearFullscreenMode(window: Long): Boolean
 /** Takes [window] into or out of fullscreen, and returns whether SDL could. */
 internal expect fun platformSetFullscreen(window: Long, fullscreen: Boolean): Boolean
 
-/** Returns the address of new native memory for a rectangle, which [platformFreeRect] frees. */
-internal expect fun platformAllocateRect(): Long
+/** The indexes [platformWindowSafeArea] takes, in the order of the fields of SDL's rectangle. */
+internal const val SAFE_AREA_X = 0
+internal const val SAFE_AREA_Y = 1
+internal const val SAFE_AREA_WIDTH = 2
+internal const val SAFE_AREA_HEIGHT = 3
 
-/** Frees the rectangle at [rect]. */
-internal expect fun platformFreeRect(rect: Long)
-
-/** Writes the safe area of [window] into the rectangle at [rect] and returns whether SDL could. Allocates nothing. */
-internal expect fun platformReadSafeArea(window: Long, rect: Long): Boolean
-
-/** Returns a value of the rectangle at [rect]: [index] 0 is x, 1 y, 2 the width and 3 the height. */
-internal expect fun platformRectValue(rect: Long, index: Int): Int
+/**
+ * Returns the value at [index], one of the `SAFE_AREA_*` constants, of the safe area of [window] in points. Allocates
+ * nothing.
+ *
+ * @throws SdlException if SDL cannot report the area, which happens only for a window it does not know.
+ */
+internal expect fun platformWindowSafeArea(window: Long, index: Int): Int
 
 /** Returns whether the cursor is drawn over the program's windows. */
 internal expect fun platformIsCursorVisible(): Boolean
