@@ -3,7 +3,6 @@
 
 package klyph.platform
 
-import cnames.structs.SDL_GPUTexture
 import cnames.structs.SDL_Window
 import kotlinx.cinterop.CPointer
 import kotlinx.cinterop.IntVar
@@ -41,13 +40,6 @@ import kotlin.experimental.ExperimentalNativeApi
 /** The native window. */
 internal val Window.handle: CPointer<SDL_Window>
     get() = address.toCPointer()!!
-
-/** The swapchain texture last acquired for this window, or `null` before the first. */
-internal var Window.swapchainTexture: CPointer<SDL_GPUTexture>?
-    get() = swapchainAddress.toCPointer()
-    set(value) {
-        swapchainAddress = value.toLong()
-    }
 
 internal actual fun platformCreateWindow(title: String, width: Int, height: Int, flags: ULong): Long =
     SDL_CreateWindow(title, width, height, flags).toLong()

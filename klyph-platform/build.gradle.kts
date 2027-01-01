@@ -12,6 +12,12 @@ description = "The SDL3, stb_image, stb_image_write and stb_vorbis bindings and 
 kotlin {
     explicitApi()
 
+    // For one internal type, MappedMemory: an expect class that nativeMain actualizes with a pointer and
+    // jvmMain with a FloatArray, so that MappedFloats' stores stay as fast as with a pointer.
+    compilerOptions {
+        freeCompilerArgs.add("-Xexpect-actual-classes")
+    }
+
     // commonMain, the part of the module that needs no interop, also builds for the JVM, which
     // Android will run on. Not published yet (klyph.native).
     jvm {
