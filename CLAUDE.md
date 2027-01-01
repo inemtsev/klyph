@@ -52,8 +52,11 @@ exception: `set` runs once per float of every sprite record, and holding its poi
 made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
 `expect class` that is a pointer (`NativePtr`) in `nativeMain` and a `FloatArray` in `jvmMain`,
 which `unmap` is to copy from; `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
-this one internal type. `AudioDevice`, `EventPump`, `WindowReader` and `MainRunner` are still
-wholly in `nativeMain` (`EventPump.rumbleGamepads` and the finger readers with them). Shared code
+this one internal type. `AudioDevice`'s audio thread stays native: the callback SDL calls, the
+buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, sharing
+with the class only the `AtomicReference` that holds the renderer's first failure. `EventPump`,
+`WindowReader` and `MainRunner` are still wholly in `nativeMain` (`EventPump.rumbleGamepads` and
+the finger readers with them). Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 `python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
 with the native test that holds each constant to cinterop's, so add a name to the script and run
