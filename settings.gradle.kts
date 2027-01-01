@@ -14,6 +14,10 @@ pluginManagement {
 // coordinates; including the build substitutes its jar for them.
 includeBuild("tools/detekt-rules")
 
+// klyph's own Dokka plugin (tools/dokka-plugin), which klyph.docs adds to dokkaPlugin by its
+// coordinates, substituted in the same way.
+includeBuild("tools/dokka-plugin")
+
 dependencyResolutionManagement {
     repositories {
         mavenCentral()

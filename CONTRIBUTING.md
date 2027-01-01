@@ -68,7 +68,7 @@ opting the game in.
 | `sandbox` | Smoke test: opens a window and clears it each frame. |
 | `benchmarks` | Named benchmarks, such as `sprites`, `mixer` and `physics`. |
 | `docs` | The guide pages, rendered into the Dokka site, and in `docs/physics` the physics explainers, read on GitHub. |
-| `tools` | The consumer test, the release secrets script, the SDL3 bump script, the template that becomes `klyph-template`, and `detekt-rules`, klyph's own detekt rules, a separate Gradle build the root settings include. |
+| `tools` | The consumer test, the release secrets script, the SDL3 bump script, the template that becomes `klyph-template`, and two separate Gradle builds the root settings include: `detekt-rules`, klyph's own detekt rules, and `dokka-plugin`, klyph's own Dokka plugin. |
 
 ## Requirements
 
@@ -93,11 +93,12 @@ opting the game in.
 ./gradlew :klyph:jvmTest               # that module's shared tests on the JVM
 ./gradlew -p klyph-gradle-plugin check # the Gradle plugin's unit and TestKit tests
 ./gradlew -p tools/detekt-rules check  # the tests of klyph's own detekt rules
+./gradlew -p tools/dokka-plugin check  # the test of klyph's own Dokka plugin
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
 ```
 
-Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
-`check` after changing them. Engine tests live in
+Run `./gradlew check` and the Gradle plugin's `check` before opening a pull request, and the
+detekt rules' or the Dokka plugin's `check` after changing them. Engine tests live in
 `klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
 `klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
 Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a

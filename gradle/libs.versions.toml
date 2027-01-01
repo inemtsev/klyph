@@ -1,6 +1,6 @@
 # Every third-party version the build declares. The root build reads this file on its own;
-# buildSrc, the klyph-gradle-plugin build and tools/detekt-rules import it in their
-# settings.gradle.kts.
+# buildSrc, the klyph-gradle-plugin build, tools/detekt-rules and tools/dokka-plugin import it
+# in their settings.gradle.kts.
 
 [versions]
 kotlin = "2.4.20"
@@ -14,6 +14,11 @@ detekt = "2.0.0-alpha.6"
 kotlin-gradle-plugin = { module = "org.jetbrains.kotlin:kotlin-gradle-plugin", version.ref = "kotlin" }
 maven-publish-gradle-plugin = { module = "com.vanniktech:gradle-maven-publish-plugin", version.ref = "mavenPublish" }
 dokka-gradle-plugin = { module = "org.jetbrains.dokka:dokka-gradle-plugin", version.ref = "dokka" }
+dokka-core = { module = "org.jetbrains.dokka:dokka-core", version.ref = "dokka" }
+dokka-base = { module = "org.jetbrains.dokka:dokka-base", version.ref = "dokka" }
+dokka-test-api = { module = "org.jetbrains.dokka:dokka-test-api", version.ref = "dokka" }
+dokka-base-test-utils = { module = "org.jetbrains.dokka:dokka-base-test-utils", version.ref = "dokka" }
+dokka-analysis-kotlin-symbols = { module = "org.jetbrains.dokka:analysis-kotlin-symbols", version.ref = "dokka" }
 markdown-jvm = { module = "org.jetbrains:markdown-jvm", version.ref = "markdown" }
 junit-jupiter = { module = "org.junit.jupiter:junit-jupiter", version.ref = "junit" }
 detekt-gradle-plugin = { module = "dev.detekt:detekt-gradle-plugin", version.ref = "detekt" }
