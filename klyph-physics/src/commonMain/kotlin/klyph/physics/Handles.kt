@@ -2,6 +2,7 @@ package klyph.physics
 
 import kotlin.concurrent.atomics.AtomicInt
 import kotlin.concurrent.atomics.ExperimentalAtomicApi
+import kotlin.jvm.JvmInline
 
 /**
  * Identifies one particle of a [PhysicsWorld], as returned by [Particles.add]. Pass it to the
@@ -13,6 +14,7 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
  * [toString] gives the slot and how many times it had been reused when the particle was added, for
  * example `Particle(slot=12, generation=0)`.
  */
+@JvmInline
 public value class Particle @PublishedApi internal constructor(internal val bits: Long) : JointEnd {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -29,6 +31,7 @@ public value class Particle @PublishedApi internal constructor(internal val bits
  * [toString] gives the slot and how many times it had been reused when the body was added, for
  * example `RigidBody(slot=3, generation=0)`.
  */
+@JvmInline
 public value class RigidBody @PublishedApi internal constructor(internal val bits: Long) : JointEnd {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -45,6 +48,7 @@ public value class RigidBody @PublishedApi internal constructor(internal val bit
  * [toString] gives the slot and how many times it had been reused when the body was added, for
  * example `SoftBody(slot=0, generation=0)`.
  */
+@JvmInline
 public value class SoftBody @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -58,6 +62,7 @@ public value class SoftBody @PublishedApi internal constructor(internal val bits
  *
  * [toString] gives the slot and its generation, for example `Link(slot=40, generation=0)`.
  */
+@JvmInline
 public value class Link @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -71,6 +76,7 @@ public value class Link @PublishedApi internal constructor(internal val bits: Lo
  *
  * [toString] gives the slot and its generation, for example `Pin(slot=2, generation=0)`.
  */
+@JvmInline
 public value class Pin @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -84,6 +90,7 @@ public value class Pin @PublishedApi internal constructor(internal val bits: Lon
  *
  * [toString] gives the slot and its generation, for example `Area(slot=5, generation=0)`.
  */
+@JvmInline
 public value class Area @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -97,6 +104,7 @@ public value class Area @PublishedApi internal constructor(internal val bits: Lo
  *
  * [toString] gives the slot and its generation, for example `Bend(slot=17, generation=0)`.
  */
+@JvmInline
 public value class Bend @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -111,6 +119,7 @@ public value class Bend @PublishedApi internal constructor(internal val bits: Lo
  *
  * [toString] gives the slot and its generation, for example `Joint(slot=1, generation=0)`.
  */
+@JvmInline
 public value class Joint @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 
@@ -124,6 +133,7 @@ public value class Joint @PublishedApi internal constructor(internal val bits: L
  *
  * [toString] gives the slot and its generation, for example `Attachment(slot=0, generation=0)`.
  */
+@JvmInline
 public value class Attachment @PublishedApi internal constructor(internal val bits: Long) {
     internal val index: Int get() = HandleBits.index(bits)
 

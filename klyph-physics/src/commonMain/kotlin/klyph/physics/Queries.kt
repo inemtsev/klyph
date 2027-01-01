@@ -1,5 +1,6 @@
 package klyph.physics
 
+import kotlin.jvm.JvmInline
 import kotlin.math.abs
 import kotlin.math.floor
 import kotlin.math.max
@@ -14,6 +15,7 @@ import kotlin.math.sqrt
  *
  * @sample samples.physics.QuerySamples.raycast
  */
+@JvmInline
 public value class QueryTargets internal constructor(internal val bits: Int) {
     /** Returns the targets of this and of [other] together. */
     public operator fun plus(other: QueryTargets): QueryTargets = QueryTargets(bits or other.bits)

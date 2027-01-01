@@ -90,7 +90,7 @@ opting the game in.
 ```
 ./gradlew check                        # every module's tests and samples, and the interop rule
 ./gradlew :klyph:macosArm64Test        # one module's tests on the host target
-./gradlew :klyph:jvmTest               # klyph's or klyph-platform's shared tests on the JVM
+./gradlew :klyph:jvmTest               # that module's shared tests on the JVM
 ./gradlew -p klyph-gradle-plugin check # the Gradle plugin's unit and TestKit tests
 ./gradlew -p tools/detekt-rules check  # the tests of klyph's own detekt rules
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
@@ -98,8 +98,8 @@ opting the game in.
 
 Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
 `check` after changing them. Engine tests live in
-`klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin`, both of which also run on
-the JVM, and `klyph-physics/src/nativeTest/kotlin`; those of `klyph` and `klyph-platform` that need
+`klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
+`klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
 Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a
 `klyph-platform` function with no JVM actual yet goes on the list in `klyph/build.gradle.kts` that
 leaves it out of the JVM run. Samples are in
