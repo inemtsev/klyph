@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/EntitiesSystemsAndScenes.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/EntitiesSystemsAndScenes.kt -->
 # Entities, systems and scenes
 
 A klyph game keeps its state in a world of entities and changes it with systems: plain functions

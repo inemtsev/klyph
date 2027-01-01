@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Shipping.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Shipping.kt -->
 # Shipping
 
 A klyph game ships as a folder with a native executable, its `assets/` and the SDL3 library. The

@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Scrolling.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Scrolling.kt -->
 # Scrolling worlds
 
 A level larger than the window needs a camera that follows the hero without jitter and scenery that

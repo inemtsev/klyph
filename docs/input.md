@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Input.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Input.kt -->
 # Input
 
 `app.input` holds the state of the keyboard, the mouse, the fingers on a touch screen and every

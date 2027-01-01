@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/CollisionsAndParticles.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/CollisionsAndParticles.kt -->
 # Collisions and particles
 
 This page covers two engine steps that run every frame without a system of yours: overlap

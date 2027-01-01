@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/SpritesAndAnimation.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/SpritesAndAnimation.kt -->
 # Sprites and animation
 
 Everything klyph draws from a texture is a quad: an entity's `Sprite`, a glyph of text, a
