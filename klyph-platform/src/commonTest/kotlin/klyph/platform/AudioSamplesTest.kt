@@ -3,6 +3,7 @@ package klyph.platform
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class AudioSamplesTest {
     @Test
@@ -36,6 +37,23 @@ class AudioSamplesTest {
         assertFailsWith<IndexOutOfBoundsException> { samples[-1, 0] }
         val e = assertFailsWith<IndexOutOfBoundsException> { samples[0, 2] }
         assertEquals("Sample at frame 0, channel 2 is out of bounds for 2 frames of 2 channels.", e.message)
+    }
+
+    @Test
+    fun decodeRefusesEmptyData() {
+        val e = assertFailsWith<AudioException> { AudioSamples.decode(byteArrayOf()) }
+        assertEquals("Audio data could not be decoded: data is empty.", e.message)
+        assertNull(AudioSamples.decodeOrNull(byteArrayOf()))
+    }
+
+    @Test
+    fun decodeRefusesAnUnknownHeader() {
+        val garbage = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
+        val e = assertFailsWith<AudioException> { AudioSamples.decode(garbage) }
+        assertEquals("Audio data could not be decoded: it is neither a WAV nor an Ogg Vorbis file.", e.message)
+        assertNull(AudioSamples.decodeOrNull(garbage))
+        // Too short to hold a header.
+        assertNull(AudioSamples.decodeOrNull(byteArrayOf(1)))
     }
 
     @Test
