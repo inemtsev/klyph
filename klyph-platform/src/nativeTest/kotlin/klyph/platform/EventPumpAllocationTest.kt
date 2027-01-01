@@ -1,5 +1,6 @@
 package klyph.platform
 
+import klyph.platform.sdl.SDL_EVENT_FINGER_CANCELED
 import klyph.platform.sdl.SDL_EVENT_FINGER_DOWN
 import klyph.platform.sdl.SDL_EVENT_FINGER_MOTION
 import klyph.platform.sdl.SDL_EVENT_FINGER_UP
@@ -8,6 +9,8 @@ import klyph.platform.sdl.SDL_EVENT_GAMEPAD_AXIS_MOTION
 import klyph.platform.sdl.SDL_EVENT_GAMEPAD_BUTTON_DOWN
 import klyph.platform.sdl.SDL_EVENT_GAMEPAD_BUTTON_UP
 import klyph.platform.sdl.SDL_EVENT_GAMEPAD_REMOVED
+import klyph.platform.sdl.SDL_EVENT_KEY_DOWN
+import klyph.platform.sdl.SDL_EVENT_KEY_UP
 import klyph.platform.sdl.SDL_EVENT_MOUSE_BUTTON_DOWN
 import klyph.platform.sdl.SDL_EVENT_MOUSE_BUTTON_UP
 import klyph.platform.sdl.SDL_EVENT_MOUSE_MOTION
@@ -56,6 +59,8 @@ class EventPumpAllocationTest {
                 // One object an event would show as thousands; reading the statistics makes a few dozen.
                 assertTrue(objects - nothing < EVENTS / 10, "$EVENTS $kind events made ${objects - nothing} objects.")
             }
+            check("key down", objectsPolling(pump) { sendKey(SDL_EVENT_KEY_DOWN) })
+            check("key up", objectsPolling(pump) { sendKey(SDL_EVENT_KEY_UP) })
             check("mouse motion", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_MOTION) })
             check("mouse button down", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_DOWN) })
             check("mouse button up", objectsPolling(pump) { sendMouse(SDL_EVENT_MOUSE_BUTTON_UP) })
@@ -63,6 +68,7 @@ class EventPumpAllocationTest {
             check("finger down", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_DOWN) })
             check("finger motion", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_MOTION) })
             check("finger up", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_UP) })
+            check("finger canceled", objectsPolling(pump) { sendFinger(SDL_EVENT_FINGER_CANCELED) })
             check("gamepad button down", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_DOWN) })
             check("gamepad button up", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_BUTTON_UP) })
             check("gamepad axis", objectsPolling(pump) { sendGamepad(SDL_EVENT_GAMEPAD_AXIS_MOTION) })
@@ -92,6 +98,12 @@ class EventPumpAllocationTest {
     }
 
     // The ids are large, so that an object made of one would not come from a cache of small numbers.
+
+    private fun sendKey(type: Int) = source.send(type) {
+        a = KeyCode.LEFT_SHIFT.code.toInt()
+        b = Scancode.LEFT_SHIFT.code.toInt()
+        flag = true
+    }
 
     private fun sendMouse(type: Int) = source.send(type) {
         which = 100_000

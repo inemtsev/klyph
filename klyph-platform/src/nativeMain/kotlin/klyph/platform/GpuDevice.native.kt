@@ -3,11 +3,6 @@
 
 package klyph.platform
 
-import cnames.structs.SDL_GPUFence
-import kotlinx.cinterop.CPointerVar
-import kotlinx.cinterop.allocPointerTo
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.pointed
 import kotlinx.cinterop.ptr
 import kotlinx.cinterop.set
 import kotlinx.cinterop.toCPointer
@@ -80,16 +75,10 @@ internal actual fun platformSwapchainFormat(device: Long, window: Long): UInt =
 
 internal actual fun platformAcquireCommandBuffer(device: Long): Long = SDL_AcquireGPUCommandBuffer(device.toCPointer()).toLong()
 
-internal actual fun platformAllocateFenceSlot(): Long = nativeHeap.allocPointerTo<SDL_GPUFence>().ptr.toLong()
-
-internal actual fun platformFreeFenceSlot(slot: Long) {
-    nativeHeap.free(slot.toCPointer<CPointerVar<SDL_GPUFence>>()!!.rawValue)
-}
-
-internal actual fun platformWaitForFence(device: Long, slot: Long, fence: Long): Boolean {
-    val fences = slot.toCPointer<CPointerVar<SDL_GPUFence>>()!!
-    fences.pointed.value = fence.toCPointer()
-    return SDL_WaitForGPUFences(device.toCPointer(), true, fences, 1u)
+internal actual fun platformWaitForFence(device: Long, fence: Long): Boolean {
+    val slot = CommandScratch.fenceSlot
+    slot.value = fence.toCPointer()
+    return SDL_WaitForGPUFences(device.toCPointer(), true, slot.ptr, 1u)
 }
 
 internal actual fun platformPushVertexUniformUInt(commands: Long, slot: Int, value: Int) {
