@@ -142,6 +142,7 @@ def test_file(version):
         out.append("    }")
     for test, table, enum, _ in NAME_TABLES:
         out += ["", "    @Test", f"    fun {test}() {{",
+                f"        assertEquals({enum}.entries.size, {table}.size)",
                 f"        for (entry in {enum}.entries) assertEquals(entry.name, {table}[entry.value.toInt()])",
                 "    }"]
     out.append("}")
