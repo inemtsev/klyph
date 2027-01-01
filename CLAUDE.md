@@ -67,7 +67,7 @@ reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 with the native test that holds each constant to cinterop's, so add a name to the script and run
 it; for an enum shared code prints by name, `TextureFormat`'s, the script reads every name from
 the header into a table, which the test holds to cinterop's entries; its engine-only
-plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, the
+plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, `Sdl.isTouchFirst`, the
 `Window` factory, `CompiledShader`, `FrameCapture`, `printError`, `LifecycleSignal` and `HapticDevice`, is marked
 `@KlyphPlatformApi`, an opt-in that is an error without it, outside the 1.0 promise; `klyph`,
 `sandbox` and `benchmarks` opt in in their build files, the games never do; `HapticDevice.tapPhone(strength)`,
@@ -79,7 +79,7 @@ tap; SDL has no haptic device for the phone), and `src/macosMain`, `src/linuxMai
 `src/jvmMain` each return `null`; `EventPump.rumbleGamepads(strength)`, the same range, runs `SDL_RumbleGamepad` with both motors
 at the strength for 100 ms on the open gamepads whose `SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN` was true when
 they opened, which the pump keeps with the open ones in arrays walked by index (`OpenGamepads`); these are the default hierarchy template's source sets, so no build script names them, a build
-without the iOS targets never sees `iosMain`, and a new target without an actual fails to compile), `klyph` (the engine, no interop;
+without the iOS targets never sees `iosMain`, and a new target without an actual fails to compile), `klyph` (the engine, no interop and no per-target code: all of it is in `commonMain`;
 its `klyph.app` package owns the frame loop, which games and executables enter through `runApp`;
 systems get `app.assets`, which loads from `assets/` next to the executable unless
 `AppConfig.assetRoot` overrides it, `app.camera`, which sprites are drawn through, in screen units at zoom 1 on every display
@@ -124,7 +124,8 @@ was (NaN from the pump); a change applying from the next touch, and the internal
 keeps its own fingers through `TouchGamepad.take`);
 `input.lastUsedDevice`, an `InputDevice`, changes on a key press, a real mouse button or wheel, a
 gamepad button or a stick crossing `deadZone`, and a finger press, never on mouse movement, and
-starts as `TOUCH` on iOS or under touch simulation; `AppConfig.touchSimulation =
+starts as `TOUCH` where the `@KlyphPlatformApi` `Sdl.isTouchFirst` is `true`, on iOS and in the JVM
+actual, which is Android's, or under touch simulation; `AppConfig.touchSimulation =
 TouchSimulation.MOUSE`, `KLYPH_TOUCH=1`, makes the mouse's left button one finger that drives the
 mouse as on a phone, with other buttons, the wheel and hovering ignored; `addTouchGamepad { leftStick();
 rightStick(); button(GamepadButton.SOUTH, label = "JUMP") }` on `App` or `SceneBuilder` (one each, a
@@ -316,7 +317,7 @@ including `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH`, 
 which replaces the measured frame delta so that runs repeat);
 every angle is in radians, with `90f.degrees` and `toDegrees()` in `klyph.math` beside `Vec2` and
 `Rect`),
-`klyph-physics` (the physics engine, depending on `klyph`, package `klyph.physics`: one
+`klyph-physics` (the physics engine, depending on `klyph`, package `klyph.physics`, all in `commonMain` as `klyph` is: one
 `PhysicsWorld` stepped by a `Duration` in substeps, XPBD, its stores (`particles`, `rigidBodies`,
 `softBodies`, `constraints`, `joints`, `attachments`) handing out value-class handles (`Particle`,
 `RigidBody`, `SoftBody`, `Link`, `Pin`, `Area`, `Bend`, `Joint`, `Attachment`) over plain arrays, so a
@@ -395,7 +396,14 @@ their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`. The tests o
 `klyph-physics` are in `commonTest` except those that need Kotlin/Native (allocation counts, and in
 `klyph` a `Worker`), in `nativeTest`, and the list in `klyph/build.gradle.kts` leaves out of its JVM
 run the ones that reach a `klyph-platform` function with no JVM actual yet. All the samples are in
-`commonTest`, and `samples/build.gradle.kts` keeps the same kind of list. GPU, window, event and
+`commonTest`, and `samples/build.gradle.kts` keeps the same kind of list. New engine code goes in
+`commonMain` and may call only what the common standard library has: a call that Kotlin/Native and
+the JVM both have and common lacks, as `Float.nextDown()` was, compiles for every target and fails
+only in the shared metadata compile (`compileCommonMainKotlinMetadata`), which `check` runs on
+every host for a module with a JVM target. A test that counts allocations
+with the garbage collector or starts a `Worker` goes in `nativeTest` as `<Name>AllocationTest` or
+`<Name>ThreadTest`, and what it shares with the module's other tests in a file in `commonTest`.
+GPU, window, event and
 audio device functions, `runApp`, `App`,
 `Assets`, `Haptics` and `HapticDevice` have no samples because they need a display or a device; `Audio` has samples because it
 also mixes without a device. `buildSrc` serves the engine modules (`klyph-platform`, `klyph`, `klyph-physics`,
