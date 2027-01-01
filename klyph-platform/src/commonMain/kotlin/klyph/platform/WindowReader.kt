@@ -1,16 +1,7 @@
 package klyph.platform
 
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.free
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.ptr
-import sdl3.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
-import sdl3.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED
-import sdl3.SDL_Event
-import sdl3.SDL_GetWindowFromID
-import sdl3.SDL_GetWindowPixelDensity
-import sdl3.SDL_GetWindowSafeArea
-import sdl3.SDL_Rect
+import klyph.platform.sdl.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED
+import klyph.platform.sdl.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED
 
 /**
  * Reads the window events of [EventPump] whose values SDL leaves out of the event: a change of
@@ -18,10 +9,11 @@ import sdl3.SDL_Rect
  * area, which it reports with the window's safe area. Both are read from the window the event
  * names, as it is when the event is polled, so a later change in the same queue may already show.
  * An event of a window destroyed since it was queued is skipped, as is a density that is not
- * positive. Reading allocates nothing; [close] frees the native rectangle.
+ * positive. Reading allocates nothing.
  */
-internal class WindowReader : AutoCloseable {
-    private val safeArea = nativeHeap.alloc<SDL_Rect>()
+internal class WindowReader {
+    /** Where a safe area is read into, as x, y, width and height. */
+    private val safeArea = IntArray(4)
 
     /** Pixel density the last [PlatformEventKind.WINDOW_DENSITY_CHANGED] read. */
     var pixelDensity: Float = 0f
@@ -44,13 +36,12 @@ internal class WindowReader : AutoCloseable {
         private set
 
     /**
-     * Reads the value of [event] when it is a change of display scale or of safe area and returns
-     * its kind, or returns `null` for any other event and for one that is skipped.
+     * Reads the value of [record] from [source] when it is a change of display scale or of safe
+     * area and returns its kind, or returns `null` for any other event and for one that is skipped.
      */
-    fun readOrNull(event: SDL_Event): PlatformEventKind? = when (event.type) {
+    fun readOrNull(record: EventRecord, source: EventSource): PlatformEventKind? = when (record.type) {
         SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED -> {
-            val window = SDL_GetWindowFromID(event.window.windowID)
-            val density = if (window == null) 0f else SDL_GetWindowPixelDensity(window)
+            val density = source.pixelDensityOf(record.windowId.toUInt())
             if (density > 0f) {
                 pixelDensity = density
                 PlatformEventKind.WINDOW_DENSITY_CHANGED
@@ -59,12 +50,11 @@ internal class WindowReader : AutoCloseable {
             }
         }
         SDL_EVENT_WINDOW_SAFE_AREA_CHANGED -> {
-            val window = SDL_GetWindowFromID(event.window.windowID)
-            if (window != null && SDL_GetWindowSafeArea(window, safeArea.ptr)) {
-                safeAreaX = safeArea.x
-                safeAreaY = safeArea.y
-                safeAreaWidth = safeArea.w
-                safeAreaHeight = safeArea.h
+            if (source.readSafeArea(record.windowId.toUInt(), safeArea)) {
+                safeAreaX = safeArea[0]
+                safeAreaY = safeArea[1]
+                safeAreaWidth = safeArea[2]
+                safeAreaHeight = safeArea[3]
                 PlatformEventKind.WINDOW_SAFE_AREA_CHANGED
             } else {
                 null
@@ -84,14 +74,6 @@ internal class WindowReader : AutoCloseable {
         PlatformEventKind.WINDOW_SAFE_AREA_CHANGED ->
             PlatformEvent.WindowSafeAreaChanged(x = safeAreaX, y = safeAreaY, width = safeAreaWidth, height = safeAreaHeight)
         else -> throw IllegalArgumentException("Event kind $kind is not one that WindowReader reads.")
-    }
-
-    private var isClosed = false
-
-    override fun close() {
-        if (isClosed) return
-        isClosed = true
-        nativeHeap.free(safeArea)
     }
 
     override fun toString(): String =

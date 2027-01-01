@@ -187,6 +187,31 @@ class SdlConstantsTest {
     }
 
     @Test
+    fun eventTypes() {
+        assertEquals<Int>(sdl3.SDL_EVENT_FINGER_CANCELED.toInt(), SDL_EVENT_FINGER_CANCELED)
+        assertEquals<Int>(sdl3.SDL_EVENT_FINGER_DOWN.toInt(), SDL_EVENT_FINGER_DOWN)
+        assertEquals<Int>(sdl3.SDL_EVENT_FINGER_MOTION.toInt(), SDL_EVENT_FINGER_MOTION)
+        assertEquals<Int>(sdl3.SDL_EVENT_FINGER_UP.toInt(), SDL_EVENT_FINGER_UP)
+        assertEquals<Int>(sdl3.SDL_EVENT_GAMEPAD_ADDED.toInt(), SDL_EVENT_GAMEPAD_ADDED)
+        assertEquals<Int>(sdl3.SDL_EVENT_GAMEPAD_AXIS_MOTION.toInt(), SDL_EVENT_GAMEPAD_AXIS_MOTION)
+        assertEquals<Int>(sdl3.SDL_EVENT_GAMEPAD_BUTTON_DOWN.toInt(), SDL_EVENT_GAMEPAD_BUTTON_DOWN)
+        assertEquals<Int>(sdl3.SDL_EVENT_GAMEPAD_BUTTON_UP.toInt(), SDL_EVENT_GAMEPAD_BUTTON_UP)
+        assertEquals<Int>(sdl3.SDL_EVENT_GAMEPAD_REMOVED.toInt(), SDL_EVENT_GAMEPAD_REMOVED)
+        assertEquals<Int>(sdl3.SDL_EVENT_KEY_DOWN.toInt(), SDL_EVENT_KEY_DOWN)
+        assertEquals<Int>(sdl3.SDL_EVENT_KEY_UP.toInt(), SDL_EVENT_KEY_UP)
+        assertEquals<Int>(sdl3.SDL_EVENT_MOUSE_BUTTON_DOWN.toInt(), SDL_EVENT_MOUSE_BUTTON_DOWN)
+        assertEquals<Int>(sdl3.SDL_EVENT_MOUSE_BUTTON_UP.toInt(), SDL_EVENT_MOUSE_BUTTON_UP)
+        assertEquals<Int>(sdl3.SDL_EVENT_MOUSE_MOTION.toInt(), SDL_EVENT_MOUSE_MOTION)
+        assertEquals<Int>(sdl3.SDL_EVENT_MOUSE_WHEEL.toInt(), SDL_EVENT_MOUSE_WHEEL)
+        assertEquals<Int>(sdl3.SDL_EVENT_QUIT.toInt(), SDL_EVENT_QUIT)
+        assertEquals<Int>(sdl3.SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED.toInt(), SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED)
+        assertEquals<Int>(sdl3.SDL_EVENT_WINDOW_FOCUS_GAINED.toInt(), SDL_EVENT_WINDOW_FOCUS_GAINED)
+        assertEquals<Int>(sdl3.SDL_EVENT_WINDOW_FOCUS_LOST.toInt(), SDL_EVENT_WINDOW_FOCUS_LOST)
+        assertEquals<Int>(sdl3.SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED.toInt(), SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED)
+        assertEquals<Int>(sdl3.SDL_EVENT_WINDOW_SAFE_AREA_CHANGED.toInt(), SDL_EVENT_WINDOW_SAFE_AREA_CHANGED)
+    }
+
+    @Test
     fun subsystems() {
         assertEquals<UInt>(sdl3.SDL_INIT_AUDIO, SDL_INIT_AUDIO)
         assertEquals<UInt>(sdl3.SDL_INIT_EVENTS, SDL_INIT_EVENTS)

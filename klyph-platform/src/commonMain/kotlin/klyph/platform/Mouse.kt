@@ -30,6 +30,5 @@ public value class MouseButton(public val index: Int) {
     }
 }
 
-/** Returns the [MouseButton] for SDL's one-based button number [button], or `null` past [MouseButton.X2]. */
-internal fun mouseButtonOrNull(button: Int): MouseButton? =
-    if (button in 1..MouseButton.COUNT) MouseButton(button - 1) else null
+/** Returns `true` when SDL's one-based button number [button] is that of a [MouseButton], up to [MouseButton.X2]. */
+internal fun isMouseButton(button: Int): Boolean = button in 1..MouseButton.COUNT

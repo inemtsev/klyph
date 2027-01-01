@@ -20,3 +20,15 @@ linkerOpts.ios = -framework SDL3
 static inline Uint32 klyph_event_type(const SDL_Event *event) {
     return event->type;
 }
+
+// Returns whether the direction of a wheel event is flipped. SdlEventSource reads it through this:
+// reading the enum field from Kotlin makes objects a call.
+static inline bool klyph_wheel_is_flipped(const SDL_Event *event) {
+    return event->wheel.direction == SDL_MOUSEWHEEL_FLIPPED;
+}
+
+// Returns whether SDL says the open gamepad has rumble motors. SdlEventSource asks through this:
+// passing the property's name from Kotlin makes objects a call.
+static inline bool klyph_gamepad_rumbles(SDL_Gamepad *gamepad) {
+    return SDL_GetBooleanProperty(SDL_GetGamepadProperties(gamepad), SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN, false);
+}

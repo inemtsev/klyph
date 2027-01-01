@@ -159,6 +159,28 @@ internal const val SDL_GAMEPAD_AXIS_RIGHT_TRIGGER: Int = 5
 
 internal const val SDL_JOYSTICK_AXIS_MAX: Int = 32767
 
+internal const val SDL_EVENT_FINGER_CANCELED: Int = 1795
+internal const val SDL_EVENT_FINGER_DOWN: Int = 1792
+internal const val SDL_EVENT_FINGER_MOTION: Int = 1794
+internal const val SDL_EVENT_FINGER_UP: Int = 1793
+internal const val SDL_EVENT_GAMEPAD_ADDED: Int = 1619
+internal const val SDL_EVENT_GAMEPAD_AXIS_MOTION: Int = 1616
+internal const val SDL_EVENT_GAMEPAD_BUTTON_DOWN: Int = 1617
+internal const val SDL_EVENT_GAMEPAD_BUTTON_UP: Int = 1618
+internal const val SDL_EVENT_GAMEPAD_REMOVED: Int = 1620
+internal const val SDL_EVENT_KEY_DOWN: Int = 768
+internal const val SDL_EVENT_KEY_UP: Int = 769
+internal const val SDL_EVENT_MOUSE_BUTTON_DOWN: Int = 1025
+internal const val SDL_EVENT_MOUSE_BUTTON_UP: Int = 1026
+internal const val SDL_EVENT_MOUSE_MOTION: Int = 1024
+internal const val SDL_EVENT_MOUSE_WHEEL: Int = 1027
+internal const val SDL_EVENT_QUIT: Int = 256
+internal const val SDL_EVENT_WINDOW_DISPLAY_SCALE_CHANGED: Int = 532
+internal const val SDL_EVENT_WINDOW_FOCUS_GAINED: Int = 526
+internal const val SDL_EVENT_WINDOW_FOCUS_LOST: Int = 527
+internal const val SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED: Int = 519
+internal const val SDL_EVENT_WINDOW_SAFE_AREA_CHANGED: Int = 533
+
 internal const val SDL_INIT_AUDIO: UInt = 16u
 internal const val SDL_INIT_EVENTS: UInt = 16384u
 internal const val SDL_INIT_GAMEPAD: UInt = 8192u

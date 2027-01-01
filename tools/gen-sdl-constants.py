@@ -38,6 +38,10 @@ FAMILIES = [
         DPAD_UP EAST GUIDE LEFT_SHOULDER LEFT_STICK NORTH RIGHT_SHOULDER RIGHT_STICK SOUTH START WEST""")),
     ("gamepadAxes", "Int", None, named("SDL_GAMEPAD_AXIS_", "COUNT LEFTX LEFTY LEFT_TRIGGER RIGHTX RIGHTY RIGHT_TRIGGER")),
     ("joystickRange", "Int", None, ["SDL_JOYSTICK_AXIS_MAX"]),
+    ("eventTypes", "Int", None, named("SDL_EVENT_", """FINGER_CANCELED FINGER_DOWN FINGER_MOTION FINGER_UP
+        GAMEPAD_ADDED GAMEPAD_AXIS_MOTION GAMEPAD_BUTTON_DOWN GAMEPAD_BUTTON_UP GAMEPAD_REMOVED KEY_DOWN KEY_UP
+        MOUSE_BUTTON_DOWN MOUSE_BUTTON_UP MOUSE_MOTION MOUSE_WHEEL QUIT WINDOW_DISPLAY_SCALE_CHANGED
+        WINDOW_FOCUS_GAINED WINDOW_FOCUS_LOST WINDOW_PIXEL_SIZE_CHANGED WINDOW_SAFE_AREA_CHANGED""")),
     ("subsystems", "UInt", None, named("SDL_INIT_", "AUDIO EVENTS GAMEPAD VIDEO")),
     ("windowFlags", "ULong", None, named("SDL_WINDOW_", "BORDERLESS FULLSCREEN HIDDEN HIGH_PIXEL_DENSITY RESIZABLE")),
     ("shaderFormats", "UInt", None, named("SDL_GPU_SHADERFORMAT_", "DXIL MSL SPIRV")),
@@ -51,6 +55,9 @@ FAMILIES = [
     ("textureFormats", "UInt", "SDL_GPUTextureFormat", named("SDL_GPU_TEXTUREFORMAT_",
         """B8G8R8A8_UNORM B8G8R8A8_UNORM_SRGB R8G8B8A8_UNORM R8G8B8A8_UNORM_SRGB""")),
 ]
+
+# The families cinterop has as UInt that shared code compares as Int, which a `when` does without boxing.
+UNSIGNED_IN_CINTEROP = {"eventTypes"}
 
 # The enums shared code prints by name: (test name, Kotlin list, cinterop enum class, header that declares it)
 NAME_TABLES = [
@@ -138,6 +145,8 @@ def test_file(version):
         out += ["    @Test", f"    fun {test}() {{"]
         for name in names:
             cinterop = f"{enum}.{name}.value" if enum else f"sdl3.{name}"
+            if test in UNSIGNED_IN_CINTEROP:
+                cinterop += ".toInt()"
             out.append(f"        assertEquals<{kind}>({cinterop}, {name})")
         out.append("    }")
     for test, table, enum, _ in NAME_TABLES:
