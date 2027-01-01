@@ -39,13 +39,17 @@ it out of SDL's release `.dmg` into `<Gradle user home>/caches/klyph/sdl3/<versi
 offline.
 
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
-to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its types are
+to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`, and inside it
+only the native source sets do (`nativeMain`, the per-target ones such as `iosMain`, and
+`nativeTest`), while `commonMain`, `commonTest` and `jvmMain` cannot, since they also compile for
+the JVM; its types are
 written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
 in `jvmMain`; the JVM actuals are not written yet and each calls `jniNotYet()`, so on the JVM only
 what calls none of them runs. A shared type holds a native handle as a `Long`, and default
 arguments and KDoc are on the shared declaration. The GPU types (`GpuDevice`, its handles,
-commands and resources, `TextureFormat`, `FrameCapture`), `AudioDevice`, `EventPump`,
+commands and resources, `TextureFormat`, and `FrameCapture`, whose capture-file helpers are shared
+in `FrameCapture.kt`), `AudioDevice`, `EventPump`,
 `WindowReader` and `MainRunner` are still wholly in `nativeMain` (`EventPump.rumbleGamepads` and
 the finger readers with them). Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
