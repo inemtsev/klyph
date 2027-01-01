@@ -137,7 +137,6 @@ public class GpuDevice internal constructor(
     private var isClosed = false
     private var uploadStaging: TransferBuffer? = null
     private var uploadStagingSize: Int = 0
-    internal val fenceSlot: Long = platformAllocateFenceSlot()
 
     internal fun ensureUploadStaging(sizeInBytes: Int): TransferBuffer {
         val current = uploadStaging
@@ -157,7 +156,6 @@ public class GpuDevice internal constructor(
         uploadStaging?.let { release(it) }
         uploadStaging = null
         uploadStagingSize = 0
-        platformFreeFenceSlot(fenceSlot)
         platformDestroyGpuDevice(address)
     }
 
@@ -270,7 +268,7 @@ public value class GpuFence internal constructor(
  */
 @KlyphPlatformApi
 public fun GpuDevice.waitFor(fence: GpuFence) {
-    if (!platformWaitForFence(address, fenceSlot, fence.address)) sdlFailure("SDL_WaitForGPUFences")
+    if (!platformWaitForFence(address, fence.address)) sdlFailure("SDL_WaitForGPUFences")
 }
 
 /** Submits the command buffer at [commands] and returns whether SDL could. */
@@ -312,14 +310,8 @@ internal expect fun platformSwapchainFormat(device: Long, window: Long): UInt
 /** Returns the address of a command buffer of [device], or 0 when none is available. */
 internal expect fun platformAcquireCommandBuffer(device: Long): Long
 
-/** Returns the address of new native memory for one fence pointer, which [platformFreeFenceSlot] frees. */
-internal expect fun platformAllocateFenceSlot(): Long
-
-/** Frees the fence pointer at [slot]. */
-internal expect fun platformFreeFenceSlot(slot: Long)
-
-/** Blocks until [fence] signals, passing it to SDL through [slot], and returns whether SDL could wait. */
-internal expect fun platformWaitForFence(device: Long, slot: Long, fence: Long): Boolean
+/** Blocks until [fence] signals, and returns whether SDL could wait. */
+internal expect fun platformWaitForFence(device: Long, fence: Long): Boolean
 
 /** Pushes [value], padded to 16 bytes, into vertex uniform [slot] of [commands]. */
 internal expect fun platformPushVertexUniformUInt(commands: Long, slot: Int, value: Int)
