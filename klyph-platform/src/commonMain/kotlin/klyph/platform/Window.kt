@@ -69,7 +69,7 @@ public class Window internal constructor(
     internal val address: Long,
     private val title: String,
 ) : AutoCloseable {
-    /** The cursor made by the last [setCursor], or `null` while the system arrow is in use. */
+    /** The address of the cursor made by the last [setCursor], or 0 while the system arrow is in use. */
     private var customCursor: Long = 0L
 
     /** Files [capture] queued since the last frame read back. */
