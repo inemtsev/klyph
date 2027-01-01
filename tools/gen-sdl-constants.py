@@ -75,8 +75,10 @@ PRINTS = {
 def enum_names(include, enum, header):
     """Returns the names the enum declares in header, in the order written."""
     text = (pathlib.Path(include) / header).read_text()
-    body = re.search(r"typedef enum " + enum + r"\s*\{(.*?)\}\s*" + enum + ";", text, re.DOTALL).group(1)
-    body = re.sub(r"/\*.*?\*/|//[^\n]*", "", body, flags=re.DOTALL)
+    declaration = re.search(r"typedef enum " + enum + r"\s*\{(.*?)\}\s*" + enum + ";", text, re.DOTALL)
+    if declaration is None:
+        sys.exit(f"{header} declares no enum {enum} in the form the script reads.")
+    body = re.sub(r"/\*.*?\*/|//[^\n]*", "", declaration.group(1), flags=re.DOTALL)
     return [entry.split("=")[0].strip() for entry in body.split(",") if entry.strip()]
 
 
@@ -149,6 +151,7 @@ def test_file(version):
         out.append("    }")
     for test, table, enum, _ in NAME_TABLES:
         out += ["", "    @Test", f"    fun {test}() {{",
+                f"        assertEquals({enum}.entries.size, {table}.size)",
                 f"        for (entry in {enum}.entries) assertEquals(entry.name, {table}[entry.value.toInt()])",
                 "    }"]
     out.append("}")
