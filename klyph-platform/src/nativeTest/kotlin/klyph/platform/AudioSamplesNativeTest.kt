@@ -9,18 +9,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 
-class AudioSamplesTest {
-    @Test
-    fun toFloatArrayCopiesInterleavedSamples() {
-        val source = floatArrayOf(0.1f, -0.1f, 0.5f, -0.5f)
-        val samples = AudioSamples(source, channels = 2, sampleRate = 48000)
-        val copy = samples.toFloatArray()
-        assertEquals(source.toList(), copy.toList())
-        copy[0] = 9f
-        assertEquals(0.1f, samples[0, 0])
-        assertEquals(0.1f, samples.toFloatArray()[0])
-    }
-
+/** The tests of [AudioSamples] that decode files; the rest are in `commonTest`. */
+class AudioSamplesNativeTest {
     @Test
     fun decodesMono16BitWav() {
         val pcm = shorts(0, 16384, -16384, 32767, -32768)
@@ -77,13 +67,11 @@ class AudioSamplesTest {
     fun decodeThrowsOnBadInput() {
         val wav = wav(channels = 1, sampleRate = 8000, bitsPerSample = 16, shorts(1, 2, 3))
         val garbage = byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16)
-        val e = assertFailsWith<AudioException> { AudioSamples.decode(garbage) }
+        // Cut inside the format chunk.
+        val e = assertFailsWith<AudioException> { AudioSamples.decode(wav.copyOf(30)) }
         val message = e.message.orEmpty()
         assertTrue(message.startsWith("Audio data could not be decoded: "), message)
         assertTrue(message.endsWith(".") && !message.endsWith(".."), message)
-        assertFailsWith<AudioException> { AudioSamples.decode(byteArrayOf()) }
-        // Cut inside the format chunk.
-        assertFailsWith<AudioException> { AudioSamples.decode(wav.copyOf(30)) }
         // Only the RIFF header.
         assertFailsWith<AudioException> { AudioSamples.decode(wav.copyOf(12)) }
         // An Ogg page header followed by noise.
@@ -93,37 +81,8 @@ class AudioSamplesTest {
     @Test
     fun decodeOrNullReturnsNullOnBadInput() {
         val wav = wav(channels = 1, sampleRate = 8000, bitsPerSample = 16, shorts(1, 2, 3))
-        assertNull(AudioSamples.decodeOrNull(byteArrayOf()))
-        assertNull(AudioSamples.decodeOrNull(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12)))
         assertNull(AudioSamples.decodeOrNull(wav.copyOf(30)))
         assertNull(AudioSamples.decodeOrNull(TestSounds.MONO_TONE_OGG.copyOf(40)))
-    }
-
-    @Test
-    fun constructorCopiesAndValidates() {
-        val source = floatArrayOf(0.1f, 0.2f, 0.3f, 0.4f)
-        val samples = AudioSamples(source, channels = 2, sampleRate = 48000)
-        source[0] = 9f
-        assertEquals(0.1f, samples[0, 0])
-        assertEquals(0.4f, samples[1, 1])
-        assertEquals(2, samples.frameCount)
-        assertFailsWith<IllegalArgumentException> { AudioSamples(FloatArray(3), channels = 2, sampleRate = 48000) }
-        assertFailsWith<IllegalArgumentException> { AudioSamples(FloatArray(3), channels = 3, sampleRate = 48000) }
-        assertFailsWith<IllegalArgumentException> { AudioSamples(FloatArray(3), channels = 1, sampleRate = 0) }
-    }
-
-    @Test
-    fun getThrowsOutOfBounds() {
-        val samples = AudioSamples(FloatArray(4), channels = 2, sampleRate = 48000)
-        assertFailsWith<IndexOutOfBoundsException> { samples[2, 0] }
-        assertFailsWith<IndexOutOfBoundsException> { samples[-1, 0] }
-        val e = assertFailsWith<IndexOutOfBoundsException> { samples[0, 2] }
-        assertEquals("Sample at frame 0, channel 2 is out of bounds for 2 frames of 2 channels.", e.message)
-    }
-
-    @Test
-    fun toStringShowsFormat() {
-        assertEquals("AudioSamples(1 ch, 44100 Hz, 3 frames)", AudioSamples(FloatArray(3), 1, 44100).toString())
     }
 
     private fun assertNear(expected: List<Float>, actual: List<Float>) {

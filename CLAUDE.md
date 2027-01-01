@@ -39,9 +39,19 @@ it out of SDL's release `.dmg` into `<Gradle user home>/caches/klyph/sdl3/<versi
 offline.
 
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
-to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its
-declarations that need none of those are in `commonMain`, which also builds for the JVM, and the
-rest in `nativeMain`, where the native part of a split file is `<Name>.native.kt`; shared code
+to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`, and inside it
+only the native source sets do (`nativeMain`, the per-target ones such as `iosMain`, and
+`nativeTest`), while `commonMain`, `commonTest` and `jvmMain` cannot, since they also compile for
+the JVM; its types are
+written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
+internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
+in `jvmMain`; the JVM actuals are not written yet and each calls `jniNotYet()`, so on the JVM only
+what calls none of them runs. A shared type holds a native handle as a `Long`, and default
+arguments and KDoc are on the shared declaration. The GPU types (`GpuDevice`, its handles,
+commands and resources, `TextureFormat`, and `FrameCapture`, whose capture-file helpers are shared
+in `FrameCapture.kt`), `AudioDevice`, `EventPump`,
+`WindowReader` and `MainRunner` are still wholly in `nativeMain` (`EventPump.rumbleGamepads` and
+the finger readers with them). Shared code
 reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
 `python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
 with the native test that holds each constant to cinterop's, so add a name to the script and run
@@ -51,7 +61,7 @@ plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.in
 `@KlyphPlatformApi`, an opt-in that is an error without it, outside the 1.0 promise; `klyph`,
 `sandbox` and `benchmarks` opt in in their build files, the games never do; `HapticDevice.tapPhone(strength)`,
 0 to 1 by `require`, 0 doing nothing, taps the phone through the internal `expect fun phoneMotorOrNull():
-PhoneMotor?`, the module's one per-target code: its actual in `src/iosMain` returns `null` unless
+PhoneMotor?`, the module's one code that differs between native targets: its actual in `src/iosMain` returns `null` unless
 `UIDevice.currentDevice.userInterfaceIdiom` is the phone's and otherwise holds a heavy
 `UIImpactFeedbackGenerator` (`impactOccurredWithIntensity`, not prepared when made, prepared after each
 tap; SDL has no haptic device for the phone), and `src/macosMain`, `src/linuxMain`, `src/mingwMain` and

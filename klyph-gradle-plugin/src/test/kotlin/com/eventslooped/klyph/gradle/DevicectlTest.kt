@@ -161,7 +161,7 @@ class DevicectlTest {
 
     @Test
     fun theEnginePrintsTheLineThePluginReads() {
-        val source = File("../klyph-platform/src/nativeMain/kotlin/klyph/platform/FrameCapture.kt")
+        val source = File("../klyph-platform/src/commonMain/kotlin/klyph/platform/FrameCapture.kt")
         // The plugin is also built outside the klyph repository, where the engine's source is absent.
         Assumptions.assumeTrue(source.isFile, "No engine source next to the plugin.")
         val text = source.readText()
