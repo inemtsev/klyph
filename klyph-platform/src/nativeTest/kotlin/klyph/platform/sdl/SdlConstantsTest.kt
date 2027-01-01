@@ -258,6 +258,7 @@ class SdlConstantsTest {
 
     @Test
     fun textureFormatNames() {
+        assertEquals(SDL_GPUTextureFormat.entries.size, SDL_GPU_TEXTUREFORMAT_NAMES.size)
         for (entry in SDL_GPUTextureFormat.entries) assertEquals(entry.name, SDL_GPU_TEXTUREFORMAT_NAMES[entry.value.toInt()])
     }
 }
