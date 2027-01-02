@@ -9,7 +9,8 @@ or changing public API, and run its review checklist before finishing a change.
 
 ## Build and run
 
-Kotlin/Native only, no JVM target. By default the build configures the host's own target
+Kotlin/Native, plus a JVM target that only `klyph-platform`, `klyph`, `klyph-physics` and `samples`
+have, not published yet, which Android will run on. By default the build configures the host's own target
 (macosArm64, linuxX64, linuxArm64, mingwX64); `-Pklyph.targets` picks others, `iosArm64` and
 `iosSimulatorArm64` among them on a Mac (see Publishing below). The target name `ios` selects
 both iOS targets on a Mac with the iPhone SDK (`xcrun --sdk iphoneos --show-sdk-version`
@@ -38,20 +39,56 @@ it out of SDL's release `.dmg` into `<Gradle user home>/caches/klyph/sdl3/<versi
 offline.
 
 Modules: `klyph-platform` (SDL3 cinterop and the thin Kotlin API over it; the only module allowed
-to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; its engine-only
-plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, the
+to import `kotlinx.cinterop`, `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`, and inside it
+only the native source sets do (`nativeMain`, the per-target ones such as `iosMain`, and
+`nativeTest`), while `commonMain`, `commonTest` and `jvmMain` cannot, since they also compile for
+the JVM; its types are
+written once in `commonMain`, which also builds for the JVM. Where one needs native work it calls an
+internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
+in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and none is a
+stub; what an Android game still lacks is listed there. A shared type holds a native handle as a `Long`, the GPU handle value
+classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
+exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
+made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
+`expect class` that is a pointer (`NativePtr`) in `nativeMain` and a `FloatArray` in `jvmMain`,
+which `GpuDevice.unmap(buffer, floatCount)` copies to the mapped GPU memory in one JNI call. The
+internal `TransferArrays` keeps one array for each transfer buffer's life, so a frame's mapping
+allocates nothing, and `floatCount`, all by default, leaves the unused end of a staging buffer out
+of the copy (the sprite pass gives it; native ignores it). `klyph-platform` alone builds with `-Xexpect-actual-classes`, for
+this one internal type. `AudioDevice`'s audio thread is each platform's own: the callback SDL calls, the
+buffer it fills and the call into `AudioRenderer.render` are in `AudioDevice.native.kt`, and on the
+JVM in `audio.c` and `AudioDevice.jvm.kt` (see Audio), sharing
+with the class only the `AtomicReference` that holds the renderer's first failure. `EventPump`
+translates in `commonMain` over an internal `EventRecord`, one preallocated object of primitive
+fields that a poll fills from one SDL event, and asks the platform for the rest through an internal
+`EventSource`: the queue, the touch emulation hints, the gamepads, a window's pixel density and safe
+area, the lifecycle watch and its wake-up event. `SdlEventSource` in `EventSource.native.kt` answers
+from SDL and `JniEventSource` in `EventSource.jvm.kt` through `events.c`, which copies an event's
+fields into two arrays the source owns, `SdlTouchScreens` and `JniTouchScreens` are the two
+`TouchScreens`, and the tests in
+`commonTest` give the pump a fake source and hand-filled records, or have SDL queue real events
+(`pushEvent` and the other `expect`s of `SdlTesting.kt`; on the JVM they are in
+`src/jvmTest/c`, a library of its own that `compileJniTestLibrary` builds and nothing ships). `MainRunner` is still wholly in
+`nativeMain`. Shared code
+reads SDL's constants from `klyph.platform.sdl`, a checked-in file that
+`python3 tools/gen-sdl-constants.py [SDL include folder]` (Homebrew's by default) writes together
+with the native test that holds each constant to cinterop's and `src/jvmMain/c/sdlconstants.c`,
+C assertions that hold it to the headers `libklyphjni` is compiled against, so add a name to the
+script and run it; for an enum shared code prints by name, `TextureFormat`'s, the script reads every name from
+the header into a table, which the test holds to cinterop's entries; its engine-only
+plumbing, the GPU wrappers, `EventPump`, `AudioDevice`, `AudioRenderer`, `Sdl.init`/`quit`, `Sdl.isTouchFirst`, the
 `Window` factory, `CompiledShader`, `FrameCapture`, `printError`, `LifecycleSignal` and `HapticDevice`, is marked
 `@KlyphPlatformApi`, an opt-in that is an error without it, outside the 1.0 promise; `klyph`,
 `sandbox` and `benchmarks` opt in in their build files, the games never do; `HapticDevice.tapPhone(strength)`,
 0 to 1 by `require`, 0 doing nothing, taps the phone through the internal `expect fun phoneMotorOrNull():
-PhoneMotor?`, the module's one per-target code: its actual in `src/iosMain` returns `null` unless
+PhoneMotor?`, the module's one code that differs between native targets: its actual in `src/iosMain` returns `null` unless
 `UIDevice.currentDevice.userInterfaceIdiom` is the phone's and otherwise holds a heavy
 `UIImpactFeedbackGenerator` (`impactOccurredWithIntensity`, not prepared when made, prepared after each
-tap; SDL has no haptic device for the phone), and `src/macosMain`, `src/linuxMain` and `src/mingwMain` each
-return `null`; `EventPump.rumbleGamepads(strength)`, the same range, runs `SDL_RumbleGamepad` with both motors
+tap; SDL has no haptic device for the phone), and `src/macosMain`, `src/linuxMain`, `src/mingwMain` and
+`src/jvmMain` each return `null`; `EventPump.rumbleGamepads(strength)`, the same range, runs `SDL_RumbleGamepad` with both motors
 at the strength for 100 ms on the open gamepads whose `SDL_PROP_GAMEPAD_CAP_RUMBLE_BOOLEAN` was true when
-they opened, kept in a list of their own and walked by index, so it allocates nothing; these are the default hierarchy template's source sets, so no build script names them, a build
-without the iOS targets never sees `iosMain`, and a new target without an actual fails to compile), `klyph` (the engine, no interop;
+they opened, which the pump keeps with the open ones in arrays walked by index (`OpenGamepads`); these are the default hierarchy template's source sets, so no build script names them, a build
+without the iOS targets never sees `iosMain`, and a new target without an actual fails to compile), `klyph` (the engine, no interop and no per-target code: all of it is in `commonMain`;
 its `klyph.app` package owns the frame loop, which games and executables enter through `runApp`;
 systems get `app.assets`, which loads from `assets/` next to the executable unless
 `AppConfig.assetRoot` overrides it, `app.camera`, which sprites are drawn through, in screen units at zoom 1 on every display
@@ -96,7 +133,8 @@ was (NaN from the pump); a change applying from the next touch, and the internal
 keeps its own fingers through `TouchGamepad.take`);
 `input.lastUsedDevice`, an `InputDevice`, changes on a key press, a real mouse button or wheel, a
 gamepad button or a stick crossing `deadZone`, and a finger press, never on mouse movement, and
-starts as `TOUCH` on iOS or under touch simulation; `AppConfig.touchSimulation =
+starts as `TOUCH` where the `@KlyphPlatformApi` `Sdl.isTouchFirst` is `true`, on iOS and in the JVM
+actual, which is Android's, or under touch simulation; `AppConfig.touchSimulation =
 TouchSimulation.MOUSE`, `KLYPH_TOUCH=1`, makes the mouse's left button one finger that drives the
 mouse as on a phone, with other buttons, the wheel and hovering ignored; `addTouchGamepad { leftStick();
 rightStick(); button(GamepadButton.SOUTH, label = "JUMP") }` on `App` or `SceneBuilder` (one each, a
@@ -288,7 +326,7 @@ including `KLYPH_SCREENSHOT`, `KLYPH_FULLSCREEN`, `KLYPH_ATLAS`, `KLYPH_TOUCH`, 
 which replaces the measured frame delta so that runs repeat);
 every angle is in radians, with `90f.degrees` and `toDegrees()` in `klyph.math` beside `Vec2` and
 `Rect`),
-`klyph-physics` (the physics engine, depending on `klyph`, package `klyph.physics`: one
+`klyph-physics` (the physics engine, depending on `klyph`, package `klyph.physics`, all in `commonMain` as `klyph` is: one
 `PhysicsWorld` stepped by a `Duration` in substeps, XPBD, its stores (`particles`, `rigidBodies`,
 `softBodies`, `constraints`, `joints`, `attachments`) handing out value-class handles (`Particle`,
 `RigidBody`, `SoftBody`, `Link`, `Pin`, `Area`, `Bend`, `Joint`, `Attachment`) over plain arrays, so a
@@ -342,19 +380,24 @@ and resumes only on Escape, Start or a finger's touch, never by a click; the bes
 `app.storage`, which the autopilot neither reads nor writes), `games:squish` (executable in `games/squish`; a bug-squishing game for young children, same layout and variables as the shooter; its iPhone app is "Bug Squish" with the 1024 by 1024 `games/squish/icon.png`; the world is its design size, `DesignSize(1280, 720)` in EXPAND, with its HUD inside the design rectangle, the pause and end shade over `app.window.visibleArea`, bugs appearing and leaving outside it and the swatter reaching all of it; on a touch screen it reads `input.fingers` with mouse emulation off, every finger swatting where it lands, and the play and pause scenes declare a START-only touch gamepad; the system cursor is hidden because the swatter is the pointer, F11 toggles fullscreen, and the best score of a finished round is kept in `best.txt` through `app.storage`, which the autopilot neither reads nor writes; a swat plays a haptic tap, firmer when it squishes, which the autopilot, as in the shooter, does not), `games:roller` (executable in `games/roller`; Rooftop Roller, a side-scrolling platformer of one level, a ninja on rollerblades with momentum, variable jumps, coyote time and a jump buffer, rings, hearts, stompable blobs and helicopters, same layout and variables as squish; a touch gamepad of a left stick, a `JUMP` SOUTH and Start in play, Start alone on the pause screen, and `JUMP` and Start on the other screens, with the HUD along the top edge between the corners and the score at the bottom in the middle, clear of it on every device; the level is Kotlin data (`Level.kt`) whose roofs and ledges become invisible `Solid`s, and whose `Shuttle`, a girder over the widest gap, is a play-scene `Solid` with a `Velocity` and its own tiled `Sprite`, marked `Interpolated` and turned at the ends of its track by `moveShuttles`, which the hero rides and jumps off with `floorVelocityX` added, the hero is a `KinematicBody` whose acceleration, gravity, jumps, coyote time and jump buffer are the game's own (`Systems.kt`), the blobs and helicopters walk and fly their patrols by their `Transform`s, the brick, cap, window and girder tiles and the one-off art are painted into `Image`s at startup with `Image.fillRect`, `fillCircle` and `set`; the one-off art (air conditioner, skyline, clouds, pylon, star) is then drawn into one sheet image with `Image.draw` (alpha blending, clipped like the shapes) and uploaded as one texture, a `SheetLayout` setting the pieces in a row with their edge texels repeated one texel outwards, each building being `Sprite`s that repeat the tiles (`SamplerAddress.REPEAT` textures, one each because a tiled sprite repeats a whole texture, `Sprite.tiled`) with props standing on `originY = 1f`, the sky is one `DrawSpace.BACKGROUND` quad, the clouds and skyline are `ParallaxLayer` sprites anchored at the camera's start, the camera follows `app.drawnPositionOf(hero)` and shakes through `Camera.offsetX`, a respawn calls `snapInterpolation`, and the title's hero, the pickups and the end screens read their scene's `elapsed`; its iPhone app is "Rooftop Roller", landscape, with `games/roller/icon.png`; it draws at a design size of 960 by 540, its window's own size, with the camera at zoom 1, the sky and the screen shades filling `window.visibleArea` and the camera bounds reaching `Tuning.SKY_HEADROOM` above the level, so a taller screen shows more sky; while `app.isActive` is `false` it pushes its pause screen, which only Escape, P, Start or a finger's tap pops, once the app is active; while `input.lastUsedDevice` is `TOUCH` the screens name what to touch instead of keys; the best score of a finished run is kept in `best.txt` through `app.storage`, which the autopilot neither reads nor writes; the autopilot plans again every fixed step, probing for the roof's end with `floorBelowOrNull` and for walls ahead with `sweepCollider` and following jump arcs with `slideCollider`, and fails at exit if it took no ring and stomped no enemy), `games:physics` (executable in `games/physics`, package `klyph.physics.demo`; the physics playground of eighteen scenes, from a blob garden to a stress test of 1 000 crates, 5 000 grains and 50 blobs, drawn with `DebugDraw`; keys switch scenes and debug views, the mouse grabs and spawns; its scene tests, `HeadlessTest`, `MouseTest` and `SceneTest`, take about ten minutes on the debug build, so `check` skips them unless `-Pklyph.physics.sceneTests=1` is set), `games:topple` (executable in `games/topple`, depending on `klyph` and `klyph-physics`; Topple, a pixel-art slingshot game of three levels, a knight's sling against goblins on towers of stone blocks and planks, same layout and variables as the roller; the levels are Kotlin data (`Level.kt`, a `LevelBuilder`), the play scene owns a `PhysicsWorld` from `addPhysics` (gravity 700, damping 0.05), new for every try, whose `SolidGrid` holds the ground and the stone walls, and every piece and goblin is a body built with `rigidBody(collider, transform)` and linked by `PhysicsBody` and `Interpolated`, the bolts are welds with a `breakForce` of 30 long planks' weight (a standing tower pulls them at most about 36 000 of its 430 000, as `joints.forceOf` logs) watched through `events.brokenJointAt`, the thrown stone is a `Motion.BULLET` given its speed with `setVelocity` and brought to rest after it lands by its material's `rollingResistance`, a goblin is down when `contactsBegun` pairs it with the stone, when its angle passes 70 degrees or when it touches `TouchSide.SOLIDS` below where it stood, and a screen pushed over play freezes that world with the scene; the sling is dragged with the mouse or aimed with the keys or a stick, with a dotted arc of the first second, the camera follows `app.drawnPositionOf(stone)` and shakes through `Camera.offsetX`, the sprites are generated pixel art loaded with `assets.region(path, filter = SamplerFilter.NEAREST)` at one texel per world unit in a 360-unit-high world, and `tools/synth.py` writes the sounds and the march (through SoX); the autopilot makes each level's planned throws, straying a little on retries, and fails at exit if it knocked no goblin down; its iPhone app is "Topple", bundle id `<klyph.ios.bundleIdPrefix>.topple`, landscape, with no icon; it draws at a design size of 1280 by 720 with the camera's zoom fixed at 2 and its bounds reaching far above the world, so a screen of another shape shows more sky and keeps the ground at its bottom edge; a finger drags the sling and taps through every screen as the emulated mouse, the play and pause scenes declare a touch gamepad with only START (a pause button at the top right, whose finger never drives the mouse, so it takes no hold of the sling), the HUD's score and goblins ending `Tuning.HUD_PAUSE_BUTTON_MARGIN` short of the right edge while the last used device is touch, a pull that is cancelled or cut off by `app.isActive`, `WindowFocusLost` or a pause puts the stone back, the pause screen, pushed also while the app is inactive, resumes on the pause keys or a finger's tap but not a click, texts say to tap while the last used device is touch, and through `app.storage` `best.txt` keeps the best campaign score (the fewest stones), written as the last level falls, and `progress.txt` the scores of the levels cleared, written in `app.onSave` and removed at once when the last level falls or N starts over, from which the title, after a new start or Esc from an end screen, continues (`Saving.kt`; the autopilot neither reads nor writes either)), `games:flipper` (executable in `games/flipper`, package `klyph.flipper`, depending on `klyph` and `klyph-physics`; The Last Orbit, a pinball table in a neon cantina at 1280 by 720, same layout and variables as the roller; its iPhone app is "The Last Orbit" under `<klyph.ios.bundleIdPrefix>.flipper`, landscape, with no icon; the table and panels are its design size, `DesignSize(1280, 720)` in EXPAND, so it has no fitting of its own and never moves the camera; `tools/synth.py` also writing the music loop and converting it to OGG through SoX; the title and play scenes each own a `PhysicsWorld` from `addPhysics` (gravity 900 for a table leaning 6.5 degrees, 8 substeps, nothing sleeps) and build the table in it, so a screen pushed over play freezes it; its outline and rounded top are static boxes along lines (`Shape.box` turned with `atan2`), the flippers convex 16-point polygons on `joints.hinge(…, JointEnd.WORLD, …)` held between `setLimits` and swung by a strong motor whose sign flips with the button, on a layer whose mask leaves the walls out, the plunger a kinematic body moved with `moveKinematic`, the lane's one-way gate a light flap on a limited hinge, the ball a `Motion.BULLET` circle, the top lanes, orbit, saucer and drain `ContactResponse.SENSE` sensors read from `events.sensorsEntered`, and the bumpers and slingshots kick with `setVelocity` from `events.contactsBegun`; the saucer holds the ball by making it `KINEMATIC` with `setKind` and lets it go as `DYNAMIC` with the kick's `setVelocity`, a drop target falls by disabling its body and stands up again by enabling it, and multiball serves a second bullet ball; the play scene's FIXED_UPDATE systems added before `addPhysics` (the autopilot, then `driveTable`, which runs `Match.beforeStep`) move the machine, and its rules, added after, run after the step; the score display is a 128 by 32 `DotMatrix` with its own 5 by 7 font, drawn with `app.canvas` in screen space (`Cabinet.kt`), its unlit dots one `drawTiled` quad of a repeating dot cell and only the lit ones drawn one by one; the art is generated and loaded with `assets.region` into the atlas, with two glows painted in code; on a touch screen the match's `TouchControls` reads `app.input.fingers` in a play-scene INPUT system and adds to the keys: a finger in the screen's left half holds the left flipper, one in the right half the right ones, and one put down in the lower right quarter while the ball awaits launch pulls the plunger until it lifts (a cancelled finger, or a pause, lets the plunger down without a launch); the play and pause scenes declare a touch gamepad with only START, a pause button at the top right, and a finger with `Finger.isOnTouchGamepad` neither flips, plunges nor counts as a tap; a tap also starts, resumes and plays again, the key names on screen give way to touch wordings while `input.lastUsedDevice` is `TOUCH`, the game pauses when `app.isActive` is `false` and stays paused until a tap or key, and the high score of finished games is kept in `best.txt` through `app.storage`, which the autopilot neither reads nor writes; the autopilot flips when a falling ball is within reach, misses one chance in five, and fails at exit if it scored nothing), `benchmarks`
 (executable; named benchmarks, run from the release build), `samples` (the `@sample` functions from
 API_STYLE.md section 8, run as tests; `@Sample` is a typealias of `kotlin.test.Test` and
-`assertPrints` lives in `samples/src/nativeTest/kotlin/samples/Harness.kt`), and
+`assertPrints` lives in `samples/src/commonTest/kotlin/samples/Harness.kt`), and
 `klyph-gradle-plugin` (the `com.eventslooped.klyph` Gradle plugin games apply, with its own
 reference in `klyph-gradle-plugin/README.md`; an included build through `pluginManagement` in
 `settings.gradle.kts`, so `sandbox`, `games:shooter`, `games:squish`, `games:roller`, `games:physics`, `games:topple`, `games:flipper` and `benchmarks` apply it by id and take
 their targets, SDL3 link flags, asset sync, `run`, `runRelease` and `distribute` from it; its
 library mode, `com.eventslooped.klyph.library`, does the same without executables or their tasks
 for the engine modules; it is a separate Gradle build, so its unit and TestKit tests run with
-`./gradlew -p klyph-gradle-plugin check`, not with the root `check`), and `tools/detekt-rules`
+`./gradlew -p klyph-gradle-plugin check`, not with the root `check`), `tools/detekt-rules`
 (klyph's own detekt rules, the `api-style` rule set: `FunctionKDocStartsWithVerb`,
 `BooleanBehaviorParameter` and `StatefulClassWithoutToString`, the API_STYLE rules stock detekt
 cannot express, written against the PSI alone; a separate JVM build the root settings include with
 `includeBuild`, so the `detektPlugins` dependency `klyph.lint` declares resolves to its jar; its
-tests run with `./gradlew -p tools/detekt-rules check`, not with the root `check`). `./gradlew check`
+tests run with `./gradlew -p tools/detekt-rules check`, not with the root `check`), and
+`tools/dokka-plugin` (klyph's own Dokka plugin, whose `InheritedKotlinMembersFilter` drops the
+members a type inherits from the package `kotlin` without overriding them; a separate JVM build
+included in the same way, so the `dokkaPlugin` dependency `klyph.docs` declares resolves to its
+jar; its test runs Dokka over a few lines of Kotlin, with `./gradlew -p tools/dokka-plugin check`,
+not with the root `check`). `./gradlew check`
 runs every module's tests and samples plus the interop-import rule; a single module's tests run
 with `:<module>:macosArm64Test` (`:<module>:iosSimulatorArm64Test -Pklyph.targets=host,iosSimulatorArm64`
 for the iOS Simulator: a library's simulator test binary links only when a targets setting names
@@ -362,7 +405,21 @@ the target or is `all`, never for `ios` alone. On a Mac with Xcode a plain root 
 the iOS main and test sources of `klyph-platform`, `klyph`, `klyph-physics` and `samples` for both
 iOS targets, their iOS cinterops and the shared metadata, about 10 s when those tasks run cold
 and nothing when warm, and runs no simulator test; CI's `macos` job runs them in a step of its
-own, naming the simulator target). GPU, window, event and audio device functions, `runApp`, `App`,
+own, naming the simulator target). `klyph-platform`, `klyph`, `klyph-physics` and `samples` also run
+their `commonTest` on the JVM, `:<module>:jvmTest`, part of `check`; the tests there that reach
+`klyph-platform`'s JNI library are listed in `klyphJniTests(…)` in each module's build file, which
+builds the library for the machine first and, where it cannot, leaves those tests out and prints
+why (below). The tests of `klyph` and
+`klyph-physics` are in `commonTest` except those that need Kotlin/Native (allocation counts, and in
+`klyph` a `Worker`), in `nativeTest`. All the samples are in `commonTest`. New engine code goes in
+`commonMain` and may call only what the common standard library has: a call that Kotlin/Native and
+the JVM both have and common lacks, as `Float.nextDown()` was, compiles for every target and fails
+only in the shared metadata compile (`compileCommonMainKotlinMetadata`), which `check` runs on
+every host for a module with a JVM target. A test that counts allocations
+with the garbage collector or starts a `Worker` goes in `nativeTest` as `<Name>AllocationTest` or
+`<Name>ThreadTest`, and what it shares with the module's other tests in a file in `commonTest`.
+GPU, window, event and
+audio device functions, `runApp`, `App`,
 `Assets`, `Haptics` and `HapticDevice` have no samples because they need a display or a device; `Audio` has samples because it
 also mixes without a device. `buildSrc` serves the engine modules (`klyph-platform`, `klyph`, `klyph-physics`,
 `samples`) and depends on the plugin's classes through `buildSrc/settings.gradle.kts`, which
@@ -370,7 +427,7 @@ includes `klyph-gradle-plugin` too (Gradle builds it once for both): `klyph.nati
 the plugin's library mode, which configures their targets, finds SDL3 (`klyph.sdl3IncludeDir`
 feeds the `sdl3` cinterop) and adds the SDL3 link flags their test binaries need, and keeps only
 the engine's extras (host-only tests, `check` compiling the other targets and the shared
-metadata), `klyph.publish` their Maven publications, `CompileShadersTask` the shaders, and
+metadata, the JVM target left unpublished), `klyph.publish` their Maven publications, `CompileShadersTask` the shaders, and
 `klyph.lint` registers the interop-import rule (`checkNoInteropImports`, part of `check`), which
 `klyph.native` applies and the executables apply next to the plugin; it also applies detekt
 (`dev.detekt`, whose version is in `gradle/libs.versions.toml` with every other third-party
@@ -380,12 +437,15 @@ on Kotlin/Native, with the `api-style` rules of `tools/detekt-rules` on for `kly
 `klyph-platform` only (excluded by path in `detekt.yml`, whose `config.excludes` keeps their
 section out of validation because the plugin build, which reads the same file, does not load them). `klyph.docs`, applied through
 `klyph.publish`, configures Dokka for the three published modules: `@sample` bodies from
-`samples/src/nativeTest/kotlin`, module documentation from `docs/klyph.md`,
-`docs/klyph-platform.md` and `docs/klyph-physics.md`, and source links to GitHub. `./gradlew dokkaGenerate` writes the
+`samples/src/commonTest/kotlin` for `commonMain`, where every declaration with a `@sample` is,
+module documentation from `docs/klyph.md`,
+`docs/klyph-platform.md` and `docs/klyph-physics.md`, source links to GitHub, and the plugin of
+`tools/dokka-plugin`, which keeps `name` and `ordinal` off enum pages and `message` and `cause`
+off exception pages. `./gradlew dokkaGenerate` writes the
 aggregated site to `build/dokka/html`, with `docs/index.md` as its landing page; it is not part of
 `check`. The guide pages under `docs/` (`docs/iphone.md` is the walkthrough for a phone) are rendered by the root `renderGuide` task into
 `build/guide/` and copied by `installGuide` into `build/dokka/html/guide/`; their Kotlin snippets
-are checked against `samples/src/nativeTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
+are checked against `samples/src/commonTest/kotlin/samples/guide/` by `:samples:checkGuideSnippets`,
 part of `check`. Of a module's published
 javadoc jars only the root artifact's (`klyph`, not `klyph-macosarm64`) holds its Dokka HTML; each
 target's holds `config/javadoc-jar/README.md`, which says where to find it, because Maven Central
@@ -630,8 +690,8 @@ the order given (the rules and their error texts live once, in the plugin's `Kly
 `klyph.native`, `klyph.publish` and `benchmarks` read the result through `klyph.hostTarget`,
 `klyph.configuredTargets`, `klyph.supportedTargets` and `klyph.allTargets`, the targets `all`
 selects on this machine).
-Value classes in `nativeMain` carry no `@JvmInline`: the shared native metadata compilation
-rejects it. `klyph`, `klyph-platform` and `klyph-physics` publish as `com.eventslooped.klyph:<module>:<version>`, the
+A value class in `commonMain` carries `@JvmInline`, which the JVM needs; one in a native source
+set carries none, because the shared native metadata compilation rejects it there. `klyph`, `klyph-platform` and `klyph-physics` publish as `com.eventslooped.klyph:<module>:<version>`, the
 root build file's default (`-Pklyph.version=<v>` overrides), through `com.vanniktech.maven.publish`, configured in
 `buildSrc/src/main/kotlin/klyph.publish.gradle.kts`. The plugin publishes as
 `com.eventslooped.klyph:klyph-gradle-plugin` with the same version and override; the root
@@ -647,6 +707,66 @@ the Gradle properties `mavenCentralUsername`, `mavenCentralPassword`, `signingIn
 `signingInMemoryKeyPassword`, in `~/.gradle/gradle.properties` or as `ORG_GRADLE_PROJECT_*`
 environment variables; without `signingInMemoryKey` nothing is signed, which is how CI publishes
 to `mavenLocal`.
+
+## The JNI library
+
+The JVM target, which Android will run on, calls SDL and stb through `libklyphjni`, C in
+`klyph-platform/src/jvmMain/c/` built over SDL3 and the vendored stb libraries. The Kotlin
+side is one internal object, `Jni`, with an `external fun` per native call; `methods.h` lists them
+all once, and `JNI_OnLoad` binds them with `RegisterNatives`, so a line there with no `external
+fun` fails when the library loads, and `JniRegistrationTest` fails for an `external fun` with no
+line. A new native call is a line in `methods.h`, a C function in the file of its topic and the
+`external fun`; the build takes every `.c` file of the folder. A handle is a `Long`, no Kotlin code
+lays out an SDL struct, and text crosses as UTF-8 in a `ByteArray` (`cString` for an argument),
+never as JNI's modified UTF-8. Only `JNI_OnLoad` is exported (`-fvisibility=hidden`), and on
+Android `SDL_main`. An enum crosses as SDL's own value from `SdlConstants.kt`. Java calls
+must exist on Android API 24, the oldest the engine will run on. C that SDL calls on a thread of its
+own gets its environment from `klyph_thread_env` (`threads.c`): SDL has attached its threads on
+Android already, and elsewhere the first call attaches one, as a daemon, and SDL's thread-local
+storage detaches it as its function returns (a `pthread_key_create` destructor runs too late on
+macOS, where the JDK has forgotten the thread by then and its `Thread` never ends). Such a thread
+never returns to Java, so C makes no local reference on it, and class and method ids are looked up
+on the thread that registers the callback, since a thread attached from C does not find an app's
+classes on Android.
+
+On Android SDL's `SDLActivity` starts the game: once it has a surface it calls `SDL_main`
+(`main.c`) on its own thread, which runs the static `main(String[])` of the class named by the first
+of the activity's `getArguments()`, such as `game.MainKt`, with the rest. It returns 0, or 1 after an
+exception, whose stack trace goes to logcat as `System.err`. `Sdl.runMain` just calls its body there.
+`SDL_main` takes its Java environment from SDL (`SDL_GetAndroidJNIEnv`), so it also runs when the
+activity leaves `klyphjni` out of `getLibraries()` and SDL opens it with `dlopen` as the main shared
+object: `JNI_OnLoad` then runs when the game first reaches `Jni`, whose `init` loads the library.
+`src/jvmMain/resources/META-INF/proguard/klyph-platform.pro` in the jar tells an app's R8 to keep
+what C looks up by name: `Jni`'s functions, `AudioCallback.render` and `LifecycleWatch.deliver`
+(`KeepRulesTest` holds it to the code). A new Kotlin method called from C needs a line there. It is
+not in `META-INF/com.android.tools/r8/`, which only R8 reads and which would hide the other folder.
+
+Still to come for Android: the frame loop and lifecycle, with the Back gesture and how an
+exception ends the process (issue 162), assets and saves (163), audio's settings (164), the `X::class` allocations (165), the plugin's
+Android builds (166) and the phone kit, density, system bars and haptics included (167). Until 163 a game's relative asset paths do not open there: SDL's base path is `./`,
+which the engine puts before a relative path twice and SDL takes off once.
+
+`./gradlew :klyph-platform:compileJni`, part of `check`, compiles it for Android's `arm64-v8a` and
+`x86_64` into `klyph-platform/build/jni/<abi>/libklyphjni.so`, with 16 KB segments, linked against
+the `libSDL3.so` of SDL's Android package. It needs an NDK r27 or newer: `-Pklyph.android.ndk=<NDK
+folder>`, else `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT`, or the highest version under `ndk/` of the
+SDK in `ANDROID_HOME`, `ANDROID_SDK_ROOT` or the system's usual folder (`AndroidNdkLocator` in
+`buildSrc`; a set property is the only candidate). Without one those tasks are skipped with one
+warning that names the fix, and nothing fails. With one, the first build fetches
+`SDL3-<version>.aar` from SDL's Android release archive into `<Gradle user
+home>/caches/klyph/sdl3/<version>/android/` (the root task `fetchSdl3Android`, checked against
+hashes pinned in `Sdl3Release.kt`); `-Psdl3.android=<path to the .aar>` names one instead, to build
+offline, and `klyph.sdl3.download=false` does not stop the fetch.
+
+`compileJniHost` compiles the same sources for the machine running the build, against the host's
+SDL3 and the headers of the JDK that runs the tests, with `cc` or `clang`, on macOS and Linux. It
+is never published and only the JVM tests load it: `jvmTest` of `klyph-platform`, `klyph` and
+`samples` gets it on `java.library.path`, and `klyph.basePath`, a folder under the module's build
+directory, which stands in for `Files.basePath` since SDL answers with the JDK's own folder. On
+Windows, without SDL3 or a C compiler, or with `-Pklyph.jni.host=false`, it is skipped with a
+warning and the tests that need it (`klyphJniTests(…)` in the build files) are left out.
+
+`buildSrc`'s own tests run with `./gradlew -p buildSrc check`, not with the root `check`.
 
 ## Frame order
 
@@ -690,13 +810,13 @@ skipped when they ran and no frame has run its systems since), then every scene 
 and SHUTDOWN runs; an exception from any of the three skips the rest, and a system that threw
 reaches none of them.
 
-Lifecycle (iOS only; a desktop sends no signal). `EventPump(lifecycleListener)` adds an SDL event
-watch (`SDL_AddEventWatch`, a `staticCFunction` with a `StableRef` to the pump's private relay, removed in `close`; SDL holds its watch lock while the listener runs),
+Lifecycle (iOS sends the signals and a desktop none; Android's wait for issue 162). `EventPump(lifecycleListener)` adds an SDL event
+watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, and on the JVM `watch_lifecycle` in `events.c`, which calls `LifecycleWatch.deliver`; removed in `close`; SDL holds its watch lock while the listener runs),
 because SDL never queues the six lifecycle events and the system may stop the process before the
 next poll; the watch sees every event SDL adds, reads the type through the C helper
 `klyph_event_type` in `sdl3.def` and compares `Int`s, so it allocates nothing (`LifecycleWatchTest`
-counts with the GC), and an exception from the listener is kept and thrown from the poll call that
-was running, and the relay queues an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
+counts with the GC on native and in bytes of heap on the JVM), and an exception from the listener is kept and thrown from the poll call that
+was running, and the relay has the source queue an `SDL_EVENT_USER` with `SDL_PeepEvents` (no watch call) so a
 `waitOrNull` blocked in SDL returns and throws it at once (a stored one throws before any wait). `runApp` gives the signals to the internal `AppLifecycle` (ACTIVE, INACTIVE,
 BACKGROUND), which ignores repeats (iOS sends every signal twice): `WILL_ENTER_BACKGROUND` makes it
 INACTIVE, where frames run and draw as usual and SDL's own `WindowFocusLost` tells the game (a lock, on iOS 27.2, is will-resign-active, did-become-active about a second later and both background signals within two frames, so a game sees `WindowFocusLost`, `WindowFocusGained` and `WindowFocusLost` again and should not resume on the gain alone);
@@ -724,7 +844,8 @@ screen; UIKit would then `exit(0)` itself) runs the save and suspend actions if 
 last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by default, also after
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
-actions ran, which matters only where the end returns. The watch is added only on iOS (`platformSendsLifecycleSignals`;
+actions ran, which matters only where the end returns. The watch is added only where the `expect val`
+`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `false` until issue 162 runs the loop through an Android background (the watch itself works and is tested;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
@@ -773,6 +894,18 @@ samples and the `benchmarkMixer` task use. `SDL_AUDIO_DRIVER=dummy` gives a devi
 its output; environment variables that are not `KLYPH_*` reach a Gradle run task only with
 `--no-configuration-cache`, because the cached task keeps the environment it was configured with.
 
+On the JVM SDL's audio thread calls `fill_stream` in `audio.c`, which calls `AudioCallback.render`
+for each block of at most `bufferFrames` frames, copies the block out of the `FloatArray` that lives
+as long as the device and gives it to SDL. `AudioCallback` catches what the renderer throws, errors
+such as `OutOfMemoryError` too, keeps the first as the device's failure and fills silence from then
+on, as the native callback does. `closeAudioStream` relies on SDL: `SDL_DestroyAudioStream` takes
+the device's lock, which the audio thread holds through the whole callback, so nothing is freed
+under a running renderer, and it waits in C, where a garbage collection does not wait for it; a
+renderer must not wait for the thread that closes. A block and a `VorbisStream.read` allocate
+nothing, in Kotlin or through JNI, which `AudioDeviceJvmTest` counts in bytes of heap. The tests
+that open a device use SDL's dummy driver on every machine, chosen by a hint on native and by
+`SDL_AUDIO_DRIVER=dummy`, which `klyph-platform/build.gradle.kts` sets for `jvmTest`.
+
 `AudioConfig.category` (`AudioCategory` in `klyph.platform`, no opt-in, like `SamplerFilter`:
 `AMBIENT`, the default, muted by Silent mode with the player's music mixed under it, or
 `PLAYBACK`, heard in Silent mode with other apps' audio ducked) reaches `AudioDevice.open`, which
@@ -780,7 +913,8 @@ on iOS only sets `SDL_HINT_AUDIO_CATEGORY` to `ambient` or `playback` (the inter
 `audioCategoryHintOrNull`) next to the buffer-size hint, before `SDL_OpenAudioDeviceStream`. SDL
 3.4.22 reads the hint only in `UpdateAudioSession` (`SDL_coreaudio.m`, iOS section), which the
 device open calls, and with no hint uses the playback category mixed with others, which Silent
-mode does not mute, so klyph always sets it. SDL handles the rest itself and klyph adds nothing:
+mode does not mute, so klyph always sets it. The JVM actual ignores the category, on Android too,
+until what it means there is decided (issue 164). SDL handles the rest itself and klyph adds nothing:
 an interruption (a call, an alarm, Siri) pauses SDL's AudioQueue, so the callback and the mixer
 stop where they are, and the queue restarts at the interruption's end or, as iOS may send no end,
 at `UIApplicationWillEnterForeground` and `DidBecomeActive`; a route change (headphones out) is
@@ -792,10 +926,42 @@ the overflow dropped and counted in `AudioStats`.
 
 Shaders are written once in HLSL under `klyph/src/shaders/` as `<name>.vert.hlsl` or
 `<name>.frag.hlsl`. `./gradlew :klyph:compileShaders` runs SDL_shadercross and regenerates
-`klyph/src/nativeMain/kotlin/klyph/render/generated/Shaders.kt`, which embeds MSL, SPIR-V and
+`klyph/src/commonMain/kotlin/klyph/render/generated/Shaders.kt`, which embeds MSL, SPIR-V and
 DXIL plus resource counts as `CompiledShader` values. That file is checked in; commit it together
 with the HLSL change. The task runs before every Kotlin compile and is skipped with a warning when
 the tool is missing (default path `~/.local/shadercross/bin/shadercross`, override with
 `-Pklyph.shadercross=<path>`). Binding conventions for HLSL: vertex storage buffers `space0`,
-vertex uniforms `space1`, fragment samplers `space2`. The MSL entry point is `main0`;
+vertex uniforms `space1`, fragment samplers `space2`. Pad a uniform block with separate `uint`s,
+not a `uint3`, which Vulkan 1.0 wants at a multiple of 16 bytes and its validation layer rejects. The MSL entry point is `main0`;
 `GpuDevice.createShader(CompiledShader)` handles that.
+
+## CI runners
+
+`.github/workflows/ci.yml` runs the Linux and Windows jobs on GitHub's runners and the macOS job
+where its `route` job says: GitHub's `macos-26`, the self-hosted Mac with the label `klyph-mac`
+(a Mac mini at home, about 5 minutes a run where GitHub's runner takes about 40), or both. The
+repository variable `KLYPH_HOME_RUNNERS` decides: `on` uses the Mac, `trial` runs the job on both,
+and anything else, unset included, uses GitHub's runner only, so
+`gh variable set KLYPH_HOME_RUNNERS --body off` takes the Mac out of rotation without a commit.
+The Mac is used only while GitHub lists it as online, which `route` asks with the secret
+`KLYPH_RUNNER_STATUS_TOKEN` (a fine-grained token, repository permission Administration: read;
+when it is missing or has expired `route` prints a warning and every run uses GitHub's runner),
+and never for a pull request from a fork. The repository is public, so "Require approval for all
+external contributors" stays on in the Actions settings: a fork's pull request could otherwise
+name the label itself and run its code on the Mac.
+
+`tools/ci-runner/setup-mac.sh` sets such a Mac up from nothing but Xcode, in three commands
+(`admin`, `runner`, `service`; its header says who runs which). The runner is the standard,
+non-admin account `ci`, started at boot by the launchd daemon `com.eventslooped.klyph.ci-runner`,
+so it runs outside any desktop session: SDL finds no display there ("The video driver did not add
+any displays"), while the iOS Simulator tests run fine. That is why the `screenshot` job is a job
+of its own on `macos-26`: the macOS job uploads `sandbox/build/bin/macosArm64/debugExecutable/`
+as the artifact `sandbox-macos-<hosted|home>` and `screenshot` runs that binary, which finds SDL3
+in Homebrew's folder on either machine. The Mac keeps its disk between runs: `~/.konan`, the
+Gradle user home with its build cache and the iOS frameworks are never cached through
+`actions/cache` there (`setup-klyph` skips those steps when `runner.environment` is
+`self-hosted`), the checkout deletes every build folder, and the step "Forget earlier runs"
+deletes klyph's artifacts from `~/.m2` so that a stale publication cannot pass the consumer tests.
+`ci` cannot run `brew`, so a new SDL3 version, a new Xcode or a new simulator runtime is installed
+by an admin on the Mac. `release.yml` and `docs.yml` always run on GitHub's runners: the signing
+key and the Maven Central credentials never reach a self-hosted machine.

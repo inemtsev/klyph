@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Iphone.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Iphone.kt -->
 # Run on your iPhone
 
 This page takes a klyph game that runs on your Mac and puts it on your own iPhone, with a free Apple

@@ -57,7 +57,7 @@
     <ID>MaxLineLength:CollisionsTest.kt:CollisionsTest$val bruteForce = shapes.filter { probe.mask.intersects(it.layers) &amp;&amp; probe.overlapsIgnoringLayers(it) }.map { it.entity }.sortedBy { it.index }</ID>
     <ID>MaxLineLength:CollisionsTest.kt:CollisionsTest.TestShape$circle -> circleOverlapsBox(x, y, halfWidth, other.x - other.halfWidth, other.y - other.halfHeight, other.x + other.halfWidth, other.y + other.halfHeight)</ID>
     <ID>MaxLineLength:CollisionsTest.kt:CollisionsTest.TestShape$other.circle -> circleOverlapsBox(other.x, other.y, other.halfWidth, x - halfWidth, y - halfHeight, x + halfWidth, y + halfHeight)</ID>
-    <ID>MaxLineLength:DebugOverlayTest.kt:DebugOverlayTest$stats.publish(totalNanos = 16_000_000, fixedStepCount = 2, spriteCount = 100_000, drawCallCount = 3, collisionPairCount = 0, particleCount = 0)</ID>
+    <ID>MaxLineLength:PublishedStats.kt:stats.publish(totalNanos = 16_000_000, fixedStepCount = 2, spriteCount = 100_000, drawCallCount = 3, collisionPairCount = 0, particleCount = 0)</ID>
     <ID>MaxLineLength:Fonts.kt:internal inline</ID>
     <ID>MaxLineLength:FrameStats.kt:FrameStats$internal</ID>
     <ID>MaxLineLength:FrameStatsTest.kt:FrameStatsTest$stats.publish(totalNanos = 3_000_000, fixedStepCount = 2, spriteCount = 10, drawCallCount = 3, collisionPairCount = 4, particleCount = 5)</ID>

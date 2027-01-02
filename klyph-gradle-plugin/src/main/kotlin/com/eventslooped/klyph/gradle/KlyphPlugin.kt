@@ -5,8 +5,10 @@ import org.gradle.api.tasks.PathSensitivity
 import org.gradle.api.Plugin
 import org.gradle.api.Project
 import org.gradle.api.Task
+import org.gradle.api.file.RegularFile
 import org.gradle.api.tasks.Exec
 import org.gradle.api.tasks.Sync
+import org.gradle.api.provider.Provider
 import org.gradle.api.tasks.TaskProvider
 import org.gradle.api.tasks.bundling.Zip
 import org.jetbrains.kotlin.gradle.dsl.KotlinMultiplatformExtension
@@ -59,6 +61,11 @@ public class KlyphLibraryPlugin : Plugin<Project> {
     }
 }
 
+private const val FETCH_TASK = "fetchSdl3"
+private const val FETCH_XCFRAMEWORK_TASK = "fetchSdl3Xcframework"
+private const val FETCH_ANDROID_TASK = "fetchSdl3Android"
+private const val FETCH_PREFIX = "com.eventslooped.klyph.sdl3.fetchPrefix"
+
 /**
  * Where a project's targets take SDL3 from: [prefix] for the desktop targets and [xcframework]
  * for the iOS ones, each `null` when no such target is configured, with the task that downloads
@@ -110,6 +117,71 @@ private fun KotlinMultiplatformExtension.createKlyphTarget(name: String): Kotlin
     KlyphTargets.IOS_ARM64 -> iosArm64()
     KlyphTargets.IOS_SIMULATOR_ARM64 -> iosSimulatorArm64()
     else -> throw GradleException("Unknown klyph target '$name'.")
+}
+
+/**
+ * Returns the build's one task named [taskName] (`fetchSdl3`, `fetchSdl3Xcframework` for the
+ * iOS targets or `fetchSdl3Android`), on the root project, registering it for the first project
+ * that needs it. Every project of a build downloads into the same [prefix], so a later project
+ * that wants another one stops the build. The prefix is recorded as a string in the root's extra
+ * properties because projects may load this plugin in different class loaders.
+ */
+private fun registerFetch(project: Project, taskName: String, prefix: File, release: Sdl3Release): TaskProvider<Task> {
+    val root = project.rootProject
+    val extra = root.extensions.extraProperties
+    val key = "$FETCH_PREFIX.$taskName"
+    val registered = if (extra.has(key)) extra.get(key) as String else null
+    if (registered != null) {
+        if (registered != prefix.path) {
+            throw GradleException(
+                "${project.path} downloads SDL3 into $prefix, but another project of this build downloads it into $registered. " +
+                    "Set the same klyph { sdl3Version } in every project.",
+            )
+        }
+        return root.tasks.named(taskName)
+    }
+    extra.set(key, prefix.path)
+    val service = project.gradle.sharedServices.registerIfAbsent(Sdl3FetchService.NAME, Sdl3FetchService::class.java) {}
+    val rootProviders = root.providers
+    root.tasks.register(taskName, FetchSdl3::class.java) {
+        group = "build setup"
+        description = "Downloads SDL ${release.version} for ${release.target} into $prefix, once for every project of the build."
+        fetcher.set(service)
+        usesService(service)
+        url.set(release.url)
+        fileName.set(release.fileName)
+        target.set(release.target)
+        version.set(release.version)
+        sha256.set(rootProviders.provider { release.sha256 }.orElse(rootProviders.gradleProperty("klyph.sdl3.sha256")))
+        downloadDirectory.set(prefix.parentFile)
+        prefixDirectory.set(prefix)
+    }
+    return root.tasks.named(taskName)
+}
+
+/** Does the work of [KlyphExtension.sdl3AndroidAar]. */
+private fun sdl3AndroidAarOf(project: Project, extension: KlyphExtension): Provider<RegularFile> {
+    val providers = project.providers
+    val given = Sdl3Locator.givenPath(
+        property = providers.gradleProperty("sdl3.android").orNull,
+        rootDirectory = project.layout.settingsDirectory.asFile,
+    )
+    val givenHasEntries = given != null && providers.of(Sdl3AarSource::class.java) { parameters.aar.set(given.path) }.get()
+    val location = Sdl3Android.locate(
+        given = given,
+        givenHasEntries = givenHasEntries,
+        version = extension.sdl3Version.get(),
+        cacheRoot = File(project.gradle.gradleUserHomeDir, "caches/klyph/sdl3"),
+    )
+    project.logger.info("klyph: SDL3 for Android in ${project.path} is $location")
+    val file = location.file
+    val path = if (location is Sdl3Aar.Download) {
+        // Mapped from the task, so that whatever reads the file runs after the download.
+        registerFetch(project, FETCH_ANDROID_TASK, location.prefix, location.release).map { file }
+    } else {
+        providers.provider { file }
+    }
+    return project.layout.file(path)
 }
 
 private class KlyphBuild(
@@ -197,10 +269,10 @@ private class KlyphBuild(
         extension.locatedSdl3Xcframework = xcframework?.directory
         return LocatedSdl3(
             prefix = desktop?.prefix,
-            fetch = (desktop as? Sdl3Location.Download)?.let { registerFetch(FETCH_TASK, it.prefix, it.release) },
+            fetch = (desktop as? Sdl3Location.Download)?.let { registerFetch(project, FETCH_TASK, it.prefix, it.release) },
             xcframework = xcframework?.directory,
             fetchXcframework = (xcframework as? Sdl3Xcframework.Download)?.let {
-                registerFetch(FETCH_XCFRAMEWORK_TASK, it.prefix, it.release)
+                registerFetch(project, FETCH_XCFRAMEWORK_TASK, it.prefix, it.release)
             },
         )
     }
@@ -231,7 +303,7 @@ private class KlyphBuild(
     }
 
     private fun locateXcframework(): Sdl3Xcframework {
-        val given = Sdl3Locator.givenXcframework(
+        val given = Sdl3Locator.givenPath(
             property = providers.gradleProperty("sdl3.xcframework").orNull,
             rootDirectory = project.layout.settingsDirectory.asFile,
         )
@@ -273,46 +345,6 @@ private class KlyphBuild(
         )
         project.logger.info("klyph: SDL3 for ${project.path} is $location")
         return location
-    }
-
-    /**
-     * Returns the build's one task named [taskName] (`fetchSdl3`, or `fetchSdl3Xcframework` for
-     * the iOS targets), on the root project, registering it for the first project that needs it.
-     * Every project of a build downloads into the same [prefix], so a later project that wants
-     * another one stops the build. The prefix is recorded as a string in the root's extra
-     * properties because projects may load this plugin in different class loaders.
-     */
-    private fun registerFetch(taskName: String, prefix: File, release: Sdl3Release): TaskProvider<Task> {
-        val root = project.rootProject
-        val extra = root.extensions.extraProperties
-        val key = "$FETCH_PREFIX.$taskName"
-        val registered = if (extra.has(key)) extra.get(key) as String else null
-        if (registered != null) {
-            if (registered != prefix.path) {
-                throw GradleException(
-                    "${project.path} downloads SDL3 into $prefix, but another project of this build downloads it into $registered. " +
-                        "Set the same klyph { sdl3Version } in every project.",
-                )
-            }
-            return root.tasks.named(taskName)
-        }
-        extra.set(key, prefix.path)
-        val service = project.gradle.sharedServices.registerIfAbsent(Sdl3FetchService.NAME, Sdl3FetchService::class.java) {}
-        val rootProviders = root.providers
-        root.tasks.register(taskName, FetchSdl3::class.java) {
-            group = "build setup"
-            description = "Downloads SDL ${release.version} for ${release.target} into $prefix, once for every project of the build."
-            fetcher.set(service)
-            usesService(service)
-            url.set(release.url)
-            fileName.set(release.fileName)
-            target.set(release.target)
-            version.set(release.version)
-            sha256.set(rootProviders.provider { release.sha256 }.orElse(rootProviders.gradleProperty("klyph.sdl3.sha256")))
-            downloadDirectory.set(prefix.parentFile)
-            prefixDirectory.set(prefix)
-        }
-        return root.tasks.named(taskName)
     }
 
     /**
@@ -498,9 +530,6 @@ private class KlyphBuild(
     }
 
     companion object {
-        private const val FETCH_TASK = "fetchSdl3"
-        private const val FETCH_XCFRAMEWORK_TASK = "fetchSdl3Xcframework"
-        private const val FETCH_PREFIX = "com.eventslooped.klyph.sdl3.fetchPrefix"
         private const val IOS_SDK_KEY = "com.eventslooped.klyph.iosSdkVersion"
         private const val BUNDLE_ID_PROPERTY = "klyph.ios.bundleId"
 
@@ -552,6 +581,8 @@ private class KlyphBuild(
             // A game adds the iOS targets for its app. A library adds them only when its
             // targets name them, as with listOf("host", "ios").
             extension.addsIosTargets = { game && iosBundleIdOf(project, extension) != null && extension.buildsIos() }
+            // Registers nothing until a build script asks for SDL's Android package.
+            extension.locateSdl3Android = { sdl3AndroidAarOf(project, extension) }
 
             val copyAssets = if (!game) {
                 null

@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Platformers.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Platformers.kt -->
 # Platformers
 
 `Collisions` reports which colliders overlap, and that is all it does for ordinary colliders: a

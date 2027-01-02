@@ -1,14 +1,15 @@
 #!/usr/bin/env bash
 # Points the klyph Gradle plugin's SDL3 download at another SDL release: downloads that release's
-# macOS disk image and MinGW development package, computes their SHA-256 and rewrites
-# DEFAULT_VERSION and PINNED_SHA256 in Sdl3Release.kt to match.
+# macOS disk image, MinGW development package and Android development package, computes their
+# SHA-256, and that of the .aar inside the Android package, and rewrites DEFAULT_VERSION and
+# PINNED_SHA256 in Sdl3Release.kt to match.
 #
 #   tools/bump-sdl3.sh <version>             # for example 3.4.20
 #   tools/bump-sdl3.sh --dry-run <version>   # prints the new values, changes nothing
 #
-# Running it with the version already pinned downloads and checks both files and leaves
+# Running it with the version already pinned downloads and checks the files and leaves
 # Sdl3Release.kt unchanged. Exits non-zero when a download fails, when a file is not a disk image
-# or a zip, or when Sdl3Release.kt does not have the shape this script expects. Other files that
+# or a zip, when the Android package holds no .aar, or when Sdl3Release.kt does not have the shape this script expects. Other files that
 # name the old version (the plugin README, its tests, CLAUDE.md, CONTRIBUTING.md) are not touched;
 # the script prints how to find them.
 set -euo pipefail
@@ -39,6 +40,8 @@ source_file="$root/klyph-gradle-plugin/src/main/kotlin/com/eventslooped/klyph/gr
 
 dmg="SDL3-$version.dmg"
 zip="SDL3-devel-$version-mingw.zip"
+android="SDL3-devel-$version-android.zip"
+aar="SDL3-$version.aar"
 base_url="https://github.com/libsdl-org/SDL/releases/download/release-$version"
 
 work="$(mktemp -d "${TMPDIR:-/tmp}/klyph-sdl3-XXXXXX")"
@@ -55,6 +58,7 @@ download() {
 
 download "$dmg"
 download "$zip"
+download "$android"
 
 # A UDIF disk image ends with a 512-byte trailer that starts with "koly"; a zip starts with the
 # local file header "PK\x03\x04".
@@ -63,9 +67,15 @@ dmg_magic="$(tail -c 512 "$work/$dmg" | head -c 4)"
     echo "error: $dmg is not a disk image (no koly trailer)." >&2
     exit 1
 }
-zip_magic="$(head -c 4 "$work/$zip")"
-[[ "$zip_magic" == $'PK\x03\x04' ]] || {
-    echo "error: $zip is not a zip file." >&2
+for name in "$zip" "$android"; do
+    [[ "$(head -c 4 "$work/$name")" == $'PK\x03\x04' ]] || {
+        echo "error: $name is not a zip file." >&2
+        exit 1
+    }
+done
+# Only the one entry, to standard output: nothing of the package is unpacked onto the disk.
+unzip -p "$work/$android" "$aar" > "$work/$aar" || {
+    echo "error: $android holds no $aar." >&2
     exit 1
 }
 
@@ -76,6 +86,8 @@ sha256_of() {
 }
 dmg_sha="$(sha256_of "$work/$dmg")"
 zip_sha="$(sha256_of "$work/$zip")"
+android_sha="$(sha256_of "$work/$android")"
+aar_sha="$(sha256_of "$work/$aar")"
 
 # Reads the current values and checks the file's shape: one DEFAULT_VERSION line, and a
 # PINNED_SHA256 mapOf( ... ) block whose closing parenthesis sits on a line of its own.
@@ -117,7 +129,8 @@ while IFS= read -r line || [[ -n "$line" ]]; do
     elif [[ "$line" =~ $map_start_pattern ]]; then
         printf '%s\n' "$line"
         indent="${line%%val PINNED_SHA256*}    "
-        printf '%s"%s" to "%s",\n' "$indent" "$dmg" "$dmg_sha" "$indent" "$zip" "$zip_sha"
+        printf '%s"%s" to "%s",\n' "$indent" "$dmg" "$dmg_sha" "$indent" "$zip" "$zip_sha" \
+            "$indent" "$android" "$android_sha" "$indent" "$aar" "$aar_sha"
         in_map=1
     elif ((in_map)) && [[ "$line" =~ $map_end_pattern ]]; then
         printf '%s\n' "$line"
@@ -133,6 +146,8 @@ printf '%s' "$old_entries"
 echo "New version: $version"
 echo "  $dmg  $dmg_sha"
 echo "  $zip  $zip_sha"
+echo "  $android  $android_sha"
+echo "  $aar  $aar_sha"
 echo
 
 if [[ "$(<"$source_file")" == "$(<"$new_file")" ]]; then

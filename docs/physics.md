@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Physics.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Physics.kt -->
 # Physics
 
 The `klyph-physics` module adds a 2D physics engine to a klyph game: crates that stack and

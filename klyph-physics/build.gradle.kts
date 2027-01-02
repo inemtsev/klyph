@@ -8,11 +8,14 @@ description = "2D physics for klyph: particles, soft bodies, ropes, cloth and ri
 kotlin {
     explicitApi()
 
+    // The whole module is in commonMain, which also builds for the JVM.
+    klyphJvm()
+
     sourceSets {
-        nativeMain.dependencies {
+        commonMain.dependencies {
             api(project(":klyph"))
         }
-        nativeTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }

@@ -7,8 +7,9 @@ KDoc and sample rules every public declaration follows. Copy its review checklis
 into the pull request description and tick each item.
 
 Every public declaration gets KDoc, and every public function with non-trivial behavior gets a
-`@sample` that points at a function in `samples/src/nativeTest/kotlin`. Samples compile and run
-as tests, so a sample that stops matching the code fails the build.
+`@sample` that points at a function in `samples/src/commonTest/kotlin`, the one folder the API
+reference reads samples from. Samples compile and run as tests, on Kotlin/Native and the JVM, so a
+sample that stops matching the code fails the build.
 
 Add a line under `Unreleased` in [CHANGELOG.md](CHANGELOG.md) for every change a user of the
 engine or the plugin would notice.
@@ -17,7 +18,7 @@ engine or the plugin would notice.
 
 The guide pages are Markdown files in [docs/](docs), rendered into the Dokka site's `guide/`
 folder by `./gradlew dokkaGenerate`. A page's first line names the Kotlin file its snippets come
-from, under `samples/src/nativeTest/kotlin/samples/guide/`, and each code block follows a
+from, under `samples/src/commonTest/kotlin/samples/guide/`, and each code block follows a
 `<!-- snippet: <name> -->` marker that matches a `// snippet: <name>` ... `// end snippet` region
 there. The samples compile with `check`, and `:samples:checkGuideSnippets`, part of `check`,
 fails when a page's code differs from its region. Change the Kotlin file first, then copy the
@@ -67,7 +68,7 @@ opting the game in.
 | `sandbox` | Smoke test: opens a window and clears it each frame. |
 | `benchmarks` | Named benchmarks, such as `sprites`, `mixer` and `physics`. |
 | `docs` | The guide pages, rendered into the Dokka site, and in `docs/physics` the physics explainers, read on GitHub. |
-| `tools` | The consumer test, the release secrets script, the SDL3 bump script, the template that becomes `klyph-template`, and `detekt-rules`, klyph's own detekt rules, a separate Gradle build the root settings include. |
+| `tools` | The consumer test, the release secrets script, the SDL3 bump script, the template that becomes `klyph-template`, and two separate Gradle builds the root settings include: `detekt-rules`, klyph's own detekt rules, and `dokka-plugin`, klyph's own Dokka plugin. |
 
 ## Requirements
 
@@ -80,27 +81,48 @@ opting the game in.
   the pinned SHA-256 hashes in `Sdl3Release.kt`. The iOS targets need no install: the build
   copies `SDL3.xcframework` out of SDL's release disk image, or uses the one named by
   `-Psdl3.xcframework=<path>`.
+- A C compiler (`cc` or `clang`) on macOS and Linux, for the native library the JVM tests load.
+  Without one, without SDL3 or on Windows, the tests that need it are left out of the JVM run and
+  the build says so.
+- The [Android NDK](https://developer.android.com/ndk) r27 or newer, only to compile the engine's
+  C for Android: `sdkmanager "ndk;27.0.12077973"`, found through `-Pklyph.android.ndk=<folder>`,
+  `ANDROID_NDK_HOME`, `ANDROID_NDK_ROOT` or the Android SDK's `ndk/` folder. Without one those
+  builds are skipped with a warning. With one, the build fetches SDL's Android package, or uses the
+  `.aar` named by `-Psdl3.android=<path>`.
 - [SDL_shadercross](https://github.com/libsdl-org/SDL_shadercross), only to change a shader.
   Without it the build uses the checked-in compiled shaders and prints a warning. Commit the
-  regenerated `klyph/src/nativeMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
+  regenerated `klyph/src/commonMain/kotlin/klyph/render/generated/Shaders.kt` with the HLSL.
 
 ## Build and test
 
 ```
 ./gradlew check                        # every module's tests and samples, and the interop rule
 ./gradlew :klyph:macosArm64Test        # one module's tests on the host target
+./gradlew :klyph:jvmTest               # that module's shared tests on the JVM
 ./gradlew -p klyph-gradle-plugin check # the Gradle plugin's unit and TestKit tests
+./gradlew -p buildSrc check            # the tests of the engine's own build logic
 ./gradlew -p tools/detekt-rules check  # the tests of klyph's own detekt rules
+./gradlew -p tools/dokka-plugin check  # the test of klyph's own Dokka plugin
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
 ```
 
-Run `./gradlew check` and the plugin's `check` before opening a pull request, and the rules'
-`check` after changing them. Engine tests live in
-`klyph/src/nativeTest/kotlin`, `klyph-platform/src/nativeTest/kotlin` and
-`klyph-physics/src/nativeTest/kotlin`, samples in
-`samples/src/nativeTest/kotlin`, and the plugin's tests in `klyph-gradle-plugin/src/test` and
+Run `./gradlew check` and the Gradle plugin's `check` before opening a pull request, the detekt
+rules' or the Dokka plugin's `check` after changing them, and `buildSrc`'s after changing the build
+logic. Engine tests live in
+`klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
+`klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
+Kotlin/Native are in each module's `src/nativeTest/kotlin`. A test that reaches a
+`klyph-platform` function written in C goes in `klyphJniTests(…)` in its module's build file, so the
+JVM run leaves it out only where the library cannot be built. Samples are in
+`samples/src/commonTest/kotlin`, with the same list in `samples/build.gradle.kts`, and the
+plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.
+
+Engine code goes in `commonMain`, which builds for Kotlin/Native and for the JVM. It may call only
+what the common standard library has, and a value class there carries `@JvmInline`. A test that
+counts allocations with the garbage collector, or needs a `Worker`, goes in `nativeTest`; every
+other test goes in `commonTest`.
 
 The build configures the host's own target: `macosArm64`, `linuxX64`, `linuxArm64` or
 `mingwX64`. `-Pklyph.targets=all` configures the four plus `iosArm64` and `iosSimulatorArm64` on a

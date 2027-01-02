@@ -28,14 +28,74 @@ permissions:
   contents: read
 
 jobs:
+  # Picks where the macOS job runs: GitHub's runner, the self-hosted Mac with the label klyph-mac,
+  # or both. The repository variable KLYPH_HOME_RUNNERS decides: "on" uses the Mac, "trial" runs
+  # the job on both to compare them, and anything else, unset included, uses GitHub's runner only,
+  # which is how to take the Mac out of rotation without a commit. The Mac is used only when it
+  # is online, so a Mac that is off costs a run nothing, and never for a pull request from a fork,
+  # whose code must not run on it. Asking whether it is online needs the secret
+  # KLYPH_RUNNER_STATUS_TOKEN, a fine-grained token with read access to the repository's
+  # administration; without it every run uses GitHub's runner.
+  route:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      macos: ${{ steps.pick.outputs.macos }}
+      sandbox: ${{ steps.pick.outputs.sandbox }}
+    steps:
+      - name: Pick the macOS runner
+        id: pick
+        env:
+          GH_TOKEN: ${{ secrets.KLYPH_RUNNER_STATUS_TOKEN }}
+          HOME_RUNNERS: ${{ vars.KLYPH_HOME_RUNNERS }}
+          FROM_THIS_REPOSITORY: ${{ github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository }}
+        run: |
+          hosted='{"name":"hosted","runner":"macos-26"}'
+          home='{"name":"home","runner":["self-hosted","klyph-mac"]}'
+          online=0
+          if [[ "$HOME_RUNNERS" =~ ^(on|trial)$ && "$FROM_THIS_REPOSITORY" == "true" ]]; then
+            if [[ -z "$GH_TOKEN" ]]; then
+              echo "::warning::KLYPH_RUNNER_STATUS_TOKEN is not set, so the macOS job uses GitHub's runner."
+            elif ! online="$(gh api "repos/$GITHUB_REPOSITORY/actions/runners" --jq '[.runners[] | select(.status == "online" and any(.labels[]; .name == "klyph-mac"))] | length')"; then
+              echo "::warning::Could not list the self-hosted runners (has KLYPH_RUNNER_STATUS_TOKEN expired?), so the macOS job uses GitHub's runner."
+              online=0
+            fi
+          fi
+          if [[ "$online" -gt 0 && "$HOME_RUNNERS" == "on" ]]; then
+            legs="[$home]"; sandbox="home"
+          elif [[ "$online" -gt 0 ]]; then
+            legs="[$hosted,$home]"; sandbox="home"
+          else
+            legs="[$hosted]"; sandbox="hosted"
+          fi
+          echo "macos=$legs" >> "$GITHUB_OUTPUT"
+          echo "sandbox=$sandbox" >> "$GITHUB_OUTPUT"
+          echo "The macOS job runs on: $legs" >> "$GITHUB_STEP_SUMMARY"
+
   macos:
-    # Apple silicon, so the build picks the macosArm64 target with no flags.
-    runs-on: macos-26
+    needs: route
+    name: macos (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include: ${{ fromJSON(needs.route.outputs.macos) }}
+    # Apple silicon either way, so the build picks the macosArm64 target with no flags.
+    runs-on: ${{ matrix.runner }}
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v7
 
       - uses: ./.github/actions/setup-klyph
+
+      # The self-hosted Mac keeps its disk between runs. The checkout above already deleted every
+      # build folder; this deletes what earlier runs left outside the checkout: klyph's artifacts
+      # in ~/.m2, which a stale copy of would let the consumer tests pass without this run's
+      # publication, and the projects of consumer tests that failed.
+      - name: Forget earlier runs
+        if: runner.environment == 'self-hosted'
+        run: |
+          rm -rf ~/.m2/repository/com/eventslooped
+          rm -rf "${TMPDIR:-/tmp}"/klyph-consumer-*
 
       # detekt and its custom-rule tests are OS-independent JVM checks and run on Linux.
       # On a Mac, check also compiles the main and test sources of the engine modules and samples
@@ -48,24 +108,17 @@ jobs:
           :games:shooter:linkDebugExecutableMacosArm64
           :benchmarks:linkReleaseExecutableMacosArm64
 
-      # Runs the linked sandbox binary offscreen for 30 frames and saves frame 20 as a PNG, so
-      # every push has a picture. The runner has a GPU, so the step fails if no picture was written.
-      - name: Screenshot
-        env:
-          KLYPH_OFFSCREEN: "1"
-          KLYPH_FRAMES: "30"
-          KLYPH_SCREENSHOT: "20:${{ github.workspace }}/build/screenshots/sandbox.png"
-        run: |
-          ./sandbox/build/bin/macosArm64/debugExecutable/sandbox.kexe
-          test -f build/screenshots/sandbox.png
-
-      - name: Upload screenshot
-        if: always()
+      # The screenshot job below runs this binary. It is a job of its own because the self-hosted
+      # Mac has no desktop session to draw in.
+      - name: Upload sandbox
         uses: actions/upload-artifact@v7
         with:
-          name: screenshot-macos
-          path: build/screenshots/
+          name: sandbox-macos-${{ matrix.name }}
+          path: |
+            sandbox/build/bin/macosArm64/debugExecutable/
+            !sandbox/build/bin/macosArm64/debugExecutable/**/*.dSYM/**
           if-no-files-found: error
+          retention-days: 1
 
       # What the two iOS steps below run on, so that a missing runtime or device explains itself.
       - name: Show Xcode and the iOS Simulator
@@ -129,12 +182,53 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports-macos
+          name: test-reports-macos-${{ matrix.name }}
           path: |
             **/build/reports/tests/
             **/build/test-results/
             games/squish/build/klyph/ios/logs/
           if-no-files-found: ignore
+
+  # Runs the sandbox binary the macOS job linked, offscreen for 30 frames, and saves frame 20 as a
+  # PNG, so every push has a picture. Always on GitHub's runner, which logs its user in to a
+  # desktop and so gives SDL a display and a GPU; the self-hosted Mac runs its jobs from a service
+  # started at boot, outside any desktop session, where SDL finds no display. The binary looks for
+  # SDL3 where Homebrew puts it, the same folder on both machines. When the job ran on both, the
+  # picture is of the self-hosted Mac's binary.
+  screenshot:
+    needs: [route, macos]
+    runs-on: macos-26
+    timeout-minutes: 10
+    steps:
+      - name: Install SDL3
+        env:
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
+        run: brew install sdl3
+
+      - uses: actions/download-artifact@v8
+        with:
+          name: sandbox-macos-${{ needs.route.outputs.sandbox }}
+          path: sandbox
+
+      # An artifact does not keep the executable bit. The step fails if no picture was written.
+      - name: Screenshot
+        env:
+          KLYPH_OFFSCREEN: "1"
+          KLYPH_FRAMES: "30"
+          KLYPH_SCREENSHOT: "20:${{ github.workspace }}/build/screenshots/sandbox.png"
+        run: |
+          chmod +x sandbox/sandbox.kexe
+          ./sandbox/sandbox.kexe
+          test -f build/screenshots/sandbox.png
+
+      - name: Upload screenshot
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: screenshot-macos
+          path: build/screenshots/
+          if-no-files-found: error
 
   linux:
     runs-on: ubuntu-24.04
@@ -145,16 +239,22 @@ jobs:
       - uses: ./.github/actions/setup-klyph
 
       # Binaries get an rpath to $SDL3_PREFIX/lib, so test executables find libSDL3.so at runtime.
-      # Linux also runs detekt across every module and tests klyph's own detekt rules.
+      # Linux also runs detekt across every module and tests klyph's own detekt rules and Dokka
+      # plugin, the latter against the catalog's Dokka, so an upgrade that breaks it fails here.
+      # The tests of buildSrc's build logic, which no other task runs, are a step of their own.
       - name: Test and link
         run: >-
           ./gradlew
           -Psdl3.prefix="$SDL3_PREFIX"
           check
           :detekt-rules:check
+          :dokka-plugin:check
           :sandbox:linkDebugExecutableLinuxX64
           :games:shooter:linkDebugExecutableLinuxX64
           :benchmarks:linkReleaseExecutableLinuxX64
+
+      - name: Test the build logic
+        run: ./gradlew -p buildSrc check
 
       # Every target except macosArm64 and the two iOS ones, which Kotlin/Native builds only on
       # macOS (so `all` leaves the iOS targets out here), plus the Gradle

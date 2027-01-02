@@ -7,8 +7,16 @@ plugins {
     id("org.jetbrains.dokka")
 }
 
-val sampleSources: File = rootDir.resolve("samples/src/nativeTest/kotlin")
+val sampleSources: File = rootDir.resolve("samples/src/commonTest/kotlin")
 val repositoryPath: String = projectDir.relativeTo(rootDir).invariantSeparatorsPath
+
+// klyph's own Dokka plugin, which leaves out of the reference the members inherited from Kotlin's
+// own types, such as an enum's name and ordinal. The root settings include its build,
+// tools/dokka-plugin. The filter runs as each module is generated, so the root project, which only
+// puts the modules' pages together, does without it.
+dependencies {
+    dokkaPlugin("com.eventslooped.klyph.tools:dokka-plugin")
+}
 
 dokka {
     dokkaSourceSets.configureEach {
@@ -21,9 +29,14 @@ dokka {
             remoteLineSuffix.set("#L")
         }
     }
-    // The sources live in nativeMain, so that is where Dokka resolves @sample references. Each
-    // sample root may belong to one source set only.
-    dokkaSourceSets.matching { it.name == "nativeMain" }.configureEach {
+    // Dokka resolves a declaration's @sample references against the samples of its own source set.
+    // The samples are in one root, which goes to commonMain, where every declaration with a
+    // @sample is.
+    dokkaSourceSets.matching { it.name == "commonMain" }.configureEach {
         samples.from(sampleSources)
+    }
+    // The JVM target is not published (klyph.native), so the reference leaves it out.
+    dokkaSourceSets.matching { it.name == "jvmMain" }.configureEach {
+        suppress.set(true)
     }
 }

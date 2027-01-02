@@ -16,7 +16,7 @@ import org.intellij.markdown.html.HtmlGenerator
 import org.intellij.markdown.parser.MarkdownParser
 
 // The guide: Markdown pages in docs/ whose Kotlin snippets come from compiled sources in
-// samples/src/nativeTest/kotlin/samples/guide/. A page names its snippet source on its first
+// samples/src/commonTest/kotlin/samples/guide/. A page names its snippet source on its first
 // line, `<!-- Snippets: <path from the repository root> -->`, and marks each snippet with
 // `<!-- snippet: <name> -->` on the line before its code fence. In the source file the snippet is
 // the lines between `// snippet: <name>` and `// end snippet`, with their common indentation

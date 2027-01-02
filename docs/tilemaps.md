@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/Tilemaps.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/Tilemaps.kt -->
 # Tile maps
 
 A tile map is a level painted from small square pictures on a grid. You paint it in the free

@@ -8,19 +8,41 @@ description = "A 2D game engine in pure Kotlin/Native on SDL3 and SDL_GPU."
 kotlin {
     explicitApi()
 
+    // The whole engine is in commonMain, which also builds for the JVM.
+    klyphJvm()
+
     sourceSets {
         // The engine is the one caller of the platform plumbing; games never opt in.
         all {
             languageSettings.optIn("klyph.platform.KlyphPlatformApi")
         }
-        nativeMain.dependencies {
+        commonMain.dependencies {
             api(project(":klyph-platform"))
         }
-        nativeTest.dependencies {
+        commonTest.dependencies {
             implementation(kotlin("test"))
         }
     }
 }
+
+// The tests that reach klyph-platform's native library, which is not built everywhere (buildSrc's Jni.kt).
+klyphJniTests(
+    // Vorbis and WAV decoding.
+    "klyph.audio.MusicTrackTest.fromOggKeepsItsOwnCopyOfTheBytes",
+    "klyph.audio.MusicTrackTest.fromOggReadsTheFormatAndLength",
+    "klyph.audio.MusicTrackTest.fromOggRejectsDataThatIsNotOggVorbis",
+    "klyph.audio.MusicTrackTest.oggStreamReadsTheSameFramesAsVorbisStream",
+    "klyph.audio.MusicTrackTest.oggTrackPlaysThroughTheRendererAndItsStreamIsClosedAtTheEnd",
+    "klyph.audio.SoundTest.decodedWavPlaysThroughTheRenderer",
+    // Files.basePath, the folder next to the program that Assets and Storage read under.
+    "klyph.app.AssetsTest",
+    "klyph.app.AtlasTest",
+    "klyph.app.StorageTest",
+    "klyph.tiles.TiledLoaderTest",
+    // The scancode the keyboard layout gives a key code.
+    "klyph.input.InputTest.keyCodeAxisCombinesTwoKeysByLabel",
+    "klyph.input.InputTest.keyCodeQueriesGoThroughTheScancode",
+)
 
 // HLSL in src/shaders is compiled by SDL_shadercross into a checked-in Kotlin file. The task is
 // skipped, with a warning, when the tool is not installed, and the checked-in file is used as is.
@@ -33,7 +55,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     sources.from(fileTree("src/shaders") { include("*.hlsl") })
     tool.set(shadercrossPath)
     packageName.set("klyph.render.generated")
-    output.set(file("src/nativeMain/kotlin/klyph/render/generated/Shaders.kt"))
+    output.set(file("src/commonMain/kotlin/klyph/render/generated/Shaders.kt"))
     workDir.set(layout.buildDirectory.dir("shaders"))
     // Plain locals only: the configuration cache cannot serialize references to the build script.
     val toolFile = file(shadercrossPath)
@@ -45,7 +67,7 @@ val compileShaders = tasks.register<CompileShadersTask>("compileShaders") {
     }
 }
 
-// Everything that reads src/nativeMain runs after the shaders are generated into it: the Kotlin
+// Everything that reads src/commonMain runs after the shaders are generated into it: the Kotlin
 // compilations of every target, the shared metadata compilation, the published sources jars and
 // Dokka (which otherwise fails Gradle's dependency validation when `check` and `dokkaGenerate`
 // run in one invocation).

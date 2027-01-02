@@ -1,4 +1,4 @@
-<!-- Snippets: samples/src/nativeTest/kotlin/samples/guide/GettingStarted.kt -->
+<!-- Snippets: samples/src/commonTest/kotlin/samples/guide/GettingStarted.kt -->
 # Getting started
 
 This page takes you from an empty folder to a window with a ship you can fly, then shows how to

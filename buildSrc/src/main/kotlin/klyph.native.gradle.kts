@@ -13,7 +13,11 @@
 // selects the two iOS targets, the plugin still fetches SDL3.xcframework from that release once
 // unless -Psdl3.xcframework names one.
 
+import org.jetbrains.kotlin.gradle.InternalKotlinGradlePluginApi
+import org.jetbrains.kotlin.gradle.plugin.KotlinPlatformType
+import org.jetbrains.kotlin.gradle.plugin.mpp.AbstractKotlinTarget
 import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinNativeTarget
+import org.jetbrains.kotlin.gradle.plugin.mpp.KotlinVariant
 
 plugins {
     id("com.eventslooped.klyph.library")
@@ -51,10 +55,28 @@ kotlin {
     }
 }
 
+// A JVM target is built and tested but not published yet. Marking its variant unpublishable keeps
+// both its publication and its entry in the root module's metadata out, which only the Kotlin
+// plugin's internals can do. It must be registered here, before klyph.publish applies
+// maven-publish, so that it runs before the Kotlin plugin creates the target's publication.
+// Delete this block to publish the JVM artifacts.
+@OptIn(InternalKotlinGradlePluginApi::class)
+kotlin.targets.matching { it.platformType == KotlinPlatformType.jvm }.configureEach {
+    (this as AbstractKotlinTarget).kotlinComponents.filterIsInstance<KotlinVariant>().forEach { it.publishable = false }
+}
+
 // With several targets, nativeMain is a shared source set compiled against the commonized
 // interop; checking it here catches a declaration the commonizer leaves out.
 val configuredTargets: Provider<List<String>> = klyph.configuredTargets
 val metadataCompilations = tasks.matching { it.name.startsWith("compile") && it.name.endsWith("KotlinMetadata") }
 tasks.named("check") {
     dependsOn(configuredTargets.map { targets -> if (targets.size > 1) metadataCompilations.toList() else emptyList() })
+}
+
+// A JVM target beside one native target already shares commonMain, and only its metadata
+// compilation resolves that against the common standard library: a call that the JVM and Native
+// both have and common lacks compiles for every target. So `check` runs it on every host.
+val commonMetadataCompilation = tasks.matching { it.name == "compileCommonMainKotlinMetadata" }
+kotlin.targets.matching { it.platformType == KotlinPlatformType.jvm }.configureEach {
+    tasks.named("check") { dependsOn(commonMetadataCompilation) }
 }

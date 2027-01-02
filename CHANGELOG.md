@@ -6,7 +6,7 @@ All notable changes to klyph are recorded here. The format follows
 
 ## [Unreleased]
 
-## [1.6.0] - 2027-01-01
+## [1.6.0] - 2027-01-02
 
 Pocket-Sized: klyph games run on an iPhone, started from the Mac by one Gradle task. They can read
 fingers, draw a gamepad on the screen, play haptic taps, scale one design size to any screen and
@@ -50,6 +50,7 @@ save files between runs.
 - Gradle plugin: the target name `ios` selects both iOS targets where Xcode can build them and nothing elsewhere: `klyph { targets = listOf("host", "ios") }` gives a game's library module its iOS code.
 - Gradle plugin: `-Psdl3.xcframework=<path>` links the iOS targets against an `SDL3.xcframework` you name; without it the build fetches one, even with `-Pklyph.sdl3.download=false`.
 - Gradle plugin: `klyph.allTargets` lists the targets `all` selects on this machine, and `klyph.sdl3FrameworkDirOf(target)` gives the folder of an iOS target's `SDL3.framework`.
+- Gradle plugin: `klyph.sdl3LibraryDir` and `klyph.sdl3AndroidAar()` give native code of your own the host's SDL3 library folder and SDL's Android package; `-Psdl3.android` names a package to use offline.
 
 ### Changed
 
@@ -59,6 +60,11 @@ save files between runs.
 - `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
 - The API reference is in the javadoc jar of `klyph`, `klyph-platform` and `klyph-physics` only; the per-target artifacts' javadoc jars hold a note saying where it is.
+- The API reference no longer lists the `name` and `ordinal` of every enum, or the `message` and `cause` of every exception, inherited from Kotlin.
+
+### Fixed
+
+- The sprite shader's uniform block follows Vulkan 1.0's layout rules; the Vulkan validation layer reported the old one as an error.
 
 ## [1.5.0] - 2026-12-09
 
