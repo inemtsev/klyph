@@ -55,7 +55,7 @@ klyph {
 
 `klyph.runEnvironment(defaults)` returns the `KLYPH_*` environment the run tasks use, for `Exec`
 tasks of your own; `dependsOn("checkRun")` makes such a task stop on a malformed screenshot value
-as `run` does. Six read-only members serve build logic of your own:
+as `run` does. Eight read-only members serve build logic of your own:
 
 | Member | Value |
 |---|---|
@@ -65,8 +65,8 @@ as `run` does. Six read-only members serve build logic of your own:
 | `configuredTargets` | `Provider<List<String>>`, the targets this project configures after `-Pklyph.targets` and `-Pklyph.target`, with `host` and `ios` replaced by the targets they name here and the iOS targets an `ios { }` bundle id adds. It follows `targets`, so read it in a task or a provider, not while the script runs. |
 | `sdl3IncludeDir` | `Provider<Directory>`, the `include` folder of the SDL3 the desktop targets build against, for a cinterop of your own: `includeDirs(klyph.sdl3IncludeDir)`. It has a value once the script has run, and every cinterop task runs after `fetchSdl3` when there is one. A build that configures only iOS targets gives it no value. |
 | `sdl3FrameworkDirOf(target)` | `Provider<Directory>`, the folder that holds `SDL3.framework` for `iosArm64` or `iosSimulatorArm64`, for a cinterop of your own: `compilerOpts("-F" + klyph.sdl3FrameworkDirOf(target.name).get().asFile)`. It throws `IllegalArgumentException` for any other target. |
-| `sdl3LibraryDir` | `Provider<Directory>`, the folder that holds the host's SDL3 library, for native code of your own that links against it: `lib/`, or on Linux also `lib64/` or `lib/<architecture>-linux-gnu/`. It has a value when `sdl3IncludeDir` has one. |
-| `sdl3AndroidAar()` | `Provider<RegularFile>`, the `.aar` of SDL's Android package, which holds SDL's headers and `libSDL3.so` for each ABI, for native code of your own built for Android. The first call registers `fetchSdl3Android` unless `-Psdl3.android` names a file, and whatever reads the provider runs after the download. |
+| `sdl3LibraryDir` | `Provider<Directory>`, the folder that holds the host's SDL3 library, for native code of your own that links against it: `lib/`, or on Linux also `lib64/` or `lib/<architecture>-linux-gnu/`. It has a value when `sdl3IncludeDir` has one. In a cross build, one whose `configuredTargets` leave the host out, that SDL3 may be another system's, and the folder then holds no library for the host. |
+| `sdl3AndroidAar()` | `Provider<RegularFile>`, the `.aar` of SDL's Android package, which holds SDL's headers and `libSDL3.so` for each ABI, for native code of your own built for Android. The first call registers `fetchSdl3Android` unless `-Psdl3.android` names a file, and whatever reads the provider runs after the download. Call it while the build script runs, `val aar = klyph.sdl3AndroidAar()`, and give `aar` to your task: a first call inside `tasks.register { }` fails, since Gradle registers no task from there. |
 
 ## Libraries
 
