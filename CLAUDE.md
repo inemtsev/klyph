@@ -47,8 +47,9 @@ written once in `commonMain`, which also builds for the JVM. Where one needs nat
 internal `expect fun`, whose actual is in `<Name>.native.kt` in `nativeMain` and in `<Name>.jvm.kt`
 in `jvmMain`. The JVM actuals reach SDL through JNI (see "The JNI library" below) and are being
 written area by area: `Sdl`, `Console`, `Files`, `Image`, the keyboard's scancode lookup,
-`AudioDevice`, `AudioSamples` and `VorbisStream` work,
-and every other one still calls `jniNotYet()`, so on the JVM only what calls none of those runs. A shared type holds a native handle as a `Long`, the GPU handle value
+`AudioDevice`, `AudioSamples`, `VorbisStream`, `Window`, the cursor, `TouchScreens` and the event
+source with its gamepads and lifecycle watch work, and the GPU ones and `FrameCapture` still call
+`jniNotYet()`, so on the JVM only what calls none of those runs. A shared type holds a native handle as a `Long`, the GPU handle value
 classes too, and default arguments and KDoc are on the shared declaration. `MappedFloats` is the
 exception: `set` runs once per float of every sprite record, and holding its pointer as a `Long`
 made sprite `extract` four times slower on native, so it holds a `MappedMemory`, an internal
@@ -821,7 +822,7 @@ last active and then calls `AppLifecycle.endProcess`, `Sdl.exitTerminated` by de
 printing an action's exception with its stack trace; a fake that returns sees one call per signal,
 so two, and the exception then propagates. Leaving ACTIVE and becoming ACTIVE both forget that the
 actions ran, which matters only where the end returns. The watch is added only where the `expect val`
-`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `true` too, but Android is not built yet (the JVM actuals for events and windows call `jniNotYet()`);
+`platformSendsLifecycleSignals` is `true`: its native actual is `true` on iOS alone, and its JVM actual, which is Android's, is `false` until issue 162 runs the loop through an Android background (the watch itself works and is tested;
 the internal constructor's `watchesLifecycle` forces it for `LifecycleWatchTest` on the host), so
 a desktop event never enters Kotlin. The `onSave` and `onSuspend` actions live in two internal
 `ActionList`s. `FrameDriverTest` (over the real `FrameIntake` and `endRun`), `FrameIntakeTest`,
