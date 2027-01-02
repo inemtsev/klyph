@@ -40,11 +40,22 @@ int SDL_main(int argc, char *argv[]) {
         SDL_Log("klyph: the activity's getArguments() must start with the name of the class to run, such as game.MainKt.");
         return 1;
     }
-    /* SDL called from a Java method of its activity, so FindClass looks where the app's classes are. */
-    JNIEnv *env = klyph_thread_env("klyph main");
-    if (env == NULL) return 1;
+    /*
+     * SDL's environment for this thread, which needs nothing of this library: an activity that names it as
+     * the main shared object and not in getLibraries() has SDL open it with dlopen, so JNI_OnLoad has not
+     * run and runs when the game first reaches Jni, which loads it. SDL called from a Java method of its
+     * activity, so FindClass looks where the app's classes are.
+     */
+    JNIEnv *env = SDL_GetAndroidJNIEnv();
+    if (env == NULL) {
+        SDL_Log("klyph: SDL has no Java environment for the game's thread: %s", SDL_GetError());
+        return 1;
+    }
     char *name = SDL_strdup(argv[1]);
-    if (name == NULL) return 1;
+    if (name == NULL) {
+        SDL_Log("klyph: out of memory before the game started.");
+        return 1;
+    }
     for (char *c = name; *c != '\0'; c++) {
         if (*c == '.') *c = '/';
     }

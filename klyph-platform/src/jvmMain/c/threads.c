@@ -17,6 +17,8 @@ static void SDLCALL detach(void *vm) {
 }
 
 JNIEnv *klyph_thread_env(const char *name) {
+    /* Not set while only dlopen has loaded the library, since JNI_OnLoad runs for System.loadLibrary alone. */
+    if (java_vm == NULL) return NULL;
     JNIEnv *env = NULL;
     const jint state = (*java_vm)->GetEnv(java_vm, (void **)&env, JNI_VERSION_1_6);
     if (state == JNI_OK) return env;

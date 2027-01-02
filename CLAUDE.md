@@ -733,6 +733,9 @@ On Android SDL's `SDLActivity` starts the game: once it has a surface it calls `
 (`main.c`) on its own thread, which runs the static `main(String[])` of the class named by the first
 of the activity's `getArguments()`, such as `game.MainKt`, with the rest. It returns 0, or 1 after an
 exception, whose stack trace goes to logcat as `System.err`. `Sdl.runMain` just calls its body there.
+`SDL_main` takes its Java environment from SDL (`SDL_GetAndroidJNIEnv`), so it also runs when the
+activity leaves `klyphjni` out of `getLibraries()` and SDL opens it with `dlopen` as the main shared
+object: `JNI_OnLoad` then runs when the game first reaches `Jni`, whose `init` loads the library.
 `src/jvmMain/resources/META-INF/proguard/klyph-platform.pro` in the jar tells an app's R8 to keep
 what C looks up by name: `Jni`'s functions, `AudioCallback.render` and `LifecycleWatch.deliver`
 (`KeepRulesTest` holds it to the code). A new Kotlin method called from C needs a line there. It is
