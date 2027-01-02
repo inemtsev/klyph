@@ -115,9 +115,10 @@ object AndroidNdkLocator {
         if (revision.substringBefore('.').toInt() < MINIMUM_MAJOR) {
             return AndroidNdk.missing("$source is NDK $revision, older than r$MINIMUM_MAJOR")
         }
-        // The one folder under prebuilt/ is named after the machine the NDK was made for.
+        // The one folder under prebuilt/ is named after the machine the NDK was made for. Sorted, so
+        // that an NDK with more than one gives the same compiler on every file system.
         val name = if (osName.startsWith("Windows")) "bin/clang.exe" else "bin/clang"
-        val clang = File(directory, "toolchains/llvm/prebuilt").listFiles().orEmpty()
+        val clang = File(directory, "toolchains/llvm/prebuilt").listFiles().orEmpty().sortedBy { it.name }
             .map { File(it, name) }.firstOrNull { it.isFile }
             ?: return AndroidNdk.missing("$source has no $name under toolchains/llvm/prebuilt")
         return AndroidNdk.found(directory.path, revision, clang.path)

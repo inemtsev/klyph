@@ -63,6 +63,17 @@ class AndroidNdkLocatorTest {
     }
 
     @Test
+    fun ofSeveralCompilerFoldersTheFirstByNameIsUsed() {
+        val directory = ndk("given", "30.0.1")
+        for (host in listOf("zz-host", "aa-host")) {
+            File(directory, "toolchains/llvm/prebuilt/$host/bin/clang").apply { parentFile.mkdirs() }.writeText("")
+        }
+        File(directory, "toolchains/llvm/prebuilt/aa-empty").mkdirs()
+        val found = AndroidNdkLocator.locate(settings(property = "given"))
+        assertEquals(File(directory, "toolchains/llvm/prebuilt/aa-host/bin/clang").path, found.clang)
+    }
+
+    @Test
     fun aWrongPropertyIsReportedAndNothingElseIsTried() {
         val other = ndk("other", "30.0.1")
         val missing = AndroidNdkLocator.locate(settings(property = "/nowhere", ndkHome = other.path))
