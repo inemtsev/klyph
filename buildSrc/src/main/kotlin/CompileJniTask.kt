@@ -42,7 +42,11 @@ abstract class CompileJniTask : DefaultTask() {
     @get:Internal
     abstract val systemIncludeDirectories: ListProperty<String>
 
-    /** The shared libraries to link against, each a `lib<name>` file. */
+    /**
+     * The shared libraries to link against, each a `lib<name>` file. One whose name carries a
+     * version, such as `libSDL3.so.0`, is given to the linker by its path, since `-l` finds only
+     * the plain name.
+     */
     @get:InputFiles
     @get:PathSensitive(PathSensitivity.NAME_ONLY)
     abstract val libraries: ConfigurableFileCollection
@@ -79,8 +83,12 @@ abstract class CompileJniTask : DefaultTask() {
             add("-o")
             add(library.absolutePath)
             libraries.files.forEach {
-                add("-L${it.parentFile.absolutePath}")
-                add("-l${it.name.removePrefix("lib").substringBefore('.')}")
+                if (it.name.count { character -> character == '.' } == 1) {
+                    add("-L${it.parentFile.absolutePath}")
+                    add("-l${it.name.removePrefix("lib").substringBefore('.')}")
+                } else {
+                    add(it.absolutePath)
+                }
             }
             add("-lm")
         }

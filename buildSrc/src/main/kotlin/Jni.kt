@@ -74,6 +74,20 @@ fun Project.jvmTestHome(): File = tasks.named<Test>("jvmTest").get().javaLaunche
     ?.metadata?.installationPath?.asFile
     ?: File(providers.systemProperty("java.home").get())
 
+/** Names the host's SDL3 shared library goes by, the one every linker finds first. */
+fun hostSdlLibraryNames(os: String): List<String> =
+    if (os.startsWith("Mac")) listOf("libSDL3.dylib", "libSDL3.0.dylib") else listOf("libSDL3.so", "libSDL3.so.0")
+
+/**
+ * Returns the host's SDL3 shared library, under the first of [hostSdlLibraryNames] its folder
+ * holds, or `null` when it holds none, as an install with only `SDL3.framework` does. Call it once
+ * the klyph plugin has located SDL3.
+ */
+fun Project.hostSdlLibraryOrNull(): File? {
+    val directory = extensions.getByType<KlyphExtension>().sdl3LibraryDir.orNull?.asFile ?: return null
+    return hostSdlLibraryNames(providers.systemProperty("os.name").get()).map { File(directory, it) }.firstOrNull { it.isFile }
+}
+
 /**
  * Returns why the host's build of libklyphjni cannot be made here, or `null` when it can. Call it
  * once the klyph plugin has located SDL3, after the build script has run.
@@ -87,6 +101,8 @@ fun Project.hostJniUnavailableReason(): String? {
         os.startsWith("Windows") -> "it is built on macOS and Linux only"
         klyph.hostTarget.get() !in klyph.configuredTargets.get() -> "the build targets leave out the host, whose SDL3 it links"
         headers == null || !File(headers, "SDL3/SDL.h").isFile -> "there is no SDL3 for the host"
+        hostSdlLibraryOrNull() == null ->
+            "${klyph.sdl3LibraryDir.get().asFile} holds none of ${hostSdlLibraryNames(os).joinToString()} to link against"
         cCompiler().isEmpty() -> "there is no C compiler (cc or clang)"
         !File(jvmTestHome(), "include/jni.h").isFile -> "the JDK that runs the tests has no include/jni.h"
         else -> null
