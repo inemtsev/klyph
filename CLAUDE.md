@@ -910,3 +910,34 @@ the tool is missing (default path `~/.local/shadercross/bin/shadercross`, overri
 `-Pklyph.shadercross=<path>`). Binding conventions for HLSL: vertex storage buffers `space0`,
 vertex uniforms `space1`, fragment samplers `space2`. The MSL entry point is `main0`;
 `GpuDevice.createShader(CompiledShader)` handles that.
+
+## CI runners
+
+`.github/workflows/ci.yml` runs the Linux and Windows jobs on GitHub's runners and the macOS job
+where its `route` job says: GitHub's `macos-26`, the self-hosted Mac with the label `klyph-mac`
+(a Mac mini at home, about 5 minutes a run where GitHub's runner takes about 40), or both. The
+repository variable `KLYPH_HOME_RUNNERS` decides: `on` uses the Mac, `trial` runs the job on both,
+and anything else, unset included, uses GitHub's runner only, so
+`gh variable set KLYPH_HOME_RUNNERS --body off` takes the Mac out of rotation without a commit.
+The Mac is used only while GitHub lists it as online, which `route` asks with the secret
+`KLYPH_RUNNER_STATUS_TOKEN` (a fine-grained token, repository permission Administration: read;
+when it is missing or has expired `route` prints a warning and every run uses GitHub's runner),
+and never for a pull request from a fork. The repository is public, so "Require approval for all
+external contributors" stays on in the Actions settings: a fork's pull request could otherwise
+name the label itself and run its code on the Mac.
+
+`tools/ci-runner/setup-mac.sh` sets such a Mac up from nothing but Xcode, in three commands
+(`admin`, `runner`, `service`; its header says who runs which). The runner is the standard,
+non-admin account `ci`, started at boot by the launchd daemon `com.eventslooped.klyph.ci-runner`,
+so it runs outside any desktop session: SDL finds no display there ("The video driver did not add
+any displays"), while the iOS Simulator tests run fine. That is why the `screenshot` job is a job
+of its own on `macos-26`: the macOS job uploads `sandbox/build/bin/macosArm64/debugExecutable/`
+as the artifact `sandbox-macos-<hosted|home>` and `screenshot` runs that binary, which finds SDL3
+in Homebrew's folder on either machine. The Mac keeps its disk between runs: `~/.konan`, the
+Gradle user home with its build cache and the iOS frameworks are never cached through
+`actions/cache` there (`setup-klyph` skips those steps when `runner.environment` is
+`self-hosted`), the checkout deletes every build folder, and the step "Forget earlier runs"
+deletes klyph's artifacts from `~/.m2` so that a stale publication cannot pass the consumer tests.
+`ci` cannot run `brew`, so a new SDL3 version, a new Xcode or a new simulator runtime is installed
+by an admin on the Mac. `release.yml` and `docs.yml` always run on GitHub's runners: the signing
+key and the Maven Central credentials never reach a self-hosted machine.
