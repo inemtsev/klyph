@@ -210,6 +210,7 @@ klyphJniTests(
     "klyph.platform.HapticDeviceTest.aPumpWithNoGamepadRumblesNothing",
     "klyph.platform.LifecycleWatchTest",
     "klyph.platform.SafeAreaTest",
+    "klyph.platform.SafeAreaJvmTest",
     "klyph.platform.WindowSystemTest",
     "klyph.platform.AudioDeviceJvmTest",
     "klyph.platform.FilesJvmTest",
