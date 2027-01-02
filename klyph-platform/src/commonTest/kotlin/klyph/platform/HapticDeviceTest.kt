@@ -40,7 +40,7 @@ class HapticDeviceTest {
     fun aPhoneMotorExistsOnIosAlone() {
         val text = HapticDevice().toString()
         // The simulator answers for the device it simulates, an iPhone or an iPad.
-        if (platformSendsLifecycleSignals) {
+        if (platformIsIos()) {
             assertTrue(text == "HapticDevice(phone=true)" || text == "HapticDevice(phone=false)", text)
         } else {
             assertEquals("HapticDevice(phone=false)", text)
