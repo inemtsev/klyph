@@ -25,17 +25,11 @@ kotlin {
     }
 }
 
-// The JVM target has no platform code yet: klyph-platform's JVM actuals call jniNotYet(). The tests
-// that reach one are left out of the JVM run and still run on Kotlin/Native. Take each out of this
-// list when its function is implemented.
+// The JVM target has only part of its platform code: the rest of klyph-platform's JVM actuals call
+// jniNotYet(). The tests that reach one of those are left out of the JVM run and still run on
+// Kotlin/Native. Take each out of this list when its function is implemented.
 tasks.named<Test>("jvmTest") {
     filter {
-        // Files.basePath, the folder next to the program that Assets and Storage read under. Every
-        // test in these classes reaches it, through the class's own fixtures.
-        excludeTestsMatching("klyph.app.AssetsTest")
-        excludeTestsMatching("klyph.app.AtlasTest")
-        excludeTestsMatching("klyph.app.StorageTest")
-        excludeTestsMatching("klyph.tiles.TiledLoaderTest")
         // Vorbis decoding.
         excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggKeepsItsOwnCopyOfTheBytes")
         excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggReadsTheFormatAndLength")
@@ -44,11 +38,20 @@ tasks.named<Test>("jvmTest") {
         excludeTestsMatching("klyph.audio.MusicTrackTest.oggTrackPlaysThroughTheRendererAndItsStreamIsClosedAtTheEnd")
         // WAV decoding.
         excludeTestsMatching("klyph.audio.SoundTest.decodedWavPlaysThroughTheRenderer")
-        // The scancode the keyboard layout gives a key code.
-        excludeTestsMatching("klyph.input.InputTest.keyCodeAxisCombinesTwoKeysByLabel")
-        excludeTestsMatching("klyph.input.InputTest.keyCodeQueriesGoThroughTheScancode")
     }
 }
+
+// The tests that reach klyph-platform's native library, which is not built everywhere (buildSrc's Jni.kt).
+klyphJniTests(
+    // Files.basePath, the folder next to the program that Assets and Storage read under.
+    "klyph.app.AssetsTest",
+    "klyph.app.AtlasTest",
+    "klyph.app.StorageTest",
+    "klyph.tiles.TiledLoaderTest",
+    // The scancode the keyboard layout gives a key code.
+    "klyph.input.InputTest.keyCodeAxisCombinesTwoKeysByLabel",
+    "klyph.input.InputTest.keyCodeQueriesGoThroughTheScancode",
+)
 
 // HLSL in src/shaders is compiled by SDL_shadercross into a checked-in Kotlin file. The task is
 // skipped, with a warning, when the tool is not installed, and the checked-in file is used as is.

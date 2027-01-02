@@ -1,0 +1,86 @@
+package klyph.platform
+
+/**
+ * The native functions of the JVM target, one for each call into SDL or stb, implemented in
+ * `src/jvmMain/c`. The library's `JNI_OnLoad` binds them all from one table (`methods.h`) when it
+ * loads; a function added here needs its line there and its C function.
+ *
+ * A handle is a `Long`, the native pointer, 0 for null, and no Kotlin code knows the layout of an
+ * SDL struct: arguments cross as primitives, strings and primitive arrays. Text crosses as UTF-8
+ * in a `ByteArray`, which [cString] makes for an argument.
+ */
+// One function for each native call, in one object, so that one class is registered when the library loads.
+@Suppress("TooManyFunctions")
+internal object Jni {
+    init {
+        loadJniLibrary(System::loadLibrary)
+    }
+
+    /** Returns the table the library registered, one `name(arguments)result` a line. */
+    external fun registeredMethods(): ByteArray
+
+    external fun getError(): ByteArray?
+
+    external fun setMainReady()
+
+    external fun initSdl(flags: Int): Boolean
+
+    external fun quitSdl()
+
+    external fun delay(milliseconds: Int)
+
+    external fun getEnvironmentVariable(name: ByteArray): ByteArray?
+
+    external fun getBasePath(): ByteArray?
+
+    external fun getPrefPath(name: ByteArray): ByteArray?
+
+    /** Returns the contents as a `ByteArray`, a reason as a `String`, or `null` when SDL failed and has the reason. */
+    external fun loadFile(path: ByteArray): Any?
+
+    external fun saveFile(path: ByteArray, bytes: ByteArray): Boolean
+
+    external fun getPathInfo(path: ByteArray): Boolean
+
+    external fun removePath(path: ByteArray): Boolean
+
+    external fun renamePath(from: ByteArray, to: ByteArray): Boolean
+
+    external fun createDirectory(path: ByteArray)
+
+    /**
+     * Returns the pixels as a `ByteArray` of four bytes each and writes the width and height into [size], or returns the
+     * reason as a `String`.
+     */
+    external fun decodeImage(bytes: ByteArray, size: IntArray): Any
+
+    external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
+
+    external fun getScancodeFromKey(key: Int): Int
+}
+
+/**
+ * Loads `libklyphjni` through [load], which is `System.loadLibrary` but for a test. On Android
+ * SDL's activity has loaded it already, and loading it again does nothing.
+ *
+ * @throws UnsatisfiedLinkError if there is no such library to load, saying where one comes from.
+ */
+internal fun loadJniLibrary(load: (String) -> Unit) {
+    try {
+        load(JNI_LIBRARY)
+    } catch (e: UnsatisfiedLinkError) {
+        throw UnsatisfiedLinkError(
+            "klyph's native library $JNI_LIBRARY could not be loaded: ${e.message}. " +
+                "An Android app must hold lib$JNI_LIBRARY.so and libSDL3.so for its ABI; " +
+                "for the engine's JVM tests, build it with ./gradlew :klyph-platform:compileJniHost.",
+        ).apply { initCause(e) }
+    }
+}
+
+private const val JNI_LIBRARY = "klyphjni"
+
+/** Returns [text] as C reads it: its UTF-8 bytes and a 0. */
+internal fun cString(text: String): ByteArray {
+    val bytes = text.encodeToByteArray()
+    return bytes.copyOf(bytes.size + 1)
+}

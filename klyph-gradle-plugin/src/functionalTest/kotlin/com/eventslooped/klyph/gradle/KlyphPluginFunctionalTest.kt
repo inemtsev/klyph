@@ -3,6 +3,8 @@ package com.eventslooped.klyph.gradle
 import org.gradle.testkit.runner.GradleRunner
 import org.gradle.testkit.runner.TaskOutcome
 import java.io.File
+import java.util.zip.ZipEntry
+import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
@@ -120,7 +122,10 @@ class KlyphPluginFunctionalTest : PluginFunctionalTest() {
                 val host = klyph.hostTarget
                 val configured = klyph.configuredTargets
                 val include = klyph.sdl3IncludeDir.map { it.asFile.invariantSeparatorsPath }
-                doLast { println("host: " + host.get() + ", targets: " + configured.get() + ", include: " + include.get()) }
+                val library = klyph.sdl3LibraryDir.map { it.asFile.invariantSeparatorsPath }
+                doLast {
+                    println("host: " + host.get() + ", targets: " + configured.get() + ", include: " + include.get() + ", library: " + library.get())
+                }
             }
             """.trimIndent(),
         )
@@ -134,8 +139,77 @@ class KlyphPluginFunctionalTest : PluginFunctionalTest() {
             assertFalse(hasTask(output, task), "A library without ios registers $task:\n$output")
         }
         val described = runner("describe").build().output
-        assertContains(described, "host: $hostTarget, targets: [$hostTarget], include: ${sdl3Prefix.invariantSeparatorsPath}/include")
+        val prefix = sdl3Prefix.invariantSeparatorsPath
+        // The fake prefix holds no library, so the folder is the one every system tries first.
+        assertContains(described, "host: $hostTarget, targets: [$hostTarget], include: $prefix/include, library: $prefix/lib")
         assertContains(runner("describe").build().output, "Configuration cache entry reused.")
+    }
+
+    private val describeAar =
+        """
+
+        // Asked for while the script runs: the first call registers a task, which Gradle refuses inside register { }.
+        val aar = klyph.sdl3AndroidAar()
+        tasks.register("describeAar") {
+            inputs.files(aar)
+            val path = aar.map { it.asFile.invariantSeparatorsPath }
+            doLast { println("aar: " + path.get()) }
+        }
+        """.trimIndent()
+
+    /** Writes a zip at [path] under the project that holds [entries], as an `.aar` is one. */
+    private fun writeAar(path: String, entries: List<String>): File {
+        val aar = File(projectDir, path).apply { parentFile.mkdirs() }
+        ZipOutputStream(aar.outputStream()).use { zip ->
+            for (name in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.closeEntry()
+            }
+        }
+        return aar
+    }
+
+    /** What the plugin asks of SDL's `.aar`: its header and `libSDL3.so` for both ABIs. */
+    private val aarEntries = listOf(
+        "prefab/modules/SDL3-Headers/include/SDL3/SDL.h",
+        "prefab/modules/SDL3-shared/libs/android.arm64-v8a/libSDL3.so",
+        "prefab/modules/SDL3-shared/libs/android.x86_64/libSDL3.so",
+    )
+
+    @Test
+    fun aGivenAndroidAarIsUsedAsItIsWithoutAFetchTask() {
+        writeProject(prefixBlock() + describeAar)
+        val aar = writeAar("libs/SDL3.aar", aarEntries)
+        val argument = "-Psdl3.android=libs/SDL3.aar"
+        val tasks = runner("tasks", "--all", argument).build().output
+        assertFalse(tasks.contains("fetchSdl3Android"), "A fetch task is registered although the .aar was given:\n$tasks")
+        // Gradle resolves the settings folder, which the property's path is read against.
+        assertContains(runner("describeAar", argument).build().output, "aar: ${aar.canonicalFile.invariantSeparatorsPath}")
+        assertContains(runner("describeAar", argument).build().output, "Configuration cache entry reused.")
+        // The file is read again when it changes, and one that is not SDL's stops the build.
+        writeAar("libs/SDL3.aar", aarEntries.dropLast(1))
+        val output = runner("describeAar", argument).buildAndFail().output
+        assertContains(output, "is not SDL's SDL3-")
+        assertContains(output, "it must be an .aar that holds ${aarEntries.joinToString()}")
+    }
+
+    @Test
+    fun withoutAGivenAarTheAndroidPackageIsFetchedBeforeItIsRead() {
+        writeProject(prefixBlock() + describeAar)
+        val tasks = runner("tasks", "--all").build().output
+        assertTrue(hasTask(tasks, "fetchSdl3Android"), "fetchSdl3Android is missing:\n$tasks")
+        // A dry run, so nothing is downloaded.
+        val plan = runner("describeAar", "--dry-run").build().output.lines()
+            .filter { it.endsWith(" SKIPPED") }
+            .map { it.removeSuffix(" SKIPPED") }
+        assertTrue(plan.indexOf(":fetchSdl3Android") in 0 until plan.indexOf(":describeAar"), "fetchSdl3Android does not come first: $plan")
+    }
+
+    @Test
+    fun aBuildThatNeverAsksForTheAndroidAarRegistersNoFetchForIt() {
+        writeProject(prefixBlock())
+        val tasks = runner("tasks", "--all").build().output
+        assertFalse(tasks.contains("fetchSdl3Android"), "fetchSdl3Android is registered although nothing asked for the .aar:\n$tasks")
     }
 
     @Test

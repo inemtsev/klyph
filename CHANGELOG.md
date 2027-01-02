@@ -51,6 +51,7 @@ All notable changes to klyph are recorded here. The format follows
 - `app.haptics.play(strength)`: a short tap in what the player holds, the iPhone after a touch and the gamepads after a pad; `AppConfig.haptics`, `app.haptics.isEnabled` and `KLYPH_HAPTICS=0` turn it off.
 - `addTouchGamepad { }` on the app or a scene: sticks and buttons drawn on a touch screen that read as a gamepad in `app.input.gamepads`, shown while the player uses touch, with a light haptic tap on each button press.
 - `Finger.isOnTouchGamepad`: `true` for a finger on a touch gamepad stick or button, so a game that reads its fingers can skip it.
+- Gradle plugin: `klyph.sdl3LibraryDir` and `klyph.sdl3AndroidAar()` give native code of your own the host's SDL3 library folder and SDL's Android package; `-Psdl3.android` names a package to use offline.
 
 ### Changed
 

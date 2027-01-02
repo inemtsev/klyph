@@ -1,0 +1,36 @@
+/*
+ * The one table of klyph.platform.Jni's native functions: result, name, JNI signature and
+ * parameters. klyphjni.h declares a klyph_<name> for every entry and onload.c registers the same
+ * entries, so an entry with no function does not link, a function with no entry or other parameters
+ * does not compile, and an entry with no `external fun` fails when the library loads.
+ */
+#ifndef KLYPH_METHODS_H
+#define KLYPH_METHODS_H
+
+#define KLYPH_METHODS(X)                                                                                          \
+    /* onload.c */                                                                                                \
+    X(jbyteArray, registeredMethods, "()[B", (JNIEnv * env, jobject self))                                        \
+    /* sdl.c */                                                                                                   \
+    X(jbyteArray, getError, "()[B", (JNIEnv * env, jobject self))                                                 \
+    X(void, setMainReady, "()V", (JNIEnv * env, jobject self))                                                    \
+    X(jboolean, initSdl, "(I)Z", (JNIEnv * env, jobject self, jint flags))                                        \
+    X(void, quitSdl, "()V", (JNIEnv * env, jobject self))                                                         \
+    X(void, delay, "(I)V", (JNIEnv * env, jobject self, jint milliseconds))                                       \
+    X(jbyteArray, getEnvironmentVariable, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))                \
+    /* files.c */                                                                                                 \
+    X(jbyteArray, getBasePath, "()[B", (JNIEnv * env, jobject self))                                              \
+    X(jbyteArray, getPrefPath, "([B)[B", (JNIEnv * env, jobject self, jbyteArray name))                           \
+    X(jobject, loadFile, "([B)Ljava/lang/Object;", (JNIEnv * env, jobject self, jbyteArray path))                 \
+    X(jboolean, saveFile, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray path, jbyteArray bytes))             \
+    X(jboolean, getPathInfo, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                              \
+    X(jboolean, removePath, "([B)Z", (JNIEnv * env, jobject self, jbyteArray path))                               \
+    X(jboolean, renamePath, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray from, jbyteArray to))              \
+    X(void, createDirectory, "([B)V", (JNIEnv * env, jobject self, jbyteArray path))                              \
+    /* image.c */                                                                                                 \
+    X(jobject, decodeImage, "([B[I)Ljava/lang/Object;",                                                           \
+      (JNIEnv * env, jobject self, jbyteArray bytes, jintArray size))                                             \
+    X(jbyteArray, encodePng, "([BII)[B", (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height)) \
+    /* keyboard.c */                                                                                              \
+    X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))
+
+#endif

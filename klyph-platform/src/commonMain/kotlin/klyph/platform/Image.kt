@@ -26,21 +26,25 @@ internal const val BYTES_PER_PIXEL = 4
  * [fill], [fillRect], [fillCircle] and [drawLine] paint shapes and [draw][Image.draw] lays another image, or a
  * rectangle of it, over this one, all on the CPU and clipped to the image. A game turns an image into a texture it can draw with
  * `klyph.app.Assets.createTexture`.
- *
- * @throws IllegalArgumentException if [width] or [height] is not positive, or the image would
- *   need more than [Int.MAX_VALUE] bytes.
  */
-public class Image(public val width: Int, public val height: Int) {
-    init {
-        require(width > 0) { "Image width $width is not positive." }
-        require(height > 0) { "Image height $height is not positive." }
-        require(width.toLong() * height * BYTES_PER_PIXEL <= Int.MAX_VALUE) {
-            "Image size ${width}x$height needs more than ${Int.MAX_VALUE} bytes."
-        }
-    }
+public class Image internal constructor(
+    public val width: Int,
+    public val height: Int,
+    /** RGBA8 bytes, row-major from the top-left corner, ready for a texture upload. The image keeps the array it is given. */
+    internal val pixels: ByteArray,
+) {
+    /**
+     * Creates an image of [width] by [height] pixels, all transparent black.
+     *
+     * @throws IllegalArgumentException if [width] or [height] is not positive, or the image would
+     *   need more than [Int.MAX_VALUE] bytes.
+     */
+    public constructor(width: Int, height: Int) : this(width, height, ByteArray(byteCountOf(width, height)))
 
-    /** RGBA8 bytes, row-major from the top-left corner, ready for a texture upload. */
-    internal val pixels: ByteArray = ByteArray(width * height * BYTES_PER_PIXEL)
+    init {
+        val byteCount = byteCountOf(width, height)
+        require(pixels.size == byteCount) { "Image size ${width}x$height needs $byteCount bytes, not ${pixels.size}." }
+    }
 
     /**
      * Returns the color of the pixel at column [x] and row [y], counted from the top-left corner.
@@ -513,6 +517,21 @@ public fun Image.save(path: String) {
  */
 internal fun Image.encodePng(): ByteArray =
     platformEncodePng(pixels, width, height) ?: throw ImageException("Image ${width}x$height could not be encoded as PNG.")
+
+/**
+ * Returns the bytes an image of [width] by [height] pixels holds.
+ *
+ * @throws IllegalArgumentException if [width] or [height] is not positive, or the image would need
+ *   more than [Int.MAX_VALUE] bytes.
+ */
+private fun byteCountOf(width: Int, height: Int): Int {
+    require(width > 0) { "Image width $width is not positive." }
+    require(height > 0) { "Image height $height is not positive." }
+    require(width.toLong() * height * BYTES_PER_PIXEL <= Int.MAX_VALUE) {
+        "Image size ${width}x$height needs more than ${Int.MAX_VALUE} bytes."
+    }
+    return width * height * BYTES_PER_PIXEL
+}
 
 /**
  * Decodes a PNG or JPEG file held in [bytes], which is not empty, and returns an [Image], expanded to RGBA when the file

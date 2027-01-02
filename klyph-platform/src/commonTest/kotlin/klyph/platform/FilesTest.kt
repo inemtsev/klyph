@@ -1,10 +1,5 @@
 package klyph.platform
 
-import kotlinx.cinterop.addressOf
-import kotlinx.cinterop.convert
-import kotlinx.cinterop.usePinned
-import sdl3.SDL_RemovePath
-import sdl3.SDL_SaveFile
 import kotlin.test.AfterTest
 import kotlin.test.Test
 import kotlin.test.assertContentEquals
@@ -20,7 +15,7 @@ class FilesTest {
 
     @AfterTest
     fun removeTestFile() {
-        SDL_RemovePath(Files.basePath + fileName)
+        Files.delete(fileName)
     }
 
     @Test
@@ -84,9 +79,9 @@ class FilesTest {
             Files.writeBytes("klyph-files-test-dir/nested/file.bin", content)
             assertContentEquals(content, Files.readBytes("klyph-files-test-dir/nested/file.bin"))
         } finally {
-            SDL_RemovePath("$inner/file.bin")
-            SDL_RemovePath(inner)
-            SDL_RemovePath(outer)
+            Files.delete("$inner/file.bin")
+            Files.delete(inner)
+            Files.delete(outer)
         }
     }
 
@@ -127,7 +122,7 @@ class FilesTest {
             assertContentEquals(content, Files.readBytes(fileName))
             assertNull(Files.readBytesOrNull(destination))
         } finally {
-            SDL_RemovePath(Files.basePath + destination)
+            Files.delete(destination)
         }
     }
 
@@ -148,9 +143,8 @@ class FilesTest {
         }
     }
 
-    /** Writes [content] next to the test executable through SDL, so the test stays portable. */
+    /** Writes [content] under the base path, by its absolute path. */
     private fun writeTestFile() {
-        val saved = content.usePinned { SDL_SaveFile(Files.basePath + fileName, it.addressOf(0), content.size.convert()) }
-        assertTrue(saved, "Could not write the test file.")
+        Files.writeBytes(Files.basePath + fileName, content)
     }
 }

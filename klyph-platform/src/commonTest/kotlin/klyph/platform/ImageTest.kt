@@ -6,6 +6,7 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class ImageTest {
@@ -54,6 +55,18 @@ class ImageTest {
         assertFailsWith<IllegalArgumentException> { Image(0, 1) }
         assertFailsWith<IllegalArgumentException> { Image(1, -1) }
         assertFailsWith<IllegalArgumentException> { Image(65536, 65536) }
+    }
+
+    @Test
+    fun anImageKeepsTheArrayItIsGivenAndRefusesOneOfAnotherSize() {
+        val pixels = ByteArray(2 * 3 * BYTES_PER_PIXEL)
+        val image = Image(2, 3, pixels)
+        image[1, 2] = Color(0xFFFFFFFFu)
+        assertSame(pixels, image.pixels)
+        assertEquals(-1, pixels[pixels.size - 1])
+        val e = assertFailsWith<IllegalArgumentException> { Image(2, 3, ByteArray(23)) }
+        assertEquals("Image size 2x3 needs 24 bytes, not 23.", e.message)
+        assertFailsWith<IllegalArgumentException> { Image(0, 1, ByteArray(0)) }
     }
 
     @Test
