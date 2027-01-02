@@ -59,6 +59,7 @@ save files between runs.
 - The debug overlay is drawn inside the safe area, with its two columns one under the other on a narrow screen.
 - `-Pklyph.targets=all` on a Mac includes the two iOS targets, and on Linux and Windows stays the four desktop ones.
 - Gradle plugin: `run` and `runRelease` stop on a malformed `-Pklyph.screenshot` or `KLYPH_SCREENSHOT`, which the game would ignore, before anything links.
+- `@KlyphPlatformApi`: `AudioDevice.open` and `openOrNull` take an `AudioCategory` before the renderer, and `GpuDevice.unmap` an optional count of the floats to copy.
 - The API reference is in the javadoc jar of `klyph`, `klyph-platform` and `klyph-physics` only; the per-target artifacts' javadoc jars hold a note saying where it is.
 - The API reference no longer lists the `name` and `ordinal` of every enum, or the `message` and `cause` of every exception, inherited from Kotlin.
 
