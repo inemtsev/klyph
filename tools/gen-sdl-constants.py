@@ -133,7 +133,7 @@ def constants_file(version, values, tables):
 def assertions_file(version, values):
     """Returns C that does not compile against headers in which a constant has another value than Kotlin's copy."""
     suffixes = {"Int": "", "UInt": "", "ULong": "LL"}
-    out = [header(version) + "",
+    out = [header(version),
            "/* A Kotlin constant that differs from the one in the SDL this library is built with does not compile. */",
            "#include <SDL3/SDL.h>"]
     for _, kind, _, names in FAMILIES:
