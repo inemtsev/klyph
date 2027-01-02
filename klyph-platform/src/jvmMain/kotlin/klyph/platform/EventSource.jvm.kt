@@ -32,7 +32,7 @@ private class JniEventSource : EventSource {
         return received
     }
 
-    /** Copies the arrays into [record]; the elements the event's kind does not set hold what an earlier event left. */
+    /** Copies the arrays into [record]; the elements the event's kind does not set are 0. */
     private fun fill(record: EventRecord) {
         record.type = integers[TYPE].toInt()
         record.timestamp = integers[TIMESTAMP]

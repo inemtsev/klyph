@@ -206,6 +206,7 @@ klyphJniTests(
     "klyph.platform.EventsTest.aPumpWhoseWatchCannotBeAddedClosesItsSourceAndTouchScreensAndFails",
     "klyph.platform.EventsTest.negativeWaitIsRejected",
     "klyph.platform.EventSourceTest",
+    "klyph.platform.EventSourceJvmTest",
     "klyph.platform.FingerEventsTest",
     "klyph.platform.HapticDeviceTest.aPumpWithNoGamepadRumblesNothing",
     "klyph.platform.LifecycleWatchTest",

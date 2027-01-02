@@ -79,16 +79,14 @@ static void describe(const SDL_Event *event, jlong *integers, jfloat *floats) {
     }
 }
 
-/* Writes `event` into the arrays, which keep what an earlier event left in the elements its type does not set. */
+/* Writes `event` into the arrays, with 0 in the elements its type does not set. */
 static void write_event(JNIEnv *env, const SDL_Event *event, jlongArray integers, jfloatArray floats) {
-    jlong integer_values[INTEGER_COUNT];
-    jfloat float_values[FLOAT_COUNT];
-    (*env)->GetLongArrayRegion(env, integers, 0, INTEGER_COUNT, integer_values);
-    (*env)->GetFloatArrayRegion(env, floats, 0, FLOAT_COUNT, float_values);
-    if ((*env)->ExceptionCheck(env)) return;
+    jlong integer_values[INTEGER_COUNT] = {0};
+    jfloat float_values[FLOAT_COUNT] = {0};
     describe(event, integer_values, float_values);
     (*env)->SetLongArrayRegion(env, integers, 0, INTEGER_COUNT, integer_values);
-    (*env)->SetFloatArrayRegion(env, floats, 0, FLOAT_COUNT, float_values);
+    /* Not after a failed call: the arrays are the source's own and of these lengths, so none fails. */
+    if (!(*env)->ExceptionCheck(env)) (*env)->SetFloatArrayRegion(env, floats, 0, FLOAT_COUNT, float_values);
 }
 
 jboolean klyph_pollEvent(JNIEnv *env, jobject self, jlongArray integers, jfloatArray floats) {
