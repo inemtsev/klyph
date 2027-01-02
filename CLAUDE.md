@@ -164,7 +164,7 @@ fits and clears the others; other buttons fail a `require` naming them; `TouchGa
 draws it after RENDER and under the overlay in `DrawSpace.SCREEN` from a 260 by 130 disc-and-ring
 texture made at the first show, labels in the default font, START unlabelled as a pause sign;
 `TouchGamepad.onButtonPressed` is the haptic seam `App` wires, see `app.haptics`), `app.commands`, the world command
-queue applied after every system, `app.resources`, shared state keyed by class, `app.audio`,
+queue applied after every system, `app.resources`, shared state keyed by class (through `typeKeyOf`, as `app.events` is), `app.audio`,
 sound effects and music, with sounds and tracks loaded through `app.assets.sound` and
 `app.assets.musicTrack`, `app.storage`, the files a game saves between runs (`Storage`: `readText`,
 `readTextOrNull`, `readBytes`, `readBytesOrNull`, `writeText`, `writeBytes` and `delete`, by relative
@@ -207,7 +207,8 @@ counts only the time the scene is on top (`Time.elapsed` runs whatever scene is 
 `fixedDeltaSeconds` are the `Float` seconds of `elapsed` and `fixedDelta`, as `deltaSeconds` is of `delta`), `app.collisions`,
 overlap detection after FIXED_UPDATE that publishes `Overlap` events (`entity in overlap` asks whether an entity is in the
 pair, `otherThan` returns the other one and `otherOrNull` returns `null` for an entity in neither slot)
-and answers shape queries (overlap only for ordinary colliders), plus solid
+and answers shape queries (overlap only for ordinary colliders; on the JVM the internal `OverlapCache` publishes the
+same `Overlap` again for a pair that still overlaps), plus solid
 response: a `Solid` next to a box `Collider` is a wall or floor (`Passable.FROM_BELOW` a one-way
 ledge) kept in a second grid inside `Collisions` (`SolidGrid`, rescanned at every body move and
 detection, or before a sweep when the `Solid` or `Collider` store's version moved; each rescan finds
@@ -809,6 +810,16 @@ untouched. After the last frame the internal `endRun` runs the `onSave` actions 
 skipped when they ran and no frame has run its systems since), then every scene leaves the stack, top first,
 and SHUTDOWN runs; an exception from any of the three skips the rest, and a system that threw
 reaches none of them.
+
+On the JVM, which Android will run on, the engine's work in a frame allocates nothing once warm, short of the
+`Overlap` of a pair that has just started to overlap. `FrameAllocationJvmTest` counts it over `HeadlessFrames`,
+which runs `FrameLoop.frame` without the window, the pump and the sprite pass; a step added to the loop belongs
+there too. What allocates on the JVM and not visibly in the source: `T::class` and `value::class` (the class-keyed
+maps go through `typeKeyOf` and `runtimeTypeKeyOf`, the `java.lang.Class` there and the `KClass` on
+Kotlin/Native), a `Duration` or other value class passed through a generic, such as `coerceIn` or a function type
+(`FrameStep` is an interface for that), a nullable value class returned (`acquireSwapchainTextureOrElse`) and a
+time mark made through `TimeSource.WithComparableMarks`. On Kotlin/Native the same scene makes its `Overlap`s and
+a `KClass` for each `value::class` (`FrameAllocationTest` bounds it there).
 
 Lifecycle (iOS sends the signals and a desktop none; Android's wait for issue 162). `EventPump(lifecycleListener)` adds an SDL event
 watch (`SDL_AddEventWatch`, a `staticCFunction` in `EventSource.native.kt` with a `StableRef` to the pump's `LifecycleRelay`, and on the JVM `watch_lifecycle` in `events.c`, which calls `LifecycleWatch.deliver`; removed in `close`; SDL holds its watch lock while the listener runs),

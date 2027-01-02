@@ -48,9 +48,29 @@ public value class RenderPass internal constructor(
  */
 @KlyphPlatformApi
 public fun CommandBuffer.acquireSwapchainTexture(window: Window): GpuTexture? {
-    if (!platformAcquireSwapchainTexture(address, window)) sdlFailure("SDL_WaitAndAcquireGPUSwapchainTexture")
-    val texture = window.swapchainAddress
+    val texture = acquireSwapchainAddress(window)
     return if (texture == 0L) null else GpuTexture(texture)
+}
+
+/**
+ * Waits for the next swapchain texture of [window] and returns it, or returns what [onUnavailable]
+ * returns when the window cannot be drawn to right now, such as while it is minimized. It is
+ * [acquireSwapchainTexture] for a call in every frame: on the JVM a `GpuTexture?` is an object of
+ * its own, and this makes none. The texture is valid until this command buffer is submitted.
+ *
+ * @throws SdlException if the swapchain cannot be acquired.
+ */
+@KlyphPlatformApi
+public inline fun CommandBuffer.acquireSwapchainTextureOrElse(window: Window, onUnavailable: () -> GpuTexture): GpuTexture {
+    val texture = acquireSwapchainAddress(window)
+    return if (texture == 0L) onUnavailable() else GpuTexture(texture)
+}
+
+/** Waits for the next swapchain texture of [window] and returns its address, or 0 when there is none to draw into. */
+@PublishedApi
+internal fun CommandBuffer.acquireSwapchainAddress(window: Window): Long {
+    if (!platformAcquireSwapchainTexture(address, window)) sdlFailure("SDL_WaitAndAcquireGPUSwapchainTexture")
+    return window.swapchainAddress
 }
 
 /**

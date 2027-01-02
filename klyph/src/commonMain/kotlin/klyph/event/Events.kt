@@ -1,5 +1,7 @@
 package klyph.event
 
+import klyph.runtimeTypeKeyOf
+import klyph.typeKeyOf
 import kotlin.reflect.KClass
 
 /**
@@ -20,7 +22,8 @@ import kotlin.reflect.KClass
  * Not thread-safe.
  */
 public class Events {
-    private val channels = HashMap<KClass<*>, Channel>()
+    // Keyed by typeKeyOf, so that a lookup allocates nothing on the JVM.
+    private val channels = HashMap<Any, Channel>()
     private val channelList = ArrayList<Channel>()
 
     /**
@@ -33,7 +36,7 @@ public class Events {
      * @sample samples.event.EventBus.publish
      */
     public fun <T : Any> publish(event: T) {
-        channelFor(event::class).add(event)
+        channelOfKey(runtimeTypeKeyOf(event)).add(event)
     }
 
     /**
@@ -46,7 +49,7 @@ public class Events {
      * @sample samples.event.EventBus.publish
      */
     public inline fun <reified T : Any> forEach(action: (T) -> Unit) {
-        val current = eventsOf(T::class)
+        val current = eventsOfKey(typeKeyOf<T>())
         val size = current.size
         for (i in 0 until size) action(current[i] as T)
     }
@@ -56,22 +59,33 @@ public class Events {
      *
      * @sample samples.event.EventBus.any
      */
-    public inline fun <reified T : Any> any(): Boolean = eventsOf(T::class).isNotEmpty()
+    public inline fun <reified T : Any> any(): Boolean = eventsOfKey(typeKeyOf<T>()).isNotEmpty()
 
     /**
-     * Returns the events of class [type] published this frame, in publish order: the channel's own
-     * list, or the shared empty list if no event of that class was ever published, so the inline
-     * readers allocate nothing. The channels stay out of the published ABI.
+     * Returns the events of the class with [key], a [typeKeyOf] result, published this frame, in
+     * publish order: the channel's own list, or the shared empty list if no event of that class was
+     * ever published, so the inline readers allocate nothing. The channels stay out of the
+     * published ABI.
      */
     @PublishedApi
-    internal fun eventsOf(type: KClass<*>): List<Any> = channels[type]?.current ?: emptyList()
+    internal fun eventsOfKey(key: Any): List<Any> = channels[key]?.current ?: emptyList()
 
     /**
-     * Returns the channel of events of class [type], creating it if needed, so an engine step
-     * that publishes many events of one class looks the class up once. Adding to the channel is
-     * the same as [publish]; the caller must add only events of exactly class [type].
+     * Returns the events of class [type] published this frame, as [eventsOfKey] does. Code compiled
+     * against an earlier klyph has the inline readers of then in it, which call this.
      */
-    internal fun channelFor(type: KClass<*>): Channel = channels.getOrPut(type) {
+    @PublishedApi
+    internal fun eventsOf(type: KClass<*>): List<Any> = eventsOfKey(typeKeyOf(type))
+
+    /**
+     * Returns the channel of events of class [T], creating it if needed, so an engine step that
+     * publishes many events of one class looks the class up once. Adding to the channel is the
+     * same as [publish]; the caller must add only events of exactly class [T].
+     */
+    internal inline fun <reified T : Any> channelOf(): Channel = channelOfKey(typeKeyOf<T>())
+
+    /** Returns the channel of the events of the class with [key], creating it if needed. */
+    internal fun channelOfKey(key: Any): Channel = channels.getOrPut(key) {
         Channel().also { channelList.add(it) }
     }
 

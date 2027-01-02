@@ -150,4 +150,15 @@ class EventsTest {
         assertEquals("WindowSafeAreaChanged(safeArea=Rect(x=59.0, y=0.0, width=734.0, height=372.0))", safe.toString())
         assertEquals("QuitRequested", QuitRequested.toString())
     }
+
+    // Int has a primitive class and a boxed one on the JVM, and every way in must file it under the same.
+    @Test
+    fun aPrimitiveEventIsReadByEveryWayThatNamesItsClass() {
+        val events = Events()
+        events.publish(3)
+        assertTrue(events.any<Int>())
+        assertEquals(listOf<Any>(3), events.eventsOf(Int::class))
+        events.channelOf<Int>().add(4)
+        assertEquals(listOf<Any>(3, 4), events.eventsOf(Int::class))
+    }
 }

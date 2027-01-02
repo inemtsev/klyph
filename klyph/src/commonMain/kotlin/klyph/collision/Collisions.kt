@@ -145,6 +145,9 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
     /** The solids, their grid and the sweep. */
     private val solids = SolidGrid()
 
+    /** The overlaps of the last detection, where they are published again, and `null` where not. */
+    private val overlapCache = if (isReusingOverlaps) OverlapCache() else null
+
     /**
      * Returns the number of [Solid]s in the solids grid as of its last refresh, which happens at
      * every [detect], every [moveBodies] and every sweep after a solid or collider was added or removed.
@@ -729,7 +732,7 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
      */
     private fun findPairs(events: Events) {
         pairCount = 0
-        val overlaps = events.channelFor(Overlap::class)
+        val overlaps = events.channelOf<Overlap>()
         val boxes = sortedBoxes
         val layers = sortedLayers
         val masks = sortedMasks
@@ -773,13 +776,16 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
                 report(overlaps, i, j)
             }
         }
+        overlapCache?.endDetection()
     }
 
     /** Publishes the pair of colliders [i] and [j] into [overlaps] with the smaller entity index first. */
     private fun report(overlaps: Events.Channel, i: Int, j: Int) {
         val a = Entity(entities[i])
         val b = Entity(entities[j])
-        overlaps.add(if (a.index < b.index) Overlap(a, b) else Overlap(b, a))
+        val first = if (a.index < b.index) a else b
+        val second = if (a.index < b.index) b else a
+        overlaps.add(overlapCache?.overlapOf(first, second) ?: Overlap(first, second))
         pairCount++
     }
 

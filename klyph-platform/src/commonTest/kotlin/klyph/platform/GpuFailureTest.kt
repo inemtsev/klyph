@@ -111,6 +111,9 @@ class GpuFailureTest {
                 window.swapchainWidth = 6
                 window.swapchainHeight = 7
                 assertFailsIn("SDL_WaitAndAcquireGPUSwapchainTexture") { commands.acquireSwapchainTexture(window) }
+                assertFailsIn("SDL_WaitAndAcquireGPUSwapchainTexture") {
+                    commands.acquireSwapchainTextureOrElse(window) { error("A failure is not an unavailable texture.") }
+                }
                 assertEquals(5L, window.swapchainAddress)
                 assertEquals(listOf(6, 7), listOf(window.swapchainWidth, window.swapchainHeight))
                 assertFailsIn("SDL_ClaimWindowForGPUDevice") { device.claim(window) }
