@@ -48,8 +48,11 @@ internal object Jni {
 
     external fun createDirectory(path: ByteArray)
 
-    /** Returns the pixels as a `ByteArray` and writes the width and height into [size], or returns the reason as a `String`. */
-    external fun decodeImage(bytes: ByteArray, channels: Int, size: IntArray): Any
+    /**
+     * Returns the pixels as a `ByteArray` of four bytes each and writes the width and height into [size], or returns the
+     * reason as a `String`.
+     */
+    external fun decodeImage(bytes: ByteArray, size: IntArray): Any
 
     external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
 
@@ -128,14 +131,8 @@ internal object Jni {
 
     external fun setWindowFullscreen(window: Long, fullscreen: Boolean): Boolean
 
-    external fun allocateRect(): Long
-
-    external fun freeRect(rect: Long)
-
-    external fun getWindowSafeArea(window: Long, rect: Long): Boolean
-
-    /** Returns x, y, the width or the height of [rect] for an [index] from 0 to 3. */
-    external fun getRectValue(rect: Long, index: Int): Int
+    /** Writes x, y, the width and the height of the safe area of [window] into [area], or returns `false`, leaving it as it was. */
+    external fun getWindowSafeArea(window: Long, area: IntArray): Boolean
 
     external fun isCursorVisible(): Boolean
 

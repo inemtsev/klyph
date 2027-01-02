@@ -1,12 +1,14 @@
 package com.eventslooped.klyph.gradle
 
 import org.gradle.api.GradleException
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.zip.ZipEntry
 import java.util.zip.ZipOutputStream
 import kotlin.io.path.createTempDirectory
 import kotlin.test.AfterTest
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -153,16 +155,18 @@ class Sdl3FetcherTest {
     fun cachedAndroidPackageGivesItsAar() {
         val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
         val archive = File(versionDirectory, "SDL3-devel-3.4.22-android.zip")
+        val aar = aarBytes(Sdl3Android.ENTRIES)
         ZipOutputStream(archive.outputStream()).use { zip ->
-            for (name in listOf("SDL3-3.4.22.aar", "INSTALL.md", "README.md")) {
+            // The .aar comes first and the loop ends at it, so nothing after it is read.
+            for ((name, bytes) in listOf("SDL3-3.4.22.aar" to aar, "INSTALL.md" to "text".toByteArray())) {
                 zip.putNextEntry(ZipEntry(name))
-                zip.write(name.toByteArray())
+                zip.write(bytes)
                 zip.closeEntry()
             }
         }
         val prefix = File(versionDirectory, "android")
         repeat(2) { fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive)) }
-        assertEquals("SDL3-3.4.22.aar", File(prefix, "SDL3-3.4.22.aar").readText())
+        assertContentEquals(aar, File(prefix, "SDL3-3.4.22.aar").readBytes())
         assertEquals(setOf("SDL3-3.4.22.aar", ".klyph-sdl3"), prefix.list()!!.toSet())
         // A marker left behind without the file it stands for does not count.
         File(prefix, "SDL3-3.4.22.aar").delete()
@@ -174,15 +178,49 @@ class Sdl3FetcherTest {
     fun anAarThatDoesNotMatchThePinIsReplaced() {
         val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
         val archive = File(versionDirectory, "SDL3-devel-3.4.22-android.zip")
-        ZipOutputStream(archive.outputStream()).use { zip ->
-            zip.putNextEntry(ZipEntry("SDL3-3.4.22.aar"))
-            zip.write("from the package".toByteArray())
-            zip.closeEntry()
-        }
+        val fromThePackage = aarBytes(Sdl3Android.ENTRIES)
+        androidPackage(archive, fromThePackage)
         val prefix = File(versionDirectory, "android")
         val aar = File(prefix.apply { mkdirs() }, "SDL3-3.4.22.aar").apply { writeText("put here by hand") }
         fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive))
-        assertEquals("from the package", aar.readText())
+        assertContentEquals(fromThePackage, aar.readBytes())
+    }
+
+    @Test
+    fun anAndroidPackageWhoseAarIsLaidOutAnotherWayStops() {
+        val versionDirectory = File(cache, "3.4.22").apply { mkdirs() }
+        val archive = File(versionDirectory, "SDL3-devel-3.4.22-android.zip")
+        val prefix = File(versionDirectory, "android")
+        for (aar in listOf(aarBytes(Sdl3Android.ENTRIES.drop(1)), "not a zip".toByteArray())) {
+            androidPackage(archive, aar)
+            val e = assertFailsWith<GradleException> { fetchAndroid(archive, prefix, Sdl3Fetcher.sha256Of(archive)) }
+            assertEquals(
+                "SDL3-devel-3.4.22-android.zip unpacked without SDL3-3.4.22.aar holding ${Sdl3Android.ENTRIES.joinToString()}.",
+                e.message,
+            )
+            assertFalse(prefix.exists(), "A prefix was left behind: ${prefix.list()?.toList()}")
+        }
+    }
+
+    /** Returns the bytes of a zip that holds [entries], as an `.aar` is one. */
+    private fun aarBytes(entries: List<String>): ByteArray {
+        val bytes = ByteArrayOutputStream()
+        ZipOutputStream(bytes).use { zip ->
+            for (name in entries) {
+                zip.putNextEntry(ZipEntry(name))
+                zip.closeEntry()
+            }
+        }
+        return bytes.toByteArray()
+    }
+
+    /** Writes [archive] as SDL's Android package holding [aar]. */
+    private fun androidPackage(archive: File, aar: ByteArray) {
+        ZipOutputStream(archive.outputStream()).use { zip ->
+            zip.putNextEntry(ZipEntry("SDL3-3.4.22.aar"))
+            zip.write(aar)
+            zip.closeEntry()
+        }
     }
 
     private fun fetchAndroid(archive: File, prefix: File, sha256: String) {

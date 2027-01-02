@@ -10,18 +10,21 @@
 
 #include "klyphjni.h"
 
+/* Bytes of one pixel of an Image: red, green, blue and alpha. Image.kt has the same number. */
+#define BYTES_PER_PIXEL 4
+
 /*
- * Returns the pixels, `channels` bytes each, and writes the width and height into `size`; a String
+ * Returns the pixels, four bytes each whatever the file holds, and writes the width and height into `size`; a String
  * with stb's reason when the bytes cannot be decoded; NULL with an exception pending.
  */
-jobject klyph_decodeImage(JNIEnv *env, jobject self, jbyteArray bytes, jint channels, jintArray size) {
+jobject klyph_decodeImage(JNIEnv *env, jobject self, jbyteArray bytes, jintArray size) {
     jsize length = (*env)->GetArrayLength(env, bytes);
     jbyte *data = (*env)->GetByteArrayElements(env, bytes, NULL);
     if (data == NULL) return NULL;
     int width = 0;
     int height = 0;
     int file_channels = 0;
-    stbi_uc *pixels = stbi_load_from_memory((const stbi_uc *)data, length, &width, &height, &file_channels, channels);
+    stbi_uc *pixels = stbi_load_from_memory((const stbi_uc *)data, length, &width, &height, &file_channels, BYTES_PER_PIXEL);
     (*env)->ReleaseByteArrayElements(env, bytes, data, JNI_ABORT);
     if (pixels == NULL) {
         const char *reason = stbi_failure_reason();
@@ -30,7 +33,7 @@ jobject klyph_decodeImage(JNIEnv *env, jobject self, jbyteArray bytes, jint chan
     const jint measured[2] = {width, height};
     (*env)->SetIntArrayRegion(env, size, 0, 2, measured);
     jobject result = NULL;
-    if (!(*env)->ExceptionCheck(env)) result = klyph_bytes(env, pixels, (size_t)width * (size_t)height * (size_t)channels);
+    if (!(*env)->ExceptionCheck(env)) result = klyph_bytes(env, pixels, (size_t)width * (size_t)height * BYTES_PER_PIXEL);
     stbi_image_free(pixels);
     return result;
 }
@@ -66,7 +69,7 @@ jbyteArray klyph_encodePng(JNIEnv *env, jobject self, jbyteArray pixels, jint wi
     jbyte *data = (*env)->GetByteArrayElements(env, pixels, NULL);
     if (data == NULL) return NULL;
     png_sink sink = {NULL, 0, 0, 0};
-    int written = stbi_write_png_to_func(png_append, &sink, width, height, 4, data, width * 4);
+    int written = stbi_write_png_to_func(png_append, &sink, width, height, BYTES_PER_PIXEL, data, width * BYTES_PER_PIXEL);
     (*env)->ReleaseByteArrayElements(env, pixels, data, JNI_ABORT);
     jbyteArray result = written != 0 && !sink.failed ? klyph_bytes(env, sink.data, sink.size) : NULL;
     free(sink.data);

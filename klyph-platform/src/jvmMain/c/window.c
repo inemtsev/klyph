@@ -1,6 +1,5 @@
 /* Window.jvm.kt */
 #include <SDL3/SDL.h>
-#include <stdlib.h>
 
 #include "klyphjni.h"
 
@@ -57,28 +56,13 @@ jboolean klyph_setWindowFullscreen(JNIEnv *env, jobject self, jlong window, jboo
     return SDL_SetWindowFullscreen(KLYPH_POINTER(SDL_Window, window), fullscreen);
 }
 
-jlong klyph_allocateRect(JNIEnv *env, jobject self) {
-    SDL_Rect *rect = calloc(1, sizeof *rect);
-    if (rect == NULL) klyph_throw_out_of_memory(env, "There is no memory for a rectangle.");
-    return KLYPH_HANDLE(rect);
-}
-
-void klyph_freeRect(JNIEnv *env, jobject self, jlong rect) {
-    free(KLYPH_POINTER(SDL_Rect, rect));
-}
-
-jboolean klyph_getWindowSafeArea(JNIEnv *env, jobject self, jlong window, jlong rect) {
-    return SDL_GetWindowSafeArea(KLYPH_POINTER(SDL_Window, window), KLYPH_POINTER(SDL_Rect, rect));
-}
-
-jint klyph_getRectValue(JNIEnv *env, jobject self, jlong rect, jint index) {
-    const SDL_Rect *values = KLYPH_POINTER(SDL_Rect, rect);
-    switch (index) {
-        case 0: return values->x;
-        case 1: return values->y;
-        case 2: return values->w;
-        default: return values->h;
-    }
+/* Writes x, y, width and height into `area`, or returns false, leaving it as it was. Makes no Java object. */
+jboolean klyph_getWindowSafeArea(JNIEnv *env, jobject self, jlong window, jintArray area) {
+    SDL_Rect rect;
+    if (!SDL_GetWindowSafeArea(KLYPH_POINTER(SDL_Window, window), &rect)) return JNI_FALSE;
+    const jint values[4] = {rect.x, rect.y, rect.w, rect.h};
+    (*env)->SetIntArrayRegion(env, area, 0, 4, values);
+    return JNI_TRUE;
 }
 
 jboolean klyph_isCursorVisible(JNIEnv *env, jobject self) {

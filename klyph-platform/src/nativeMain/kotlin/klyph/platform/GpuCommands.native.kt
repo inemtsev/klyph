@@ -4,6 +4,7 @@
 package klyph.platform
 
 import cnames.structs.SDL_GPUBuffer
+import cnames.structs.SDL_GPUFence
 import cnames.structs.SDL_GPUTexture
 import kotlinx.cinterop.FloatVar
 import kotlinx.cinterop.UIntVar
@@ -45,8 +46,8 @@ import sdl3.SDL_UploadToGPUTexture
 import sdl3.SDL_WaitAndAcquireGPUSwapchainTexture
 
 /**
- * Process-wide native scratch structs reused by single-threaded SDL_GPU command recording so
- * per-frame and per-draw calls do not enter `memScoped` or call `malloc`/`free`.
+ * Process-wide native scratch structs reused by single-threaded SDL_GPU command recording and fence waits
+ * so per-frame and per-draw calls do not enter `memScoped` or call `malloc`/`free`.
  */
 internal object CommandScratch {
     val swapchainTexture = nativeHeap.allocPointerTo<SDL_GPUTexture>()
@@ -59,6 +60,7 @@ internal object CommandScratch {
     val blitInfo = nativeHeap.alloc<SDL_GPUBlitInfo>().zeroed()
     val colorTarget = nativeHeap.alloc<SDL_GPUColorTargetInfo>().zeroed()
     val storageBufferSlot = nativeHeap.allocPointerTo<SDL_GPUBuffer>()
+    val fenceSlot = nativeHeap.allocPointerTo<SDL_GPUFence>()
     val samplerBinding = nativeHeap.alloc<SDL_GPUTextureSamplerBinding>().zeroed()
     val scissor = nativeHeap.alloc<SDL_Rect>().zeroed()
     val uniformFloats = nativeHeap.allocArray<FloatVar>(MAX_INLINE_UNIFORM_FLOATS)

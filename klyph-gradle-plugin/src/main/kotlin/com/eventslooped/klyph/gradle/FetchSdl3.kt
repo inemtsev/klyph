@@ -202,7 +202,10 @@ internal object Sdl3Fetcher {
     private fun missingAfterUnpack(target: String, version: String, staging: File): String? = when (target) {
         Sdl3Release.IOS ->
             "the iOS folders of ${Sdl3Locator.XCFRAMEWORK}".takeUnless { Sdl3Locator.hasIosSlices(File(staging, Sdl3Locator.XCFRAMEWORK)) }
-        Sdl3Release.ANDROID -> Sdl3Release.aarName(version).takeUnless { File(staging, it).isFile }
+        // The same check a file named by -Psdl3.android gets, so a release laid out another way stops here and not in clang.
+        Sdl3Release.ANDROID -> Sdl3Release.aarName(version).let { name ->
+            "$name holding ${Sdl3Android.ENTRIES.joinToString()}".takeUnless { Sdl3Android.hasEntries(File(staging, name)) }
+        }
         else -> Sdl3Locator.HEADER.takeUnless { File(staging, it).isFile }
     }
 
@@ -318,7 +321,9 @@ internal object Sdl3Fetcher {
         ZipInputStream(archive.inputStream().buffered()).use { zip ->
             while (true) {
                 val entry = zip.nextEntry ?: break
-                if (entry.name == name) Files.copy(zip, File(staging, name).toPath())
+                if (entry.name != name) continue
+                Files.copy(zip, File(staging, name).toPath())
+                break
             }
         }
     }

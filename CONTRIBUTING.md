@@ -106,8 +106,9 @@ opting the game in.
 ./gradlew dokkaGenerate                # the API reference, in build/dokka/html
 ```
 
-Run `./gradlew check` and the plugin's `check` before opening a pull request, the rules'
-`check` after changing them and `buildSrc`'s after changing the build logic. Engine tests live in
+Run `./gradlew check` and the Gradle plugin's `check` before opening a pull request, the detekt
+rules' or the Dokka plugin's `check` after changing them, and `buildSrc`'s after changing the build
+logic. Engine tests live in
 `klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
 `klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
 Kotlin/Native are in each module's `src/nativeTest/kotlin`. A test that reaches a

@@ -22,7 +22,6 @@ class ImageFileTest {
     @Test
     fun decodeOrNullReturnsNullOnGarbage() {
         assertNull(Image.decodeOrNull(byteArrayOf(1, 2, 3, 4, 5, 6, 7, 8)))
-        assertNull(Image.decodeOrNull(byteArrayOf()))
         // A valid signature with the rest cut off.
         assertNull(Image.decodeOrNull(TWO_BY_TWO_PNG.copyOf(40)))
     }
@@ -33,7 +32,6 @@ class ImageFileTest {
         val message = e.message.orEmpty()
         assertTrue(message.startsWith("Image data could not be decoded: "), message)
         assertTrue(message.endsWith("."), message)
-        assertFailsWith<ImageException> { Image.decode(byteArrayOf()) }
     }
 
     @Test

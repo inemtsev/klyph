@@ -12,7 +12,8 @@ void klyph_init_threads(JavaVM *vm) {
 }
 
 static void SDLCALL detach(void *vm) {
-    (*java_vm)->DetachCurrentThread(java_vm);
+    JavaVM *attached_to = vm;
+    (*attached_to)->DetachCurrentThread(attached_to);
 }
 
 JNIEnv *klyph_thread_env(const char *name) {

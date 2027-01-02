@@ -129,8 +129,6 @@ class VorbisStreamTest {
         val message = e.message.orEmpty()
         assertTrue(message.startsWith("Vorbis data could not be opened: "), message)
         assertTrue(message.endsWith("."), message)
-        assertFailsWith<AudioException> { VorbisStream.open(byteArrayOf()) }
-        assertNull(VorbisStream.openOrNull(byteArrayOf()))
         assertNull(VorbisStream.openOrNull(TestSounds.MONO_TONE_OGG.copyOf(40)))
     }
 

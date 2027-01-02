@@ -98,7 +98,7 @@ class GpuFailureTest {
         assertFailsIn("SDL_CancelGPUCommandBuffer") { commands.cancel() }
         assertFailsIn("SDL_BeginGPUCopyPass") { commands.beginCopyPass() }
         assertEquals(0L, platformBeginRenderPass(0L, 0L, Color.RED, Cycle.CYCLE))
-        assertFalse(platformWaitForFence(0L, device.fenceSlot, 0L))
+        assertFalse(platformWaitForFence(0L, 0L))
     }
 
     @Test

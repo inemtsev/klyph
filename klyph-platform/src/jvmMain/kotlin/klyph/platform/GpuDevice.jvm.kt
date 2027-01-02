@@ -36,12 +36,7 @@ internal actual fun platformSwapchainFormat(device: Long, window: Long): UInt = 
 
 internal actual fun platformAcquireCommandBuffer(device: Long): Long = Jni.acquireCommandBuffer(device)
 
-/** Returns 0: C passes SDL the fence from its own stack, so a wait needs no memory from here. */
-internal actual fun platformAllocateFenceSlot(): Long = 0L
-
-internal actual fun platformFreeFenceSlot(slot: Long) = Unit
-
-internal actual fun platformWaitForFence(device: Long, slot: Long, fence: Long): Boolean = Jni.waitForFence(device, fence)
+internal actual fun platformWaitForFence(device: Long, fence: Long): Boolean = Jni.waitForFence(device, fence)
 
 internal actual fun platformPushVertexUniformUInt(commands: Long, slot: Int, value: Int) {
     Jni.pushVertexUniformUInt(commands, slot, value)

@@ -193,5 +193,8 @@ public class AudioSamples internal constructor(
     }
 }
 
-/** Decodes the WAV file held in [bytes] and returns the [AudioSamples], or the reason for the failure as a [String]. */
+/**
+ * Decodes the WAV file held in [bytes], which is not empty, and returns the [AudioSamples], or the reason for the failure
+ * as a [String].
+ */
 internal expect fun platformDecodeWav(bytes: ByteArray): Any

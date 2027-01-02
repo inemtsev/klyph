@@ -1,7 +1,6 @@
 package com.eventslooped.klyph.dokka
 
 import org.jetbrains.dokka.base.testApi.testRunner.BaseAbstractTest
-import org.jetbrains.dokka.model.DClass
 import org.jetbrains.dokka.model.DClasslike
 import org.jetbrains.dokka.model.DEnum
 import org.jetbrains.dokka.model.DModule
@@ -40,6 +39,14 @@ class InheritedKotlinMembersFilterTest : BaseAbstractTest() {
         }
 
         class SignException(message: String) : RuntimeException(message)
+
+        class LabelledException(override val message: String) : RuntimeException()
+
+        class Signs : AbstractList<Sign>() {
+            override val size: Int get() = 0
+
+            override fun get(index: Int): Sign = throw IndexOutOfBoundsException("Index ${'$'}index is out of bounds for size 0.")
+        }
     """.trimIndent()
 
     @Test
@@ -49,13 +56,28 @@ class InheritedKotlinMembersFilterTest : BaseAbstractTest() {
         assertEquals(listOf("entries", "sign"), side.propertyNames())
         assertEquals(listOf("LEFT", "RIGHT"), side.entries.map { it.name })
         for (entry in side.entries) {
-            assertEquals(emptyList(), entry.properties.map { it.name }.filter { it == "name" || it == "ordinal" })
+            assertEquals(listOf("sign"), entry.properties.map { it.name }.sorted())
         }
     }
 
     @Test
     fun `drops an exception's inherited message and cause`() = documented { module ->
         assertEquals(emptyList(), module.classlike("SignException").propertyNames())
+    }
+
+    @Test
+    fun `keeps an exception's overridden message and drops its inherited cause`() = documented { module ->
+        assertEquals(listOf("message"), module.classlike("LabelledException").propertyNames())
+    }
+
+    @Test
+    fun `keeps the members a list inherits from kotlin collections`() = documented { module ->
+        val signs = module.classlike("Signs")
+        assertEquals(listOf("size"), signs.propertyNames())
+        val functions = signs.functions.map { it.name }
+        for (inherited in listOf("contains", "indexOf", "isEmpty")) {
+            assertEquals(true, inherited in functions, "$inherited is missing from $functions.")
+        }
     }
 
     @Test
