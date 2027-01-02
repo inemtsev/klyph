@@ -2,7 +2,7 @@
 
 klyph is a 2D game engine in pure Kotlin/Native on SDL3 and SDL_GPU. A game is a Gradle project
 with one plugin and one dependency, and it compiles to a native executable for macOS, Linux or
-Windows, and from 1.6 to an iPhone app. This site holds the guide and the API reference.
+Windows, and to an iPhone app. This site holds the guide and the API reference.
 
 ## Guide
 

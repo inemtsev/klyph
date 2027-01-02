@@ -1,8 +1,8 @@
 # klyph
 
 **Make games in Kotlin.** klyph is a small, fast 2D game engine. Your game compiles to a native
-program for Windows, macOS and Linux, with no JVM and nothing extra to install. From 1.6, now in
-pre-release, it also runs on a real iPhone: see [Run on your iPhone](docs/iphone.md).
+program for Windows, macOS and Linux, with no JVM and nothing extra to install. With a Mac and
+Xcode it also runs on your iPhone: see [Run on your iPhone](docs/iphone.md).
 
 [![Maven Central](https://img.shields.io/maven-central/v/com.eventslooped.klyph/klyph)](https://central.sonatype.com/artifact/com.eventslooped.klyph/klyph)
 [![CI](https://github.com/inemtsev/klyph/actions/workflows/ci.yml/badge.svg)](https://github.com/inemtsev/klyph/actions/workflows/ci.yml)
@@ -32,14 +32,14 @@ fun main() {
 The whole build file is three lines:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.5.0" }
+plugins { id("com.eventslooped.klyph") version "1.6.0" }
 klyph { entryPoint = "mygame.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.5.0") } }
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0") } }
 ```
 
 `./gradlew run` plays it. `./gradlew distribute` zips it with SDL3 for your players. The
 quickest start is [klyph-template](https://github.com/inemtsev/klyph-template): press "Use this
-template" and you have a window, a ship that flies, and CI on three desktops.
+template" and you have a window, a ship that flies, an iPhone build, and CI on three desktops.
 
 ## Learn
 
@@ -61,7 +61,11 @@ template" and you have a window, a ship that flies, and CI on three desktops.
   and a scene stack where a pushed scene freezes the one below.
 - **Sprites in one draw call.** Sprite sheets, animation, a camera, text, particles, and a
   debug overlay on F3.
-- **Input.** Keyboard, mouse and gamepads.
+- **Input.** Keyboard, mouse, gamepads and fingers, with sticks and buttons drawn on a phone's
+  screen. Haptics give a short tap in the phone or gamepad the player holds.
+- **Any screen size.** Draw for one design size, and klyph scales it to fit the window or the
+  phone.
+- **Saved files.** Best scores and progress in a folder of the game's own, on every system.
 - **Audio.** WAV and Ogg Vorbis effects with pitch and pan, streamed music with fades, mixed on
   SDL's audio thread. Games run quietly without a device, so CI is happy.
 - **Collisions.** Boxes and circles with layers and masks, reported as events, plus shape queries.
@@ -74,7 +78,8 @@ template" and you have a window, a ship that flies, and CI on three desktops.
 - **Physics**, in the optional `klyph-physics` module. Rigid bodies that stack and tumble, soft
   bodies that squash, sand, ropes and cloth that tear, joints and motors, solved with XPBD. The
   [physics playground](games/physics) shows all of it in eighteen scenes.
-- **A Gradle plugin** that finds or downloads SDL3, runs your game and packages it.
+- **A Gradle plugin** that finds or downloads SDL3, runs your game on the desktop or your iPhone,
+  and zips it for desktop players.
 
 ## Fast and stable
 

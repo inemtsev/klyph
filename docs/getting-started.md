@@ -67,18 +67,26 @@ dependencyResolutionManagement {
 rootProject.name = "my-game"
 ```
 
-`build.gradle.kts` is three lines:
+`build.gradle.kts` applies the plugin, names the entry point and adds the engine:
 
 ```kotlin
-plugins { id("com.eventslooped.klyph") version "1.5.0" }
-klyph { entryPoint = "mygame.main" }
-kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.5.0") } }
+plugins { id("com.eventslooped.klyph") version "1.6.0" }
+klyph {
+    entryPoint = "mygame.main"
+    ios {
+        bundleId = "com.example.mygame"
+    }
+}
+kotlin { sourceSets.nativeMain.dependencies { implementation("com.eventslooped.klyph:klyph:1.6.0") } }
 ```
 
 The plugin applies Kotlin Multiplatform itself, so the build file does not declare Kotlin.
 `entryPoint` is the fully qualified name of your `main` function. Copy the Gradle wrapper
 (`gradlew`, `gradlew.bat` and `gradle/wrapper/`) from the template or create it with
 `gradle wrapper` if you have Gradle installed.
+
+The `ios { }` block is for [running the game on your iPhone](iphone.md). Its bundle id is the name
+Apple knows your app by. On Windows, Linux or a Mac without Xcode the block does nothing.
 
 `gradle.properties` gives Gradle enough memory for the Kotlin/Native compiler and turns on the
 configuration cache:
@@ -116,39 +124,49 @@ only what you change.
 ## A ship that flies
 
 The template's `src/nativeMain/kotlin/mygame/Main.kt` puts `assets/ship.png` in the middle of the
-window and flies it with the arrow keys, WASD or a gamepad's left stick. It starts with
-`package mygame` and these imports:
+window and flies it with the arrow keys, WASD or a gamepad's left stick. On a phone you fly it with
+a stick on the screen. The file starts with `package mygame` and these imports:
 
 <!-- snippet: imports -->
 ```kotlin
 import klyph.app.AppConfig
 import klyph.app.Phase
+import klyph.app.addTouchGamepad
 import klyph.app.deltaSeconds
 import klyph.app.runApp
 import klyph.entity.Interpolated
 import klyph.entity.Transform
 import klyph.input.axis
 import klyph.platform.Scancode
+import klyph.render.DesignSize
 import klyph.render.Sprite
 import kotlin.math.sqrt
 ```
 
 <!-- snippet: speed -->
 ```kotlin
-/** How fast the ship flies, in world units per second. At the camera's default zoom a unit is a point. */
+/** How fast the ship flies, in world units per second. The design size below is in the same units. */
 private const val SHIP_SPEED = 200f
 ```
 
 <!-- snippet: main -->
 ```kotlin
 fun main() {
-    val config = AppConfig.fromEnvironment(AppConfig(title = "My game", width = 1280, height = 720))
+    // The design size is the screen the game is drawn for. klyph scales it to fit any window or phone.
+    val config = AppConfig.fromEnvironment(
+        AppConfig(title = "My game", width = 1280, height = 720, designSize = DesignSize(1280, 720)),
+    )
     runApp(config) {
-        // World (0, 0) is the window's top-left corner, so this is the middle of the window.
+        // World (0, 0) is the top-left corner of the design, so this is its middle on every screen.
+        // window.width and window.height count points, not design units.
         val ship = world.create()
-        world.add(ship, Transform, Transform(x = window.width / 2f, y = window.height / 2f))
+        world.add(ship, Transform, Transform(x = 640f, y = 360f))
         world.add(ship, Sprite, Sprite(assets.region("ship.png")))
         world.add(ship, Interpolated, Interpolated)
+
+        // A stick on the screen for touch. It is listed in app.input.gamepads, so the code below
+        // reads it like a controller's left stick.
+        addTouchGamepad { leftStick() }
 
         addSystem(Phase.INPUT) { app ->
             if (app.input.keyboard.isJustPressed(Scancode.ESCAPE)) app.quit()
@@ -185,8 +203,15 @@ What each part does:
 - `assets.region("ship.png")` loads the file from the `assets/` folder next to the executable and
   returns the whole picture as the region the `Sprite` draws. The plugin copies your project's
   `assets/` there on every build.
-- The camera starts at zoom 1, where one world unit is one point, the unit window sizes are given
-  in, and world (0, 0) is the window's top-left corner with y pointing down.
+- `DesignSize(1280, 720)` is the **design size**, the size you lay the game out for. klyph scales
+  the game to fit any window or phone screen, so (640, 360) is the design's middle on every one.
+  See [A design size](text-canvas-and-overlay.md#a-design-size).
+- World (0, 0) is the top-left corner of the design, with y pointing down. The camera starts at
+  zoom 1, where one world unit is one design unit. The window's own size is in points, the unit your
+  system measures windows in.
+- `addTouchGamepad { leftStick() }` puts a stick on a touch screen. klyph lists it as a gamepad, so
+  the code that reads `pad.leftStick` flies the ship with it too. To try it with the mouse, run
+  `./gradlew run -Pklyph.touch=1`. See [Touch gamepad](input.md#touch-gamepad).
 - The movement system runs in `FIXED_UPDATE`, which runs 60 times a second of game time whatever
   the frame rate. Inside it `time.deltaSeconds` is the fixed step, 1/60 s. `Interpolated` draws
   the ship between its last two steps, so it moves smoothly on a 120 Hz display too.
@@ -207,7 +232,7 @@ The executables land in `build/bin/<target>/debugExecutable/` and `releaseExecut
 after the project (`my-game.kexe` on macOS and Linux, `my-game.exe` on Windows), with `assets/`
 beside them. You can start them directly.
 
-On a Mac with Xcode the same game also runs on your iPhone, from klyph 1.6 on;
+On a Mac with Xcode the same game also runs on your iPhone;
 [Run on your iPhone](iphone.md) goes through it step by step.
 
 ## Settings from the environment
