@@ -12,6 +12,9 @@ import klyph.entity.Entity
  * An entity may be destroyed by a handler that ran earlier, so check `World.isAlive` before
  * touching its components.
  *
+ * An `Overlap` never changes, and the engine may publish the same instance again for a pair that is
+ * still overlapping, so compare two with `==`, not by identity.
+ *
  * @sample samples.collision.CollisionQueries.detect
  */
 public class Overlap(
