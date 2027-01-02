@@ -313,10 +313,20 @@ public fun GpuDevice.map(buffer: TransferBuffer, cycle: Cycle): MappedFloats {
     return MappedFloats(platformMapTransferBuffer(address, buffer.address, cycle))
 }
 
-/** Ends a mapping started with [map]. The [MappedFloats] handed out is invalid afterwards. */
+/**
+ * Ends a mapping started with [map]. The [MappedFloats] handed out is invalid afterwards.
+ *
+ * [floatCount] is how many floats from the start of the mapping hold something to upload, by default
+ * all of them; what lies past them is not defined afterwards. On the JVM a mapping is an array that
+ * this call copies to the GPU's memory, so a count that leaves out the unused end of a large buffer
+ * saves that part of the copy. Kotlin/Native writes to the memory itself and copies nothing.
+ *
+ * @throws IllegalArgumentException if [floatCount] is negative.
+ */
 @KlyphPlatformApi
-public fun GpuDevice.unmap(buffer: TransferBuffer) {
-    platformUnmapTransferBuffer(address, buffer.address)
+public fun GpuDevice.unmap(buffer: TransferBuffer, floatCount: Int = Int.MAX_VALUE) {
+    require(floatCount >= 0) { "Float count $floatCount is negative." }
+    platformUnmapTransferBuffer(address, buffer.address, floatCount)
 }
 
 /**
@@ -604,8 +614,8 @@ internal expect fun platformReleaseFence(device: Long, fence: Long)
  */
 internal expect fun platformMapTransferBuffer(device: Long, buffer: Long, cycle: Cycle): MappedMemory
 
-/** Ends the mapping of the transfer buffer at [buffer]. */
-internal expect fun platformUnmapTransferBuffer(device: Long, buffer: Long)
+/** Ends the mapping of the transfer buffer at [buffer], whose first [floatCount] floats, or all when it has fewer, are written. */
+internal expect fun platformUnmapTransferBuffer(device: Long, buffer: Long, floatCount: Int)
 
 /** Writes [value] at float [index] of [memory]. */
 @PublishedApi

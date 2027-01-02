@@ -29,7 +29,7 @@ internal object SdlTestJni {
         dy: Float,
     )
 
-    /** Pushes the event of the [signal]th [LifecycleSignal]. */
+    /** Pushes the event of a [signal], numbered as the C function lists them. */
     external fun pushLifecycleEvent(signal: Int)
 
     /** Does what [pushLifecycleEvent] does on a new thread of SDL's, which the virtual machine does not know, and waits for it to end. */
@@ -48,4 +48,12 @@ internal object SdlTestJni {
     external fun getWindowId(window: Long): Int
 
     external fun setWindowSize(window: Long, width: Int, height: Int)
+
+    /** Returns the address of [count] floats of 0 in native memory, for [freeFloats]. */
+    external fun allocateFloats(count: Int): Long
+
+    /** Fills [destination] from the floats at [address]. */
+    external fun readFloats(address: Long, destination: FloatArray)
+
+    external fun freeFloats(address: Long)
 }

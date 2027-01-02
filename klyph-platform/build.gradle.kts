@@ -208,6 +208,8 @@ klyphJniTests(
     "klyph.platform.EventSourceTest",
     "klyph.platform.EventSourceJvmTest",
     "klyph.platform.FingerEventsTest",
+    "klyph.platform.GpuFailureTest",
+    "klyph.platform.GpuResourcesTest",
     "klyph.platform.HapticDeviceTest.aPumpWithNoGamepadRumblesNothing",
     "klyph.platform.LifecycleWatchTest",
     "klyph.platform.SafeAreaTest",
@@ -217,6 +219,8 @@ klyphJniTests(
     "klyph.platform.FilesJvmTest",
     "klyph.platform.JniRegistrationTest",
     "klyph.platform.LifecycleWatchJvmTest",
+    "klyph.platform.MappedMemoryTest.mappingAndStoringEveryFrameAllocatesNothing",
+    "klyph.platform.MappedMemoryTest.theEndOfAMappingCopiesTheFloatsWritten",
     "klyph.platform.SdlJvmTest",
 )
 

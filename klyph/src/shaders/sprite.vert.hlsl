@@ -22,7 +22,10 @@ cbuffer Projection : register(b0, space1) {
 
 cbuffer DrawRun : register(b1, space1) {
     uint firstSprite;        // bytes 0-3, pushed per run
-    uint3 padding;           // bytes 4-15, keeps the block 16-byte aligned
+    // Bytes 4-15 make the block 16 bytes long. Not a uint3, which Vulkan 1.0 wants at a multiple of 16.
+    uint padding0;
+    uint padding1;
+    uint padding2;
 };
 
 struct Output {

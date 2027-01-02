@@ -213,6 +213,10 @@ internal const val SDL_GPU_FILTER_NEAREST: UInt = 0u
 internal const val SDL_GPU_SAMPLERADDRESSMODE_CLAMP_TO_EDGE: UInt = 2u
 internal const val SDL_GPU_SAMPLERADDRESSMODE_REPEAT: UInt = 0u
 
+internal const val SDL_GPU_BLENDFACTOR_ONE: UInt = 2u
+internal const val SDL_GPU_BLENDFACTOR_ONE_MINUS_SRC_ALPHA: UInt = 8u
+internal const val SDL_GPU_BLENDFACTOR_SRC_ALPHA: UInt = 7u
+
 internal const val SDL_GPU_SHADERSTAGE_FRAGMENT: UInt = 1u
 internal const val SDL_GPU_SHADERSTAGE_VERTEX: UInt = 0u
 

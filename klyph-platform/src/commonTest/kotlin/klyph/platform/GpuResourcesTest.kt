@@ -6,9 +6,10 @@ import kotlin.test.assertFailsWith
 
 /**
  * The checks of the functions that take a [GpuDevice]. The device and the buffer are null, so a call that got past its
- * check to SDL would fail with an [SdlException]. Native only: a [GpuDevice] asks SDL for its driver as it is made.
+ * check to SDL would fail with an [SdlException]. A [GpuDevice] asks SDL for its driver as it is made, so on the JVM this
+ * needs the JNI library.
  */
-class GpuResourcesNativeTest {
+class GpuResourcesTest {
     private val device = GpuDevice(0L)
     private val staging = TransferBuffer(0L)
 

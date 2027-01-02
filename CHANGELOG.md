@@ -71,6 +71,10 @@ All notable changes to klyph are recorded here. The format follows
 - The API reference is in the javadoc jar of `klyph`, `klyph-platform` and `klyph-physics` only; the per-target artifacts' javadoc jars hold a note saying where it is.
 - The API reference no longer lists the `name` and `ordinal` of every enum, or the `message` and `cause` of every exception, inherited from Kotlin.
 
+### Fixed
+
+- The sprite shader's uniform block follows Vulkan 1.0's layout rules; the Vulkan validation layer reported the old one as an error.
+
 ## [1.5.0] - 2026-12-09
 
 Physics in action: scene-scoped physics worlds, impulses, impact speeds, rolling resistance and

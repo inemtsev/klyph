@@ -90,6 +90,86 @@
     X(jlong, addLifecycleWatch, "(Lklyph/platform/LifecycleWatch;)J",                                             \
       (JNIEnv * env, jobject self, jobject watch))                                                                \
     X(void, removeLifecycleWatch, "(J)V", (JNIEnv * env, jobject self, jlong watch))                              \
-    X(void, queueWakeUp, "()V", (JNIEnv * env, jobject self))
+    X(void, queueWakeUp, "()V", (JNIEnv * env, jobject self))                                                     \
+    /* gpudevice.c */                                                                                             \
+    X(jboolean, submitCommandBuffer, "(J)Z", (JNIEnv * env, jobject self, jlong commands))                        \
+    X(jlong, submitCommandBufferAndAcquireFence, "(J)J", (JNIEnv * env, jobject self, jlong commands))            \
+    X(jboolean, cancelCommandBuffer, "(J)Z", (JNIEnv * env, jobject self, jlong commands))                        \
+    X(jlong, createGpuDevice, "(IZ)J", (JNIEnv * env, jobject self, jint formats, jboolean validation))           \
+    X(void, destroyGpuDevice, "(J)V", (JNIEnv * env, jobject self, jlong device))                                 \
+    X(jbyteArray, getGpuDriverName, "(J)[B", (JNIEnv * env, jobject self, jlong device))                          \
+    X(jint, getGpuShaderFormats, "(J)I", (JNIEnv * env, jobject self, jlong device))                              \
+    X(jboolean, claimWindow, "(JJ)Z", (JNIEnv * env, jobject self, jlong device, jlong window))                   \
+    X(void, unclaimWindow, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong window))                     \
+    X(jboolean, setPresentMode, "(JJI)Z", (JNIEnv * env, jobject self, jlong device, jlong window, jint mode))    \
+    X(jboolean, supportsPresentMode, "(JJI)Z",                                                                    \
+      (JNIEnv * env, jobject self, jlong device, jlong window, jint mode))                                        \
+    X(jint, getSwapchainFormat, "(JJ)I", (JNIEnv * env, jobject self, jlong device, jlong window))                \
+    X(jlong, acquireCommandBuffer, "(J)J", (JNIEnv * env, jobject self, jlong device))                            \
+    X(jboolean, waitForFence, "(JJ)Z", (JNIEnv * env, jobject self, jlong device, jlong fence))                   \
+    X(void, pushVertexUniformUInt, "(JII)V",                                                                      \
+      (JNIEnv * env, jobject self, jlong commands, jint slot, jint value))                                        \
+    X(void, setScissor, "(JIIII)V",                                                                               \
+      (JNIEnv * env, jobject self, jlong pass, jint x, jint y, jint width, jint height))                          \
+    /* gpucommands.c */                                                                                           \
+    X(void, endCopyPass, "(J)V", (JNIEnv * env, jobject self, jlong pass))                                        \
+    X(void, endRenderPass, "(J)V", (JNIEnv * env, jobject self, jlong pass))                                      \
+    X(jboolean, acquireSwapchainTexture, "(JJ[J)Z",                                                               \
+      (JNIEnv * env, jobject self, jlong commands, jlong window, jlongArray acquired))                            \
+    X(jlong, beginCopyPass, "(J)J", (JNIEnv * env, jobject self, jlong commands))                                 \
+    X(void, uploadToBuffer, "(JJJIZII)V",                                                                         \
+      (JNIEnv * env, jobject self, jlong pass, jlong source, jlong destination, jint size, jboolean cycle,        \
+       jint source_offset, jint destination_offset))                                                              \
+    X(void, uploadToTexture, "(JJJIIIII)V",                                                                       \
+      (JNIEnv * env, jobject self, jlong pass, jlong source, jlong destination, jint width, jint height,          \
+       jint source_offset, jint x, jint y))                                                                       \
+    X(void, blitTexture, "(JJJII)V",                                                                              \
+      (JNIEnv * env, jobject self, jlong commands, jlong source, jlong destination, jint width, jint height))     \
+    X(jlong, beginRenderPass, "(JJFFFFZ)J",                                                                       \
+      (JNIEnv * env, jobject self, jlong commands, jlong target, jfloat red, jfloat green, jfloat blue,           \
+       jfloat alpha, jboolean cycle))                                                                             \
+    X(void, pushVertexUniforms, "(JI[F)V",                                                                        \
+      (JNIEnv * env, jobject self, jlong commands, jint slot, jfloatArray floats))                                \
+    X(void, bindPipeline, "(JJ)V", (JNIEnv * env, jobject self, jlong pass, jlong pipeline))                      \
+    X(void, bindVertexStorageBuffer, "(JIJ)V",                                                                    \
+      (JNIEnv * env, jobject self, jlong pass, jint slot, jlong buffer))                                          \
+    X(void, bindFragmentSampler, "(JIJJ)V",                                                                       \
+      (JNIEnv * env, jobject self, jlong pass, jint slot, jlong texture, jlong sampler))                          \
+    X(void, draw, "(JII)V", (JNIEnv * env, jobject self, jlong pass, jint vertex_count, jint first_vertex))       \
+    /* gpuresources.c */                                                                                          \
+    X(jlong, createTransferBuffer, "(JI)J", (JNIEnv * env, jobject self, jlong device, jint size))                \
+    X(void, releaseTransferBuffer, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong buffer))             \
+    X(jlong, createBuffer, "(JII)J", (JNIEnv * env, jobject self, jlong device, jint usage, jint size))           \
+    X(void, releaseBuffer, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong buffer))                     \
+    X(jboolean, writeBytes, "(JJ[BIZ)Z",                                                                          \
+      (JNIEnv * env, jobject self, jlong device, jlong buffer, jbyteArray bytes, jint offset, jboolean cycle))    \
+    X(jboolean, writeFloats, "(JJ[FIZ)Z",                                                                         \
+      (JNIEnv * env, jobject self, jlong device, jlong buffer, jfloatArray floats, jint count, jboolean cycle))   \
+    X(jlong, mapTransferBuffer, "(JJZ)J",                                                                         \
+      (JNIEnv * env, jobject self, jlong device, jlong buffer, jboolean cycle))                                   \
+    X(void, unmapTransferBuffer, "(JJJ[FI)V",                                                                     \
+      (JNIEnv * env, jobject self, jlong device, jlong buffer, jlong memory, jfloatArray floats, jint count))     \
+    X(jlong, createTexture, "(JIIII)J",                                                                           \
+      (JNIEnv * env, jobject self, jlong device, jint width, jint height, jint format, jint usage))               \
+    X(void, releaseTexture, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong texture))                   \
+    X(jlong, createSampler, "(JII)J",                                                                             \
+      (JNIEnv * env, jobject self, jlong device, jint filter, jint address_mode))                                 \
+    X(void, releaseSampler, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong sampler))                   \
+    X(jlong, createShader, "(J[BII[BIIII)J",                                                                      \
+      (JNIEnv * env, jobject self, jlong device, jbyteArray code, jint format, jint stage,                        \
+       jbyteArray entry_point, jint samplers, jint storage_textures, jint storage_buffers,                        \
+       jint uniform_buffers))                                                                                     \
+    X(void, releaseShader, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong shader))                     \
+    X(jlong, createGraphicsPipeline, "(JJJIZII)J",                                                                \
+      (JNIEnv * env, jobject self, jlong device, jlong vertex, jlong fragment, jint format, jboolean blends,      \
+       jint source_factor, jint destination_factor))                                                              \
+    X(void, releasePipeline, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong pipeline))                 \
+    X(void, releaseFence, "(JJ)V", (JNIEnv * env, jobject self, jlong device, jlong fence))                       \
+    /* framecapture.c */                                                                                          \
+    X(jlong, createDownloadBuffer, "(JI)J", (JNIEnv * env, jobject self, jlong device, jint size))                \
+    X(void, downloadTexture, "(JJIIJ)V",                                                                          \
+      (JNIEnv * env, jobject self, jlong pass, jlong texture, jint width, jint height, jlong buffer))             \
+    X(jboolean, readTransferBuffer, "(JJ[B)Z",                                                                    \
+      (JNIEnv * env, jobject self, jlong device, jlong buffer, jbyteArray destination))
 
 #endif
