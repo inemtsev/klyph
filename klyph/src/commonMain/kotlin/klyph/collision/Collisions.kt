@@ -729,7 +729,7 @@ public class Collisions(cellSize: Float = DEFAULT_CELL_SIZE) {
      */
     private fun findPairs(events: Events) {
         pairCount = 0
-        val overlaps = events.channelFor(Overlap::class)
+        val overlaps = events.channelOf<Overlap>()
         val boxes = sortedBoxes
         val layers = sortedLayers
         val masks = sortedMasks

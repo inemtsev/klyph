@@ -1,9 +1,17 @@
 package klyph.app
 
-import kotlin.time.ComparableTimeMark
 import kotlin.time.Duration
 import kotlin.time.Duration.Companion.milliseconds
 import kotlin.time.TimeSource
+
+/**
+ * Runs one frame that lasted [run]'s delta. An interface rather than a function type, which would
+ * box the [Duration] of every frame on the JVM.
+ */
+internal fun interface FrameStep {
+    /** Runs one frame of [delta]. */
+    fun run(delta: Duration)
+}
 
 /**
  * Paces the frame loop: measures each frame's duration on [clock] and runs the frame, and while
@@ -30,8 +38,10 @@ internal class FrameDriver(
      * Runs [frame] with each frame's delta until [isQuitRequested] returns `true`, which it asks
      * before every frame and between the polls in the background.
      */
-    fun run(isQuitRequested: () -> Boolean, frame: (delta: Duration) -> Unit) {
-        var frameStart: ComparableTimeMark = clock.markNow()
+    fun run(isQuitRequested: () -> Boolean, frame: FrameStep) {
+        // Read against one mark, since a mark per frame is an object per frame through the clock's interface.
+        val origin = clock.markNow()
+        var frameStart = Duration.ZERO
         var lastDelta = Duration.ZERO
         var tripsSeen = lifecycle.backgroundEntryCount
         while (!isQuitRequested()) {
@@ -39,13 +49,13 @@ internal class FrameDriver(
                 waitInBackground(isQuitRequested)
                 continue
             }
-            val now = clock.markNow()
+            val now = origin.elapsedNow()
             val trips = lifecycle.backgroundEntryCount
             val measured = if (trips != tripsSeen) lastDelta else now - frameStart
             tripsSeen = trips
             frameStart = now
             lastDelta = measured
-            frame(config.frameDeltaOf(measured))
+            frame.run(config.frameDeltaOf(measured))
         }
     }
 

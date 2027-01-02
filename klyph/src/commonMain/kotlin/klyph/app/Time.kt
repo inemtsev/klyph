@@ -84,7 +84,12 @@ public class Time internal constructor(fixedRate: Int) {
     /** Starts a frame that lasted [frameDelta], clamped to between zero and [MAX_FRAME_DELTA]. */
     internal fun beginFrame(frameDelta: Duration) {
         check(!inFixedStep) { "Cannot begin a frame inside a fixed step." }
-        val clamped = frameDelta.coerceIn(Duration.ZERO, MAX_FRAME_DELTA)
+        // By hand, because coerceIn takes any Comparable and so boxes all three on the JVM.
+        val clamped = when {
+            frameDelta < Duration.ZERO -> Duration.ZERO
+            frameDelta > MAX_FRAME_DELTA -> MAX_FRAME_DELTA
+            else -> frameDelta
+        }
         this.frameDelta = clamped
         elapsed += clamped
     }

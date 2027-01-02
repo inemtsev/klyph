@@ -63,6 +63,18 @@ class ResourcesTest {
         assertEquals(5, resources.get<BonusScore>().points)
     }
 
+    // Int has a primitive class and a boxed one on the JVM, and every way in must file it under the same.
+    @Test
+    fun aPrimitiveTypeIsFoundByEveryWayThatNamesIt() {
+        val resources = Resources()
+        resources.insert(3)
+        assertEquals(3, resources.get<Int>())
+        assertEquals(3, resources.valueOrNull(Int::class))
+        assertTrue(resources.hasValue(Int::class))
+        assertEquals(3, resources.removeValue(Int::class))
+        assertFalse(resources.has<Int>())
+    }
+
     @Test
     fun getThrowsWithTypeName() {
         val resources = Resources()
