@@ -25,24 +25,15 @@ kotlin {
     }
 }
 
-// The JVM target has only part of its platform code: the rest of klyph-platform's JVM actuals call
-// jniNotYet(). The tests that reach one of those are left out of the JVM run and still run on
-// Kotlin/Native. Take each out of this list when its function is implemented.
-tasks.named<Test>("jvmTest") {
-    filter {
-        // Vorbis decoding.
-        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggKeepsItsOwnCopyOfTheBytes")
-        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggReadsTheFormatAndLength")
-        excludeTestsMatching("klyph.audio.MusicTrackTest.fromOggRejectsDataThatIsNotOggVorbis")
-        excludeTestsMatching("klyph.audio.MusicTrackTest.oggStreamReadsTheSameFramesAsVorbisStream")
-        excludeTestsMatching("klyph.audio.MusicTrackTest.oggTrackPlaysThroughTheRendererAndItsStreamIsClosedAtTheEnd")
-        // WAV decoding.
-        excludeTestsMatching("klyph.audio.SoundTest.decodedWavPlaysThroughTheRenderer")
-    }
-}
-
 // The tests that reach klyph-platform's native library, which is not built everywhere (buildSrc's Jni.kt).
 klyphJniTests(
+    // Vorbis and WAV decoding.
+    "klyph.audio.MusicTrackTest.fromOggKeepsItsOwnCopyOfTheBytes",
+    "klyph.audio.MusicTrackTest.fromOggReadsTheFormatAndLength",
+    "klyph.audio.MusicTrackTest.fromOggRejectsDataThatIsNotOggVorbis",
+    "klyph.audio.MusicTrackTest.oggStreamReadsTheSameFramesAsVorbisStream",
+    "klyph.audio.MusicTrackTest.oggTrackPlaysThroughTheRendererAndItsStreamIsClosedAtTheEnd",
+    "klyph.audio.SoundTest.decodedWavPlaysThroughTheRenderer",
     // Files.basePath, the folder next to the program that Assets and Storage read under.
     "klyph.app.AssetsTest",
     "klyph.app.AtlasTest",

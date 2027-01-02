@@ -111,11 +111,10 @@ rules' or the Dokka plugin's `check` after changing them, and `buildSrc`'s after
 logic. Engine tests live in
 `klyph/src/commonTest/kotlin`, `klyph-platform/src/commonTest/kotlin` and
 `klyph-physics/src/commonTest/kotlin`, all of which also run on the JVM; those that need
-Kotlin/Native are in each module's `src/nativeTest/kotlin`. A `klyph` test that reaches a
-`klyph-platform` function with no JVM actual yet goes on the list in `klyph/build.gradle.kts` that
-leaves it out of the JVM run, and one that reaches a function written in C goes in that file's
-`klyphJniTests(…)`, so it is left out only where the library cannot be built. Samples are in
-`samples/src/commonTest/kotlin`, with the same kind of list in `samples/build.gradle.kts`, and the
+Kotlin/Native are in each module's `src/nativeTest/kotlin`. A test that reaches a
+`klyph-platform` function written in C goes in `klyphJniTests(…)` in its module's build file, so the
+JVM run leaves it out only where the library cannot be built. Samples are in
+`samples/src/commonTest/kotlin`, with the same list in `samples/build.gradle.kts`, and the
 plugin's tests in `klyph-gradle-plugin/src/test` and
 `klyph-gradle-plugin/src/functionalTest`. Only `klyph-platform` may import `kotlinx.cinterop`,
 `sdl3`, `stb`, `vorbis`, `cnames` or `platform.*`; `check` fails on such an import anywhere else.

@@ -2,6 +2,7 @@ package klyph.platform
 
 import kotlin.math.abs
 import kotlin.test.Test
+import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
@@ -9,8 +10,8 @@ import kotlin.test.assertTrue
 import kotlin.time.Duration.Companion.microseconds
 import kotlin.time.Duration.Companion.milliseconds
 
-/** The tests of [AudioSamples] that decode files; the rest are in `commonTest`. */
-class AudioSamplesNativeTest {
+/** The tests of [AudioSamples] that decode files, which takes the platform's decoders. */
+class AudioFileTest {
     @Test
     fun decodesMono16BitWav() {
         val pcm = shorts(0, 16384, -16384, 32767, -32768)
@@ -43,6 +44,15 @@ class AudioSamplesNativeTest {
         val samples = AudioSamples.decode(wav(channels = 4, sampleRate = 22050, bitsPerSample = 16, pcm))
         assertEquals(2, samples.channels)
         assertEquals(2, samples.frameCount)
+    }
+
+    @Test
+    fun decodesFloatWavAsItIs() {
+        val values = floatArrayOf(0f, 0.1f, -0.7f, 1f, -1f, 1e-7f)
+        val data = ByteArray(values.size * 4) { (values[it / 4].toRawBits() shr (8 * (it % 4))).toByte() }
+        val samples = AudioSamples.decode(wav(channels = 2, sampleRate = 48000, bitsPerSample = 32, data, formatTag = 3))
+        assertEquals(2, samples.channels)
+        assertContentEquals(values, samples.toFloatArray())
     }
 
     @Test
@@ -101,8 +111,8 @@ class AudioSamplesNativeTest {
         return bytes
     }
 
-    /** Builds a PCM WAV file around [data]. */
-    private fun wav(channels: Int, sampleRate: Int, bitsPerSample: Int, data: ByteArray): ByteArray {
+    /** Builds a WAV file around [data], which is PCM for a [formatTag] of 1 and floats for 3. */
+    private fun wav(channels: Int, sampleRate: Int, bitsPerSample: Int, data: ByteArray, formatTag: Int = 1): ByteArray {
         val blockAlign = channels * bitsPerSample / 8
         val header = ArrayList<Byte>()
         fun tag(text: String) = text.forEach { header += it.code.toByte() }
@@ -113,7 +123,7 @@ class AudioSamplesNativeTest {
         tag("WAVE")
         tag("fmt ")
         u32(16)
-        u16(1)
+        u16(formatTag)
         u16(channels)
         u32(sampleRate)
         u32(sampleRate * blockAlign)

@@ -57,6 +57,59 @@ internal object Jni {
     external fun encodePng(pixels: ByteArray, width: Int, height: Int): ByteArray?
 
     external fun getScancodeFromKey(key: Int): Int
+
+    /**
+     * Opens a paused stream whose callback has [callback] fill [buffer] and writes the handles of the stream and of the
+     * callback's state into [handles]. Returns `false` when SDL failed and has the reason.
+     */
+    external fun openAudioStream(
+        sampleRate: Int,
+        bufferFrames: Int,
+        callback: AudioCallback,
+        buffer: FloatArray,
+        handles: LongArray,
+    ): Boolean
+
+    external fun isAudioStreamPaused(stream: Long): Boolean
+
+    external fun pauseAudioStream(stream: Long): Boolean
+
+    external fun resumeAudioStream(stream: Long): Boolean
+
+    /** Waits for a callback that is running, then frees the stream and [state]. */
+    external fun closeAudioStream(stream: Long, state: Long)
+
+    /**
+     * Returns the samples as a `FloatArray` and writes the channels and the sample rate into [format], or returns a reason
+     * as a `String`, or `null` when SDL failed and has the reason.
+     */
+    external fun decodeWav(bytes: ByteArray, format: IntArray): Any?
+
+    /**
+     * Writes the handle of a copy of [bytes], the decoder over it, the channels, the sample rate and the length in frames
+     * into [file], or stb_vorbis's error into its first element and returns `false`.
+     */
+    external fun openVorbis(bytes: ByteArray, file: LongArray): Boolean
+
+    /** Writes into [file] what [openVorbis] does, with 0 for both handles, and keeps nothing open. */
+    external fun probeVorbis(bytes: ByteArray, file: LongArray): Boolean
+
+    external fun allocateVorbisScratch(floats: Int): Long
+
+    /** Runs on the audio thread, so it allocates nothing. */
+    external fun readVorbis(
+        decoder: Long,
+        scratch: Long,
+        scratchFrames: Int,
+        channels: Int,
+        output: FloatArray,
+        destinationOffset: Int,
+        frames: Int,
+    ): Int
+
+    external fun rewindVorbis(decoder: Long)
+
+    external fun closeVorbis(data: Long, decoder: Long, scratch: Long)
 }
 
 /**
