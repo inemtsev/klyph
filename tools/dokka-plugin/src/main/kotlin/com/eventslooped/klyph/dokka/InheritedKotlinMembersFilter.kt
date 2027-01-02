@@ -28,7 +28,8 @@ class InheritedKotlinMembersFilter(context: DokkaContext) :
         @Suppress("UNCHECKED_CAST")
         val extra = (d as? WithExtraProperties<Documentable>)?.extra ?: return false
         // Null for each source set in which the type declares the member itself.
-        val isInherited = extra[InheritedMember]?.inheritedFrom?.values.orEmpty().any { it != null }
+        val inheritedFrom = extra[InheritedMember]?.inheritedFrom?.values.orEmpty()
+        val isInherited = inheritedFrom.isNotEmpty() && inheritedFrom.all { it != null }
         return isInherited && d.dri.packageName == "kotlin"
     }
 }

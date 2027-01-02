@@ -10,8 +10,9 @@ private const val BASE_PATH_PROPERTY = "klyph.basePath"
 internal actual fun platformBasePathOrNull(): String? =
     System.getProperty(BASE_PATH_PROPERTY) ?: Jni.getBasePath()?.decodeToString()
 
-// Only an iPhone or iPad installs a program where nothing can write.
-internal actual fun platformIsBasePathReadOnly(): Boolean = false
+// The JVM target is Android's, where the program is an installed package that nothing can write
+// into. Where a game's relative files land there is decided with storage and assets (issue 163).
+internal actual fun platformIsBasePathReadOnly(): Boolean = true
 
 internal actual fun platformUserDirectoryOrNull(name: String): String? = Jni.getPrefPath(cString(name))?.decodeToString()
 

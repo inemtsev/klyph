@@ -20,7 +20,7 @@ import stb.stbi_image_free
 import stb.stbi_load_from_memory
 import stb.stbi_write_png_to_func
 
-internal actual fun platformDecodeImage(bytes: ByteArray, channels: Int): Any = memScoped {
+internal actual fun platformDecodeImage(bytes: ByteArray): Any = memScoped {
     val width = alloc<IntVar>()
     val height = alloc<IntVar>()
     val fileChannels = alloc<IntVar>()
@@ -31,7 +31,7 @@ internal actual fun platformDecodeImage(bytes: ByteArray, channels: Int): Any = 
             width.ptr,
             height.ptr,
             fileChannels.ptr,
-            channels,
+            BYTES_PER_PIXEL,
         )
     } ?: return stbi_failure_reason()?.toKString() ?: "unknown format"
     try {
