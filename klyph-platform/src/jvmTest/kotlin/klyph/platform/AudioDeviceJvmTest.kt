@@ -69,25 +69,36 @@ class AudioDeviceJvmTest {
 
     @Test
     fun closeDoesNotHoldUpACollectionTheRendererWaitsFor() = withDummyAudio {
-        val closed = CountDownLatch(20)
+        val closed = AtomicInteger()
+        val ended = CountDownLatch(1)
+        val failure = AtomicReference<Throwable?>()
         // On a thread of its own, so that a deadlock fails the test and does not hang it.
         val closer = Thread {
-            repeat(20) {
-                val entered = CountDownLatch(1)
-                val device = AudioDevice.open(sampleRate = 48000, bufferFrames = 64) { output, frames ->
-                    entered.countDown()
-                    Sdl.delay(2)
-                    System.gc()
-                    output.fill(0f, 0, frames * 2)
+            try {
+                repeat(20) {
+                    val entered = CountDownLatch(1)
+                    val device = AudioDevice.open(sampleRate = 48000, bufferFrames = 64) { output, frames ->
+                        entered.countDown()
+                        Sdl.delay(2)
+                        System.gc()
+                        output.fill(0f, 0, frames * 2)
+                    }
+                    entered.await()
+                    device.close()
+                    closed.incrementAndGet()
                 }
-                entered.await()
-                device.close()
-                closed.countDown()
+            } catch (e: Throwable) {
+                // Kept for the test's thread, which would otherwise wait the whole minute and not know why.
+                failure.set(e)
+            } finally {
+                ended.countDown()
             }
         }
         closer.isDaemon = true
         closer.start()
-        assertTrue(closed.await(60, TimeUnit.SECONDS), "${closed.count} of 20 devices were not closed.")
+        assertTrue(ended.await(60, TimeUnit.SECONDS), "${20 - closed.get()} of 20 devices were not closed.")
+        failure.get()?.let { throw AssertionError("Device ${closed.get() + 1} of 20 could not be opened and closed.", it) }
+        assertEquals(20, closed.get())
         closer.join()
     }
 
