@@ -134,6 +134,35 @@ val compileJni = tasks.register("compileJni") {
 }
 tasks.named("check") { dependsOn(compileJni) }
 
+/** Sets what every compile for this machine has, and has the task skip where the host's library cannot be built. */
+fun CompileJniTask.compileForHost(unavailable: String?) {
+    flags.set(jniCompileFlags)
+    compiler.set("")
+    compilerVersion.set("")
+    if (unavailable != null) return
+
+    val os = providers.systemProperty("os.name").get()
+    val jdkInclude = jvmTestHome().resolve("include")
+    val jniPlatformInclude = jdkInclude.resolve(if (os.startsWith("Mac")) "darwin" else "linux")
+    val sdlInclude = klyph.sdl3IncludeDir.get().asFile
+    val sdlLibrary = checkNotNull(hostSdlLibraryOrNull())
+    val sdlLibraryDirectory = sdlLibrary.parentFile
+    val (command, version) = cCompiler()
+    // Only SDL3's own folder: the prefix may be /usr, whose include folder holds everything.
+    headers.from(jdkInclude, sdlInclude.resolve("SDL3"))
+    includeDirectories.set(listOf(jdkInclude.path, jniPlatformInclude.path, sdlInclude.path))
+    libraries.from(sdlLibrary)
+    compiler.set(command)
+    compilerVersion.set(version)
+    flags.addAll("-Wl,-rpath,${sdlLibraryDirectory.path}")
+    if (os.startsWith("Mac")) {
+        // Without it the library records the folder it was built in.
+        flags.add("-Wl,-install_name,@rpath/${output.get().asFile.name}")
+    } else {
+        flags.addAll("-Wl,--no-undefined", "-Wl,--exclude-libs,ALL")
+    }
+}
+
 tasks.register<CompileJniTask>("compileJniHost") {
     description = "Compiles libklyphjni for this machine, which only the JVM tests load."
     group = "build"
@@ -151,32 +180,20 @@ tasks.register<CompileJniTask>("compileJniHost") {
     output.set(layout.buildDirectory.file(hostJniLibraryPath()))
     sources.from(jniSources)
     headers.from(jniHeaders)
-    flags.set(jniCompileFlags)
-    compiler.set("")
-    compilerVersion.set("")
-    if (unavailable != null) return@register
-
-    val os = providers.systemProperty("os.name").get()
-    val jdkInclude = jvmTestHome().resolve("include")
-    val jniPlatformInclude = jdkInclude.resolve(if (os.startsWith("Mac")) "darwin" else "linux")
-    val sdlInclude = klyph.sdl3IncludeDir.get().asFile
-    val sdlLibrary = checkNotNull(hostSdlLibraryOrNull())
-    val sdlLibraryDirectory = sdlLibrary.parentFile
-    val (command, version) = cCompiler()
-    // Only SDL3's own folder: the prefix may be /usr, whose include folder holds everything.
-    headers.from(jdkInclude, sdlInclude.resolve("SDL3"))
-    includeDirectories.set(listOf(jdkInclude.path, jniPlatformInclude.path, sdlInclude.path))
     systemIncludeDirectories.add(stbDirectory.path)
-    libraries.from(sdlLibrary)
-    compiler.set(command)
-    compilerVersion.set(version)
-    flags.addAll("-Wl,-rpath,${sdlLibraryDirectory.path}")
-    if (os.startsWith("Mac")) {
-        // Without it the library records the folder it was built in.
-        flags.add("-Wl,-install_name,@rpath/libklyphjni.dylib")
-    } else {
-        flags.addAll("-Wl,--no-undefined", "-Wl,--exclude-libs,ALL")
-    }
+    compileForHost(unavailable)
+}
+
+// What the JVM tests ask SDL themselves (src/jvmTest/c), in a library of its own that nothing ships.
+val compileJniTestLibrary = tasks.register<CompileJniTask>("compileJniTestLibrary") {
+    description = "Compiles the C of this module's JVM tests for this machine."
+    val unavailable = hostJniUnavailableReason()
+    onlyIf("the host's JNI library can be built") { unavailable == null }
+    output.set(layout.buildDirectory.file("jni/host-test/libklyphjnitest"))
+    sources.from(fileTree("src/jvmTest/c") { include("*.c") })
+    compileForHost(unavailable)
+    // The virtual machine finds these functions by their exported names, which no header declares.
+    flags.set(flags.get() - setOf("-Wmissing-prototypes", "-Werror=missing-prototypes"))
 }
 
 // The tests that reach a native function: without the host's libklyphjni they run on Native only.
@@ -187,14 +204,30 @@ klyphJniTests(
     "klyph.platform.AudioPlaybackTest",
     "klyph.platform.VorbisStreamTest",
     "klyph.platform.EventsTest.aPumpWhoseWatchCannotBeAddedClosesItsSourceAndTouchScreensAndFails",
+    "klyph.platform.EventsTest.negativeWaitIsRejected",
+    "klyph.platform.EventSourceTest",
+    "klyph.platform.EventSourceJvmTest",
+    "klyph.platform.FingerEventsTest",
+    "klyph.platform.HapticDeviceTest.aPumpWithNoGamepadRumblesNothing",
+    "klyph.platform.LifecycleWatchTest",
+    "klyph.platform.SafeAreaTest",
+    "klyph.platform.SafeAreaJvmTest",
+    "klyph.platform.WindowSystemTest",
     "klyph.platform.AudioDeviceJvmTest",
     "klyph.platform.FilesJvmTest",
     "klyph.platform.JniRegistrationTest",
+    "klyph.platform.LifecycleWatchJvmTest",
     "klyph.platform.SdlJvmTest",
 )
 
-// SDL's audio driver that needs no hardware, which the native tests choose with a hint of SDL's.
-tasks.named<Test>("jvmTest") { environment("SDL_AUDIO_DRIVER", "dummy") }
+tasks.named<Test>("jvmTest") {
+    // SDL's audio driver that needs no hardware, which the native tests choose with a hint of SDL's.
+    environment("SDL_AUDIO_DRIVER", "dummy")
+    val testLibrary = compileJniTestLibrary.flatMap { it.output }
+    dependsOn(compileJniTestLibrary)
+    inputs.files(testLibrary).withPropertyName("klyphJniTestLibrary").withPathSensitivity(PathSensitivity.NONE)
+    systemProperty("klyph.testLibrary", testLibrary.get().asFile.path)
+}
 
 // This is the one module that is allowed to touch native interop.
 tasks.named("checkNoInteropImports") {

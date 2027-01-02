@@ -9,7 +9,8 @@ import kotlin.concurrent.atomics.ExperimentalAtomicApi
 /**
  * The fields [EventPump] reads from one SDL event, whatever its kind, so the translation is
  * written once. A pump makes one and every poll fills it: [type] and [timestamp] for each event,
- * and of the rest the fields of its kind alone, the others keeping what an earlier event left.
+ * and of the rest the fields of its kind alone. The others hold nothing to read: what an earlier
+ * event left on Kotlin/Native, and 0 on the JVM.
  * SDL's unsigned numbers are kept bit for bit in the signed type of the same width.
  *
  * | Kind of event | Fields |

@@ -1,22 +1,11 @@
 package klyph.platform
 
-import kotlinx.cinterop.alloc
-import kotlinx.cinterop.free
-import kotlinx.cinterop.nativeHeap
-import kotlinx.cinterop.ptr
-import kotlinx.cinterop.toKString
-import sdl3.SDL_EVENT_FINGER_CANCELED
-import sdl3.SDL_EVENT_FINGER_DOWN
-import sdl3.SDL_EVENT_FINGER_MOTION
-import sdl3.SDL_EVENT_FINGER_UP
-import sdl3.SDL_EVENT_MOUSE_BUTTON_DOWN
-import sdl3.SDL_EVENT_MOUSE_MOTION
-import sdl3.SDL_Event
-import sdl3.SDL_GetHint
-import sdl3.SDL_HINT_MOUSE_TOUCH_EVENTS
-import sdl3.SDL_HINT_PEN_TOUCH_EVENTS
-import sdl3.SDL_HINT_TOUCH_MOUSE_EVENTS
-import sdl3.SDL_PushEvent
+import klyph.platform.sdl.SDL_EVENT_FINGER_CANCELED
+import klyph.platform.sdl.SDL_EVENT_FINGER_DOWN
+import klyph.platform.sdl.SDL_EVENT_FINGER_MOTION
+import klyph.platform.sdl.SDL_EVENT_FINGER_UP
+import klyph.platform.sdl.SDL_EVENT_MOUSE_BUTTON_DOWN
+import klyph.platform.sdl.SDL_EVENT_MOUSE_MOTION
 import kotlin.test.AfterTest
 import kotlin.test.BeforeTest
 import kotlin.test.Test
@@ -34,8 +23,6 @@ import kotlin.time.Duration.Companion.nanoseconds
  * window has a size.
  */
 class FingerEventsTest {
-    private val event = nativeHeap.alloc<SDL_Event>()
-
     @BeforeTest
     fun startEvents() {
         Sdl.init(setOf(Subsystem.EVENTS))
@@ -44,7 +31,6 @@ class FingerEventsTest {
     @AfterTest
     fun stopEvents() {
         Sdl.quit()
-        nativeHeap.free(event)
     }
 
     private class FakeScreens : TouchScreens {
@@ -74,7 +60,7 @@ class FingerEventsTest {
 
     /** Pushes a finger event of [type] from [touch] at the window fractions ([x], [y]), moved by ([dx], [dy]). */
     private fun pushFinger(
-        type: UInt,
+        type: Int,
         finger: ULong,
         x: Float,
         y: Float,
@@ -82,31 +68,21 @@ class FingerEventsTest {
         dy: Float = 0f,
         touch: ULong = SCREEN,
         window: UInt = WINDOW,
-        nanoseconds: ULong = 0u,
-    ) {
-        event.type = type
-        event.common.timestamp = nanoseconds
-        val tfinger = event.tfinger
-        tfinger.touchID = touch
-        tfinger.fingerID = finger
-        tfinger.x = x
-        tfinger.y = y
-        tfinger.dx = dx
-        tfinger.dy = dy
-        tfinger.pressure = 1f
-        tfinger.windowID = window
-        SDL_PushEvent(event.ptr)
+        nanoseconds: Long = 0L,
+    ) = pushEvent(type, timestamp = nanoseconds) {
+        touchId = touch.toLong()
+        fingerId = finger.toLong()
+        this.x = x
+        this.y = y
+        this.dx = dx
+        this.dy = dy
+        windowId = window.toInt()
     }
 
-    private fun pushMouseMotion(which: UInt, x: Float, y: Float) {
-        event.type = SDL_EVENT_MOUSE_MOTION
-        event.common.timestamp = 0u
-        event.motion.which = which
-        event.motion.x = x
-        event.motion.y = y
-        event.motion.xrel = 0f
-        event.motion.yrel = 0f
-        SDL_PushEvent(event.ptr)
+    private fun pushMouseMotion(which: UInt, x: Float, y: Float) = pushEvent(SDL_EVENT_MOUSE_MOTION) {
+        this.which = which.toInt()
+        this.x = x
+        this.y = y
     }
 
     @Test
@@ -172,8 +148,8 @@ class FingerEventsTest {
     @Test
     fun theTimestampIsTheEventsOwn() {
         pump().use { pump ->
-            pushFinger(SDL_EVENT_FINGER_DOWN, finger = 1u, x = 0.5f, y = 0.5f, nanoseconds = 1_500_000_000u)
-            pushFinger(SDL_EVENT_FINGER_UP, finger = 1u, x = 0.5f, y = 0.5f, nanoseconds = 1_700_000_001u)
+            pushFinger(SDL_EVENT_FINGER_DOWN, finger = 1u, x = 0.5f, y = 0.5f, nanoseconds = 1_500_000_000L)
+            pushFinger(SDL_EVENT_FINGER_UP, finger = 1u, x = 0.5f, y = 0.5f, nanoseconds = 1_700_000_001L)
             assertTrue(pump.pollNext())
             assertEquals(1500.milliseconds, pump.timestamp)
             assertTrue(pump.pollNext())
@@ -210,10 +186,10 @@ class FingerEventsTest {
     fun mouseEventsSdlMakesFromTouchesAreSkipped() {
         pump().use { pump ->
             pushMouseMotion(TOUCH_MOUSE_ID, x = 10f, y = 10f)
-            event.type = SDL_EVENT_MOUSE_BUTTON_DOWN
-            event.button.which = TOUCH_MOUSE_ID
-            event.button.button = 1u
-            SDL_PushEvent(event.ptr)
+            pushEvent(SDL_EVENT_MOUSE_BUTTON_DOWN) {
+                which = TOUCH_MOUSE_ID.toInt()
+                a = 1
+            }
             pushMouseMotion(which = 1u, x = 20f, y = 30f)
             assertEquals(PlatformEvent.MouseMoved(x = 20f, y = 30f, dx = 0f, dy = 0f), pump.pollOrNull())
             assertNull(pump.pollOrNull())
@@ -223,9 +199,9 @@ class FingerEventsTest {
     @Test
     fun aPumpTurnsSdlsOwnEmulationOff() {
         pump().use {
-            assertEquals("0", SDL_GetHint(SDL_HINT_TOUCH_MOUSE_EVENTS)?.toKString())
-            assertEquals("0", SDL_GetHint(SDL_HINT_MOUSE_TOUCH_EVENTS)?.toKString())
-            assertEquals("0", SDL_GetHint(SDL_HINT_PEN_TOUCH_EVENTS)?.toKString())
+            assertEquals("0", hintOrNull("SDL_TOUCH_MOUSE_EVENTS"))
+            assertEquals("0", hintOrNull("SDL_MOUSE_TOUCH_EVENTS"))
+            assertEquals("0", hintOrNull("SDL_PEN_TOUCH_EVENTS"))
         }
     }
 

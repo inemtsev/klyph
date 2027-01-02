@@ -50,6 +50,46 @@
       (JNIEnv * env, jobject self, jlong decoder, jlong scratch, jint scratch_frames, jint channels,              \
        jfloatArray output, jint destination_offset, jint frames))                                                 \
     X(void, rewindVorbis, "(J)V", (JNIEnv * env, jobject self, jlong decoder))                                    \
-    X(void, closeVorbis, "(JJJ)V", (JNIEnv * env, jobject self, jlong data, jlong decoder, jlong scratch))
+    X(void, closeVorbis, "(JJJ)V", (JNIEnv * env, jobject self, jlong data, jlong decoder, jlong scratch))        \
+    /* window.c */                                                                                                \
+    X(jlong, createWindow, "([BIIJ)J",                                                                            \
+      (JNIEnv * env, jobject self, jbyteArray title, jint width, jint height, jlong flags))                       \
+    X(void, destroyWindow, "(J)V", (JNIEnv * env, jobject self, jlong window))                                    \
+    X(jint, getWindowWidth, "(J)I", (JNIEnv * env, jobject self, jlong window))                                   \
+    X(jint, getWindowHeight, "(J)I", (JNIEnv * env, jobject self, jlong window))                                  \
+    X(jint, getWindowPixelWidth, "(J)I", (JNIEnv * env, jobject self, jlong window))                              \
+    X(jint, getWindowPixelHeight, "(J)I", (JNIEnv * env, jobject self, jlong window))                             \
+    X(jfloat, getWindowPixelDensity, "(J)F", (JNIEnv * env, jobject self, jlong window))                          \
+    X(jlong, getWindowFlags, "(J)J", (JNIEnv * env, jobject self, jlong window))                                  \
+    X(jboolean, clearWindowFullscreenMode, "(J)Z", (JNIEnv * env, jobject self, jlong window))                    \
+    X(jboolean, setWindowFullscreen, "(JZ)Z", (JNIEnv * env, jobject self, jlong window, jboolean fullscreen))    \
+    X(jboolean, getWindowSafeArea, "(J[I)Z", (JNIEnv * env, jobject self, jlong window, jintArray area))          \
+    X(jboolean, isCursorVisible, "()Z", (JNIEnv * env, jobject self))                                             \
+    X(void, showCursor, "()V", (JNIEnv * env, jobject self))                                                      \
+    X(void, hideCursor, "()V", (JNIEnv * env, jobject self))                                                      \
+    X(jlong, createCursor, "([BIIII)J",                                                                           \
+      (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height, jint hotspot_x, jint hotspot_y))   \
+    X(jboolean, setCursor, "(J)Z", (JNIEnv * env, jobject self, jlong cursor))                                    \
+    X(void, showDefaultCursor, "()V", (JNIEnv * env, jobject self))                                               \
+    X(void, destroyCursor, "(J)V", (JNIEnv * env, jobject self, jlong cursor))                                    \
+    /* fingers.c */                                                                                               \
+    X(jboolean, isTouchScreen, "(J)Z", (JNIEnv * env, jobject self, jlong touch_id))                              \
+    X(jboolean, getWindowSizeById, "(I[I)Z", (JNIEnv * env, jobject self, jint window_id, jintArray size))        \
+    /* events.c */                                                                                                \
+    X(jboolean, pollEvent, "([J[F)Z", (JNIEnv * env, jobject self, jlongArray integers, jfloatArray floats))      \
+    X(jboolean, waitEvent, "([J[FI)Z",                                                                            \
+      (JNIEnv * env, jobject self, jlongArray integers, jfloatArray floats, jint milliseconds))                   \
+    X(void, turnOffTouchEmulation, "()V", (JNIEnv * env, jobject self))                                           \
+    X(jlong, openGamepad, "(I)J", (JNIEnv * env, jobject self, jint id))                                          \
+    X(jbyteArray, getGamepadName, "(J)[B", (JNIEnv * env, jobject self, jlong gamepad))                           \
+    X(jboolean, hasGamepadRumble, "(J)Z", (JNIEnv * env, jobject self, jlong gamepad))                            \
+    X(void, closeGamepad, "(J)V", (JNIEnv * env, jobject self, jlong gamepad))                                    \
+    X(void, rumbleGamepad, "(JII)V", (JNIEnv * env, jobject self, jlong gamepad, jint speed, jint milliseconds))  \
+    X(jfloat, getPixelDensityById, "(I)F", (JNIEnv * env, jobject self, jint window_id))                          \
+    X(jboolean, getSafeAreaById, "(I[I)Z", (JNIEnv * env, jobject self, jint window_id, jintArray area))          \
+    X(jlong, addLifecycleWatch, "(Lklyph/platform/LifecycleWatch;)J",                                             \
+      (JNIEnv * env, jobject self, jobject watch))                                                                \
+    X(void, removeLifecycleWatch, "(J)V", (JNIEnv * env, jobject self, jlong watch))                              \
+    X(void, queueWakeUp, "()V", (JNIEnv * env, jobject self))
 
 #endif
