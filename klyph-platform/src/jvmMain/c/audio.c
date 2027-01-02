@@ -61,9 +61,10 @@ static callback_state *new_state(JNIEnv *env, jobject callback, jfloatArray buff
         state->render = render;
         state->buffer_frames = buffer_frames;
         state->samples = malloc((size_t)buffer_frames * BYTES_PER_FRAME);
-        state->callback = (*env)->NewGlobalRef(env, callback);
-        state->buffer = (*env)->NewGlobalRef(env, buffer);
-        if (state->samples != NULL && state->callback != NULL && state->buffer != NULL) return state;
+        /* Each step only once the one before has worked: a NewGlobalRef that failed may leave an exception pending. */
+        if (state->samples != NULL) state->callback = (*env)->NewGlobalRef(env, callback);
+        if (state->callback != NULL) state->buffer = (*env)->NewGlobalRef(env, buffer);
+        if (state->buffer != NULL) return state;
         free_state(env, state);
     }
     if (!(*env)->ExceptionCheck(env)) klyph_throw_out_of_memory(env, "There is no memory for an audio device.");

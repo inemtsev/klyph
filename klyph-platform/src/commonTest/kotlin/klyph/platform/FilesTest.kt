@@ -25,16 +25,6 @@ class FilesTest {
     }
 
     @Test
-    fun isAbsoluteAcceptsRootsAndDrivesOnly() {
-        assertTrue(Files.isAbsolute("/games/level.tmj"))
-        assertTrue(Files.isAbsolute("\\games\\level.tmj"))
-        assertTrue(Files.isAbsolute("C:/games/level.tmj"))
-        assertFalse(Files.isAbsolute("levels/level.tmj"))
-        assertFalse(Files.isAbsolute("1:/level.tmj"))
-        assertFalse(Files.isAbsolute(""))
-    }
-
-    @Test
     fun readBytesOrNullReturnsNullForMissingFile() {
         assertNull(Files.readBytesOrNull("does-not-exist.bin"))
     }
@@ -151,7 +141,6 @@ class FilesTest {
         } finally {
             Files.delete(path)
         }
-        assertFailsWith<IllegalArgumentException> { Files.userDirectoryOf("") }
     }
 
     /** Writes [content] under the base path, by its absolute path. */

@@ -138,7 +138,13 @@ public class VorbisStream private constructor(
                 platformCloseVorbis(file.data, file.decoder, scratch = 0L)
                 return onFailure(reason)
             }
-            val scratch = platformAllocateVorbisScratch(DEFAULT_SCRATCH_FRAMES * file.channels)
+            val scratch = try {
+                platformAllocateVorbisScratch(DEFAULT_SCRATCH_FRAMES * file.channels)
+            } catch (@Suppress("TooGenericExceptionCaught") e: Throwable) {
+                // No stream exists yet to close them, and the likely failure is an OutOfMemoryError.
+                platformCloseVorbis(file.data, file.decoder, scratch = 0L)
+                throw e
+            }
             val stream = VorbisStream(
                 file.data,
                 file.decoder,

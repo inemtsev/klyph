@@ -145,8 +145,8 @@ fun CompileJniTask.compileForHost(unavailable: String?) {
     val jdkInclude = jvmTestHome().resolve("include")
     val jniPlatformInclude = jdkInclude.resolve(if (os.startsWith("Mac")) "darwin" else "linux")
     val sdlInclude = klyph.sdl3IncludeDir.get().asFile
-    val sdlLibraryDirectory = klyph.sdl3LibraryDir.get().asFile
-    val sdlLibrary = sdlLibraryDirectory.resolve(if (os.startsWith("Mac")) "libSDL3.dylib" else "libSDL3.so")
+    val sdlLibrary = checkNotNull(hostSdlLibraryOrNull())
+    val sdlLibraryDirectory = sdlLibrary.parentFile
     val (command, version) = cCompiler()
     // Only SDL3's own folder: the prefix may be /usr, whose include folder holds everything.
     headers.from(jdkInclude, sdlInclude.resolve("SDL3"))

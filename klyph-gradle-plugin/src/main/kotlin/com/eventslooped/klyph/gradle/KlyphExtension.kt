@@ -211,7 +211,9 @@ public abstract class KlyphExtension @Inject constructor(
      * call, copies the one in SDL's release of [sdl3Version] into the Gradle user home, and the
      * returned provider carries that task, so whatever reads it runs after the download.
      *
-     * The version is read at the call, so call this after setting [sdl3Version].
+     * The version is read at the call, so call this after setting [sdl3Version]. Call it while the
+     * build script runs and hand the provider to the task: Gradle lets no task be registered inside
+     * `tasks.register { }`, so a first call there fails.
      *
      * @throws org.gradle.api.GradleException if `sdl3.android` names a file that is not SDL's `.aar`.
      */

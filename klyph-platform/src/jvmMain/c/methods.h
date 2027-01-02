@@ -27,8 +27,8 @@
     X(jboolean, renamePath, "([B[B)Z", (JNIEnv * env, jobject self, jbyteArray from, jbyteArray to))              \
     X(void, createDirectory, "([B)V", (JNIEnv * env, jobject self, jbyteArray path))                              \
     /* image.c */                                                                                                 \
-    X(jobject, decodeImage, "([BI[I)Ljava/lang/Object;",                                                          \
-      (JNIEnv * env, jobject self, jbyteArray bytes, jint channels, jintArray size))                              \
+    X(jobject, decodeImage, "([B[I)Ljava/lang/Object;",                                                           \
+      (JNIEnv * env, jobject self, jbyteArray bytes, jintArray size))                                             \
     X(jbyteArray, encodePng, "([BII)[B", (JNIEnv * env, jobject self, jbyteArray pixels, jint width, jint height)) \
     /* keyboard.c */                                                                                              \
     X(jint, getScancodeFromKey, "(I)I", (JNIEnv * env, jobject self, jint key))                                   \
@@ -63,10 +63,7 @@
     X(jlong, getWindowFlags, "(J)J", (JNIEnv * env, jobject self, jlong window))                                  \
     X(jboolean, clearWindowFullscreenMode, "(J)Z", (JNIEnv * env, jobject self, jlong window))                    \
     X(jboolean, setWindowFullscreen, "(JZ)Z", (JNIEnv * env, jobject self, jlong window, jboolean fullscreen))    \
-    X(jlong, allocateRect, "()J", (JNIEnv * env, jobject self))                                                   \
-    X(void, freeRect, "(J)V", (JNIEnv * env, jobject self, jlong rect))                                           \
-    X(jboolean, getWindowSafeArea, "(JJ)Z", (JNIEnv * env, jobject self, jlong window, jlong rect))               \
-    X(jint, getRectValue, "(JI)I", (JNIEnv * env, jobject self, jlong rect, jint index))                          \
+    X(jboolean, getWindowSafeArea, "(J[I)Z", (JNIEnv * env, jobject self, jlong window, jintArray area))          \
     X(jboolean, isCursorVisible, "()Z", (JNIEnv * env, jobject self))                                             \
     X(void, showCursor, "()V", (JNIEnv * env, jobject self))                                                      \
     X(void, hideCursor, "()V", (JNIEnv * env, jobject self))                                                      \

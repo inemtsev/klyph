@@ -28,15 +28,16 @@ internal actual fun platformClearFullscreenMode(window: Long): Boolean = Jni.cle
 
 internal actual fun platformSetFullscreen(window: Long, fullscreen: Boolean): Boolean = Jni.setWindowFullscreen(window, fullscreen)
 
-internal actual fun platformAllocateRect(): Long = Jni.allocateRect()
-
-internal actual fun platformFreeRect(rect: Long) {
-    Jni.freeRect(rect)
+/** What the safe area is read into. A window is used on the main thread only, so one array serves every window. */
+private object WindowScratch {
+    val safeArea = IntArray(4)
 }
 
-internal actual fun platformReadSafeArea(window: Long, rect: Long): Boolean = Jni.getWindowSafeArea(window, rect)
-
-internal actual fun platformRectValue(rect: Long, index: Int): Int = Jni.getRectValue(rect, index)
+internal actual fun platformWindowSafeArea(window: Long, index: Int): Int {
+    val area = WindowScratch.safeArea
+    if (!Jni.getWindowSafeArea(window, area)) sdlFailure("SDL_GetWindowSafeArea")
+    return area[index]
+}
 
 internal actual fun platformIsCursorVisible(): Boolean = Jni.isCursorVisible()
 

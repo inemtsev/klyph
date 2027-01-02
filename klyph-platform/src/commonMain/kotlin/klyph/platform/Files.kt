@@ -32,8 +32,8 @@ public object Files {
 
     /**
      * Whether the system lets no program write under [basePath], whoever runs it. `true` on an
-     * iPhone or iPad, where [basePath] is the installed app, and `false` everywhere else, although
-     * a game installed into a system folder may be refused there as well.
+     * iPhone or iPad and on Android, where [basePath] is the installed app, and `false` everywhere
+     * else, although a game installed into a system folder may be refused there as well.
      */
     @KlyphPlatformApi
     public val isBasePathReadOnly: Boolean
