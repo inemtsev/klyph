@@ -30,12 +30,13 @@ class KeepRulesTest {
         assertEquals(Void.TYPE, LifecycleWatch::class.java.getMethod("deliver", Integer.TYPE).returnType)
     }
 
-    /** RegisterNatives compares whole signatures, so a class of klyph's in one must keep its name. */
+    /** RegisterNatives compares whole signatures, so a class of klyph's in one, or in an array in one, must keep its name. */
     @Test
     fun everyClassInASignatureIsKept() {
         val named = Class.forName("klyph.platform.Jni", false, javaClass.classLoader).declaredMethods
             .filter { java.lang.reflect.Modifier.isNative(it.modifiers) }
             .flatMap { it.parameterTypes.toList() + it.returnType }
+            .map { type -> generateSequence(type) { it.componentType }.last() }
             .filter { it.name.startsWith("klyph.") }
         assertTrue(named.isNotEmpty())
         for (type in named) assertTrue(type.name in kept, "No rule keeps ${type.name}.")
