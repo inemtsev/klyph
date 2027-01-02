@@ -9,7 +9,7 @@ import klyph.platform.GpuTexture
 import klyph.platform.TextureFormat
 import klyph.platform.TextureUsage
 import klyph.platform.Window
-import klyph.platform.acquireSwapchainTexture
+import klyph.platform.acquireSwapchainTextureOrElse
 import klyph.platform.beginRenderPass
 import klyph.platform.blit
 import klyph.platform.createTexture
@@ -111,16 +111,13 @@ internal class SpritePass(
         var mark = clock.markNow()
 
         val commands = device.acquireCommandBuffer()
-        var acquired: GpuTexture? = null
+        // A flag, since a GpuTexture? that holds the acquired texture is an object in every frame on the JVM.
+        var isSwapchainAcquired = false
         var submitted = false
         try {
-            acquired = acquireTarget(commands)
-            var now = clock.markNow()
-            stats.add(FrameStats.ACQUISITION, (now - mark).inWholeNanoseconds)
-            mark = now
-
-            textQuads.clear()
-            if (acquired == null) {
+            val acquired = acquireTarget(commands) {
+                stats.add(FrameStats.ACQUISITION, (clock.markNow() - mark).inWholeNanoseconds)
+                textQuads.clear()
                 // SDL owns the command buffer once cancel is called, whether or not it throws.
                 submitted = true
                 commands.cancel()
@@ -129,6 +126,12 @@ internal class SpritePass(
                 drawCallCount = 0
                 return
             }
+            isSwapchainAcquired = target == RenderTarget.WINDOW
+            var now = clock.markNow()
+            stats.add(FrameStats.ACQUISITION, (now - mark).inWholeNanoseconds)
+            mark = now
+
+            textQuads.clear()
             wasDrawn = true
             // The swapchain can lag a resize by a frame; the frame is drawn, and input read, with one size.
             if (target == RenderTarget.WINDOW) view.fitTo(app, drawableWidth, drawableHeight)
@@ -148,7 +151,7 @@ internal class SpritePass(
         } finally {
             if (!submitted) {
                 // SDL forbids cancelling a command buffer once a swapchain texture has been acquired into it.
-                if (target == RenderTarget.WINDOW && acquired != null) commands.submit() else commands.cancel()
+                if (isSwapchainAcquired) commands.submit() else commands.cancel()
             }
         }
     }
@@ -223,11 +226,12 @@ internal class SpritePass(
 
     /**
      * Returns the texture to draw this frame into: the offscreen texture, recreated if the window
-     * changed size, or the swapchain texture, which is `null` while the window is minimized.
+     * changed size, or the swapchain texture. While the window is minimized there is none, and it
+     * returns what [onUnavailable] does.
      */
-    private fun acquireTarget(commands: CommandBuffer): GpuTexture? {
-        if (target == RenderTarget.WINDOW) return commands.acquireSwapchainTexture(window)
-        return ensureOffscreenTexture(pixelWidth, pixelHeight)
+    private inline fun acquireTarget(commands: CommandBuffer, onUnavailable: () -> GpuTexture): GpuTexture {
+        if (target == RenderTarget.WINDOW) return commands.acquireSwapchainTextureOrElse(window, onUnavailable)
+        return ensureOffscreenTexture(pixelWidth, pixelHeight) ?: onUnavailable()
     }
 
     private fun ensureOffscreenTexture(width: Int, height: Int): GpuTexture? {

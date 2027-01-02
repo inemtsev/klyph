@@ -22,7 +22,7 @@ import kotlin.jvm.JvmInline
  */
 @KlyphPlatformApi
 @JvmInline
-public value class GpuTexture internal constructor(
+public value class GpuTexture @PublishedApi internal constructor(
     /** The address of the native object. */
     internal val address: Long,
 ) {
